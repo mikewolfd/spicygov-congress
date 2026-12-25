@@ -6,7 +6,7 @@ import { join } from 'node:path';
 const LIMIT = 9_000_000;
 /** The one topic page in the preview. */
 const TOPIC = 'housing-and-community-development';
-const ALWAYS = ['', 'bills/', 'hearings/', 'votes/', 'search/', 'topics/', `topics/${TOPIC}/`, 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/119522/', 'hearings/119565/', 'hearings/338963/'];
+const ALWAYS = ['', 'bills/', 'hearings/', 'votes/', 'search/', 'topics/', `topics/${TOPIC}/`, 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/119522/', 'hearings/119565/', 'hearings/338963/', 'lawmakers/', 'lawmakers/D000626/', 'lawmakers/S000033/'];
 
 /** Runs in the page: shows one saved page at a time, and stands in for the server. */
 const RUNTIME = `
@@ -54,8 +54,8 @@ export function bundle(root: string): string {
   const client = read(`assets/${js}`).replaceAll('fetch(', 'PREVIEW.fetch(').replaceAll('location.search', 'PREVIEW.search').replaceAll('history.replaceState(', 'PREVIEW.note(');
   const json = (data: unknown): string => JSON.stringify(data).replace(/</g, '\\u003c');
   // Only the newest Congress fits.
-  const newest = Math.max(...readdirSync(join(root, 'data')).map(Number));
-  const records = Object.fromEntries(['bills.json', 'hearings.json', 'votes.json', `topics/${TOPIC}.json`].map((f) => [`${newest}/${f}`, JSON.parse(read(`data/${newest}/${f}`)) as unknown]));
+  const newest = Math.max(...readdirSync(join(root, 'data')).filter((f) => /^\d+$/.test(f)).map(Number));
+  const records = Object.fromEntries(['bills.json', 'hearings.json', 'votes.json', `topics/${TOPIC}.json`, 'house-votes.json', 'senate-votes.json'].map((f) => [`${newest}/${f}`, JSON.parse(read(`data/${newest}/${f}`)) as unknown]));
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SpicyGov Congress preview</title>
 <meta name="claude:search" content="A preview of a site about the U.S. Congress: bills, votes, hearings and lobbying. Holds the home page, search, lists and a few hundred records.">

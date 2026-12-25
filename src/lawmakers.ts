@@ -1,0 +1,114 @@
+/** Who held a seat, how they voted and what they introduced, worked out from the records alone. */
+import { billLabel, billPath, canBeLaw, isPassage, longDate, ordinal, STATES, type Standing } from './facts.ts';
+import type { Ballots, Chamber, Lawmaker, Records, Term, Vote } from './model.ts';
+import type { View } from './view.ts';
+
+export const lawmakerPath = (id: string): string => `lawmakers/${id}/`;
+
+/** Places that send someone to the House who can't vote on passing a bill. */
+const TERRITORIES: Record<string, string> = { AS: 'American Samoa', DC: 'the District of Columbia', GU: 'Guam', MP: 'the Northern Mariana Islands', PR: 'Puerto Rico', VI: 'the U.S. Virgin Islands' };
+export const PLACES: Record<string, string> = { ...STATES, ...Object.fromEntries(Object.entries(TERRITORIES).map(([k, v]) => [k, v.replace(/^the /, '')])) };
+export const isDelegate = (t: Pick<Term, 'state' | 'chamber'>): boolean => t.chamber === 'House' && t.state in TERRITORIES;
+
+/** The votes give a party's letter, and the member list its name. */
+export const PARTY_NAME: Record<string, string> = { R: 'Republican', D: 'Democrat', I: 'Independent' };
+const PARTY_PLURAL: Record<string, string> = { Republican: 'Republicans', Democrat: 'Democrats' };
+export const hasSides = (party: string): boolean => party in PARTY_PLURAL;
+/** Who a vote "against most of the party" went against, or nothing for someone outside the two parties. */
+export function ownParty(parties: readonly string[]): string | undefined {
+  const known = parties.filter(hasSides);
+  return known.length > 1 || (known.length && parties.length > 1) ? 'of their party at the time' : PARTY_PLURAL[known[0] ?? ''];
+}
+
+export const roleName = (t: Term): string => (t.chamber === 'Senate' ? 'Senator' : t.state === 'PR' ? 'Resident commissioner' : isDelegate(t) ? 'Delegate' : 'Representative');
+/** "Representative for Ohio’s 8th District" */
+export function seatOf(t: Term): string {
+  const place = TERRITORIES[t.state] ?? STATES[t.state] ?? t.state;
+  return t.chamber === 'House' && !isDelegate(t) && t.district ? `${roleName(t)} for ${place}’s ${ordinal(t.district)} District` : `${roleName(t)} for ${place}`;
+}
+
+/** The letter for a position as the tables state it. They file "Guilty" in an impeachment trial as a yes. */
+export const ballotOf = (normalized: string, position = ''): string =>
+  (/^guilty$/i.test(position) ? 'G' : /^not guilty$/i.test(position) ? 'Q' : ({ yea: 'Y', nay: 'N', present: 'P', not_voting: 'M' } as Record<string, string>)[normalized] ?? 'O');
+export const BALLOT: Record<string, string> = { Y: 'Yes', N: 'No', G: 'Guilty', Q: 'Not guilty', P: 'Present', M: 'Did not vote', O: 'Other' };
+
+/** One chamber's votes in the order that `Ballots` follows, the newest first. */
+export const votesIn = (votes: readonly Vote[], chamber: Chamber): Vote[] =>
+  votes.filter((v) => v.chamber === chamber).sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number);
+
+/** A vote on passing something that can become law. */
+export const onBill = (v: Vote): boolean => canBeLaw(v.billId) && isPassage(v);
+
+export interface Cast { vote: Vote; ballot: string; }
+/** Whether a yes or no went against most of the party. */
+export const isSplit = (ballot: string): boolean => /[a-z]/.test(ballot);
+export interface SponsoredBill { path: string; title: string; label: string; standing: string; since: string; group: Standing['group']; passed: Chamber[]; }
+/** What one Congress holds about one lawmaker. */
+export interface Chapter {
+  congress: number;
+  ended: boolean;
+  /** The last seat they held in it. */
+  term: Term;
+  /** More than one when they changed party, the earliest first. */
+  parties: string[];
+  bills: SponsoredBill[];
+  signedOn: number;
+  ballots: Ballots;
+  /** Votes they could take part in, those they missed, and those where they went against most of their party. */
+  could: number; missed: number; split: number;
+  /** The newest few on passing bills, for the page as it is first shown. */
+  latest: Cast[];
+}
+
+const FURTHEST: Standing['group'][] = ['law', 'president', 'both', 'one', 'floor', 'stopped', 'committee'];
+export const LATEST = 10;
+
+/** Every lawmaker's part in one Congress. */
+export function chaptersOf(view: View, votes: Record<Chamber, Vote[]>): Map<string, Chapter> {
+  const { records } = view;
+  const chapters = new Map<string, Chapter>();
+  for (const m of records.lawmakers) {
+    const { ballots = {}, parties = [] } = records.voting.get(m.id) ?? {};
+    const term = seatIn(m, records.congress)!;
+    const cast = (['House', 'Senate'] as const).flatMap((chamber) => votes[chamber].map((vote, i): Cast => ({ vote, ballot: ballots[chamber]?.[i] ?? ' ' }))).filter((c) => c.ballot !== ' ');
+    chapters.set(m.id, {
+      congress: records.congress, ended: records.ended, term, parties: parties.length ? parties : [term.party], bills: [], signedOn: 0, ballots,
+      could: cast.length, missed: cast.filter((c) => c.ballot === 'M').length, split: cast.filter((c) => isSplit(c.ballot)).length,
+      latest: cast.filter((c) => onBill(c.vote)).sort((a, b) => b.vote.date.localeCompare(a.vote.date)).slice(0, LATEST),
+    });
+  }
+  for (const bill of records.bills) {
+    const standing = view.standings.get(bill.id)!;
+    chapters.get(bill.sponsor?.id ?? '')?.bills.push({
+      path: billPath(bill), title: bill.title, label: billLabel(bill), standing: standing.label, since: standing.since, group: standing.group,
+      passed: standing.steps.flatMap((s) => (s.state === 'done' && (s.name === 'House' || s.name === 'Senate') ? [s.name] : [])),
+    });
+    for (const c of bill.cosponsors) {
+      const chapter = chapters.get(c.id);
+      if (chapter) chapter.signedOn += 1;
+    }
+  }
+  for (const { bills } of chapters.values()) bills.sort((a, b) => FURTHEST.indexOf(a.group) - FURTHEST.indexOf(b.group) || b.since.localeCompare(a.since) || a.path.localeCompare(b.path));
+  return chapters;
+}
+
+/** The days a Congress covers, without the last one, which belongs to the next. */
+const spans = (t: Term, congress: number): boolean => {
+  const year = 1789 + (congress - 1) * 2;
+  return t.start < `${year + 2}-01-03` && t.end > `${year}-01-03`;
+};
+/** The last seat someone held in a Congress, or nothing if they were not in it. */
+export const seatIn = (m: Pick<Lawmaker, 'terms'>, congress: number): Term | undefined => m.terms.find((t) => spans(t, congress));
+
+/** The latest term, and when they came and went. */
+export function service(m: Lawmaker, asOf: string): { term: Term; serving: boolean; since: string; until?: string; seen: boolean } {
+  const term = m.terms[0]!;
+  const serving = term.end > asOf;
+  const first = m.terms.at(-1)!;
+  return { term, serving, since: first.start, seen: first.fromVotes === true, ...(serving ? {} : { until: term.end }) };
+}
+export const tenure = (m: Lawmaker, asOf: string): string => {
+  const { serving, since, until, seen } = service(m, asOf);
+  if (seen) return `First recorded vote on ${longDate(since)}. Our list of members doesn’t include them yet.`;
+  return serving ? `First took office on ${longDate(since)}.` : `First took office on ${longDate(since)} and left on ${longDate(until!)}.`;
+};

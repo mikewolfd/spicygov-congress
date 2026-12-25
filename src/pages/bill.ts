@@ -3,14 +3,14 @@ import { html, safeUrl, type Html } from '../html.ts';
 import type { Action, Bill, Member } from '../model.ts';
 import { topicNamed } from '../topics.ts';
 import type { View } from '../view.ts';
-import { askButton, BAR_KEY, bar, crumb, folded, listPath, out, page, plural, rows, steps, topicPath, type Site } from './layout.ts';
+import { askButton, BAR_KEY, bar, crumb, folded, lawmakerName, listPath, out, page, plural, rows, steps, topicPath, type Site } from './layout.ts';
 
 const PARTY: Record<string, string> = { R: 'Republican', D: 'Democrat', I: 'Independent' };
 const PARTY_PLURAL: Record<string, string> = { R: 'Republicans', D: 'Democrats', I: 'Independents' };
 
-const memberText = (m: Member): string => {
+const memberText = (site: Site, view: View, m: Member): Html => {
   const place = [m.party, m.state].filter(Boolean).join('-');
-  return place ? `${m.name}, ${place}` : m.name;
+  return html`${lawmakerName(site, view, m)}${place && `, ${place}`}`;
 };
 
 function partyCount(members: readonly Member[]): string {
@@ -34,9 +34,9 @@ export function timeline(actions: readonly Action[]): Action[] {
     .filter((a, _i, all) => !all.some((b) => b !== a && b.date === a.date && plain(b.text).length > plain(a.text).length && plain(b.text).includes(plain(a.text))));
 }
 
-function introducedText(bill: Bill): Html {
+function introducedText(site: Site, view: View, bill: Bill): Html {
   const who = bill.sponsor
-    ? html`${bill.sponsor.name}${PARTY[bill.sponsor.party] && `, ${PARTY[bill.sponsor.party]}`}${bill.sponsor.state && ` of ${STATES[bill.sponsor.state] ?? bill.sponsor.state}`}`
+    ? html`${lawmakerName(site, view, bill.sponsor)}${PARTY[bill.sponsor.party] && `, ${PARTY[bill.sponsor.party]}`}${bill.sponsor.state && ` of ${STATES[bill.sponsor.state] ?? bill.sponsor.state}`}`
     : html`The sponsor isn’t on record`;
   const n = bill.cosponsors.length;
   return html`${who}${bill.introduced && `, on ${longDate(bill.introduced)}`}. ${n ? `${plural(n, 'other member has', 'other members have')} signed on: ${partyCount(bill.cosponsors)}.` : 'No other member has signed on.'}`;
@@ -79,7 +79,7 @@ export function billPage(site: Site, view: View, bill: Bill): string {
 <p class="num">${label}, ${ordinal(bill.congress)} Congress</p><h1>${bill.title}</h1>
 ${rows(['What it does', does], view.records.ended
     ? ['How it ended', html`${standing.sentence}${canBeLaw(bill.id) && standing.group !== 'law' && html` <span class="s">A bill that isn’t finished ends with its Congress. Parts of it can still have passed inside another bill.</span>`}`]
-    : ['Where it stands', standing.sentence], bill.officialTitle ? ['Official title', bill.officialTitle] : false, ['Who introduced it', introducedText(bill)], bill.policyArea ? ['Topic', topic ? html`<a href="${site.base}${topicPath(site, topic.slug)}">${topic.name}</a>` : bill.policyArea] : false)}
+    : ['Where it stands', standing.sentence], bill.officialTitle ? ['Official title', bill.officialTitle] : false, ['Who introduced it', introducedText(site, view, bill)], bill.policyArea ? ['Topic', topic ? html`<a href="${site.base}${topicPath(site, topic.slug)}">${topic.name}</a>` : bill.policyArea] : false)}
 ${stepRow}${stepRow.text.includes('class="bar"') && BAR_KEY}
 <p class="acts">${askButton(site, 'bill')}</p></div>
 <div class="rule"><div class="k pg"><div>
@@ -96,7 +96,7 @@ ${votes.length > 0 && html`<section><h2>Recorded votes</h2><p class="lead">Some 
 ${actions.length ? folded(actions, 6, `Show all ${actions.length} steps`, (items) => html`<ol class="tl">${items.map((a) => html`<li><span class="s">${shortDate(a.date)}</span><p class="soft">${a.text}</p></li>`)}</ol>`) : html`<p class="lead">No official steps are on record.</p>`}</section>
 </div><aside class="side">
 ${absent.length > 0 && html`<div class="box d"><h2>Not in our records</h2><ul>${absent.map((t) => html`<li>${t}</li>`)}</ul><p class="s">It may exist elsewhere. Check the official record.</p></div>`}
-${bill.cosponsors.length > 0 && html`<div class="box"><h2>Who signed on</h2>${folded(bill.cosponsors, 12, `Show all ${bill.cosponsors.length}`, (items) => html`<ul class="names">${items.map((m) => html`<li>${memberText(m)}</li>`)}</ul>`)}</div>`}
+${bill.cosponsors.length > 0 && html`<div class="box"><h2>Who signed on</h2>${folded(bill.cosponsors, 12, `Show all ${bill.cosponsors.length}`, (items) => html`<ul class="names">${items.map((m) => html`<li>${memberText(site, view, m)}</li>`)}</ul>`)}</div>`}
 ${bill.costEstimates.length > 0 && html`<div class="box"><h2>Cost estimates</h2>${folded(bill.costEstimates, 4, `Show all ${bill.costEstimates.length}`, (items) => html`<ul>${items.map((c) => html`<li>${safeUrl(c.url) ? out(c.url, c.title, '') : c.title}${c.date && `, ${shortDate(c.date)}`}</li>`)}</ul>`)}</div>`}
 <div class="box"><h2>Go to the source</h2><p>${lawText && html`${out(lawText, `Text of ${standing.law}`)}<br>`}${out(source, 'Bill record, Congress.gov', 'lk official')}<br>${out(`${source}/text`, 'Every version of the text')}</p>
 ${bill.versions.length > 0 && html`<ul>${bill.versions.map((v) => html`<li>${safeUrl(v.url) ? out(v.url, v.name, '') : v.name}${v.date && `, ${shortDate(v.date)}`}</li>`)}</ul>`}</div>

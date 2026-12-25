@@ -57,4 +57,18 @@ test('an earlier Congress has its own lists, and its unfinished bills are over',
   assert.equal(read('bills/119/index.html'), read('bills/index.html'));
   assert.match(read('robots.txt'), /sitemap-118\.txt/);
 });
+test('a lawmaker’s page covers every Congress they served in, and names link to it', () => {
+  const page = read('lawmakers/D000626/index.html');
+  assert.match(page, /Representative for Ohio’s 8th District, Republican/);
+  assert.match(page, /First took office on June 9, 2016\./);
+  assert.match(page, /Missed 1 of 3 recorded votes\. Voted against most Republicans once\./);
+  assert.match(page, /href="\/x\/bills\/119\/hr7866\/"[\s\S]*href="\/x\/bills\/118\/hr7866\/"/);
+  for (const bill of ['119/hr7866', '118/hr7866']) assert.match(read(`bills/${bill}/index.html`), /href="\/x\/lawmakers\/D000626\/">Warren Davidson<\/a>/);
+});
+test('a member of Congress on a witness list links to their page', () => assert.match(read('hearings/119522/index.html'), /href="\/x\/lawmakers\/B001282\/">Andy Barr<\/a>/));
+test('someone who left is never shown as in office, and a delegate’s empty record is explained', () => {
+  assert.match(read('lawmakers/L000564/index.html'), /Former representative for California’s 1st District[\s\S]*and left on January 6, 2026/);
+  assert.match(read('lawmakers/N000147/index.html'), /Delegate for the District of Columbia[\s\S]*can’t vote on passing bills/);
+  assert.match(read('lawmakers/index.html'), /7 lawmakers in office/);
+});
 test('two records cannot take one address', () => assert.throws(() => writer.add(earlier), /Two pages/));

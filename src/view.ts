@@ -1,12 +1,14 @@
 /** The records with the lookups and standings that more than one page needs. */
 import { billLabel, standingOf, wasHeld, type Standing } from './facts.ts';
-import type { Bill, Hearing, Records, Vote, Witness } from './model.ts';
+import type { Bill, Hearing, Lawmaker, Records, Vote, Witness } from './model.ts';
 
 export interface View {
   records: Records;
   bills: ReadonlyMap<string, Bill>;
   hearings: ReadonlyMap<string, Hearing>;
   votes: ReadonlyMap<string, Vote>;
+  /** Everyone with a page of their own. */
+  lawmakers: ReadonlyMap<string, Lawmaker>;
   votesOf: ReadonlyMap<string, Vote[]>;
   hearingsOf: ReadonlyMap<string, Hearing[]>;
   standings: ReadonlyMap<string, Standing>;
@@ -30,6 +32,7 @@ export function viewOf(records: Records): View {
     bills: new Map(records.bills.map((b) => [b.id, b])),
     hearings: new Map(records.hearings.map((h) => [h.id, h])),
     votes: new Map(records.votes.map((v) => [v.id, v])),
+    lawmakers: new Map(records.lawmakers.map((m) => [m.id, m])),
     votesOf,
     hearingsOf: groupBy(records.hearings.filter(wasHeld), (h) => h.billIds),
     standings: new Map(records.bills.map((b) => [b.id, standingOf(b, votesOf.get(b.id), records.ended)])),

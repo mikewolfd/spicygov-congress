@@ -40,8 +40,9 @@ button{cursor:pointer}
 .hits a{display:flex;justify-content:space-between;gap:16px;align-items:center;min-height:52px;padding:8px 16px;color:var(--ink);font-weight:600;text-decoration:none}
 .hits a:hover{background:#E6F0E8}
 .hits span{font-weight:400;font-size:14px;color:var(--mut);text-align:end}
-.doors{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);background:#FFF;margin-top:36px}
-.doors>div{padding:26px 28px 22px}
+.doors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);background:#FFF;margin-top:36px}
+.doors>div{display:flex;flex-direction:column;align-items:flex-start;padding:26px 28px 14px}
+.doors>div>.lk{margin-top:auto}
 .doors>div+div{border-left:1px solid var(--line)}
 .doors dl{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:18px 0 8px}
 .doors dt{font-size:14px;line-height:1.4;color:var(--mut)}
@@ -326,3 +327,12 @@ tr:target{background:#E6F0E8}
 @media(max-width:640px){
   .figs{grid-template-columns:1fr 1fr}
 }
+/* Lawmakers */
+.yours{width:100%;margin:18px 0 8px}
+.yours label,.ballots label{display:block;font-size:14px;font-weight:600}
+.ballots{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 24px;margin-top:20px}
+.ballots select{width:auto;min-height:44px;margin:6px 0 0}
+[data-found]{margin-top:12px}
+.cong{margin:28px 0 12px}
+.gone{margin-top:60px}
+.gone .reclist{margin-top:20px}
