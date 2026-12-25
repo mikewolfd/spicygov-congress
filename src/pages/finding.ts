@@ -79,8 +79,9 @@ function rarity(view: View, f: Finding): string {
 export function findingPage(site: Site, view: View, f: Finding): string {
   const bill = f.billId ? view.bills.get(f.billId) : undefined;
   const last = f.votes.at(-1)!;
-  const hearings = [...(bill ? view.hearingsOf.get(bill.id) ?? [] : [])].sort((a, b) => b.date.localeCompare(a.date));
-  const others = view.findings.filter((x) => x !== f && (x.kind === f.kind || (bill && x.billId === bill.id))).slice(0, 4);
+  const hearings = [...(bill ? view.hearingsOf.get(bill.id) ?? [] : [])].filter((h) => h.date < f.votes[0]!.date).sort((a, b) => b.date.localeCompare(a.date));
+  const sameBill = view.findings.filter((x) => x !== f && bill && x.billId === bill.id);
+  const others = [...sameBill, ...view.findings.filter((x) => x !== f && x.kind === f.kind && !sameBill.includes(x))].slice(0, 4);
   const lead = html`${f.text} ${f.kind === 'rejected' ? '' : html`<span class="nw">${f.figure}</span>`}`;
 
   const body = html`<div class="k ph w">${crumb(site, 'Findings', listPath(site, 'findings'), shortDate(f.date))}
@@ -96,7 +97,7 @@ ${rows(
 ${f.votes.map((v) => voteSection(v, view.records.ballots.get(v.id) ?? [], f.votes.length > 1))}
 ${certainty(view, f, bill)}
 ${since(view, f, bill)}
-${hearings.length > 0 && html`<section><h2>Who Congress heard from first</h2><p class="lead">${plural(hearings.length, 'committee meeting', 'committee meetings')} had this bill on the agenda.</p><ul class="hr">${hearings.slice(0, 3).map((h) => html`<li><span class="s">${shortDate(h.date)}</span><div><b><a href="${site.base}${hearingPath(h)}">${h.title}</a></b><span class="s">${h.committees.join(' and ')}</span></div></li>`)}</ul></section>`}
+${hearings.length > 0 && html`<section><h2>Committee meetings before the vote</h2><p class="lead">${plural(hearings.length, 'committee meeting', 'committee meetings')} had this bill on the agenda before then.</p><ul class="hr">${hearings.slice(0, 3).map((h) => html`<li><span class="s">${shortDate(h.date)}</span><div><b><a href="${site.base}${hearingPath(h)}">${h.title}</a></b><span class="s">${h.committees.join(' and ')}</span></div></li>`)}</ul></section>`}
 </div><aside class="side">
 <div class="box d"><h2>What we don’t know</h2><ul>${unknowns(view, f, bill).map((t) => html`<li>${t}</li>`)}</ul></div>
 <div class="box"><h2>Why this has a page</h2><p>${KINDS[f.kind].rule} Every vote that fits gets a page, whichever party it helps.</p></div>
