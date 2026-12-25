@@ -13,7 +13,7 @@ const server = await serve(root, 0);
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 const problems: string[] = [];
-const PAGES = ['', 'bills/', 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/', 'hearings/119522/', 'votes/', 'search/?q=kraninger', 'bills/118/', 'bills/118/hr1/', 'hearings/118/', 'votes/118/'];
+const PAGES = ['', 'bills/', 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/', 'hearings/119522/', 'votes/', 'search/?q=kraninger', 'bills/118/', 'bills/118/hr1/', 'hearings/118/', 'votes/118/', 'topics/', 'topics/housing-and-community-development/', 'topics/health/', 'topics/health/118/', 'topics/social-sciences-and-history/'];
 try {
   for (const width of [1440, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
@@ -81,6 +81,13 @@ try {
       await page.keyboard.press('Escape');
       assert.equal(await page.locator('dialog:visible').count(), 0);
     }
+    // From a bill to its topic, then through that topic's own bills.
+    await page.goto(`${base}bills/119/hr7866/`);
+    await page.click('.rows a[href$="topics/finance-and-financial-sector/"]');
+    await page.selectOption('#group', 'law');
+    await page.waitForFunction('/^\\d+ found/.test(document.querySelector("[data-count]").textContent)');
+    await page.click('.congs a[href$="/118/"]');
+    await page.waitForURL(/finance-and-financial-sector\/118\/\?group=law$/);
     await page.close();
   }
 } finally {

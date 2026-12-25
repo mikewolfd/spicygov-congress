@@ -8,7 +8,7 @@ import { VOTE_HEAD, voteRows, voteTitle } from './home.ts';
 /** One line of the search index: path, title, detail, date, group, extra words to match. */
 export type IndexRow = [path: string, title: string, detail: string, date: string, group: string, words: string];
 
-const billGroups = (ended: boolean): [Standing['group'], string][] => [
+export const billGroups = (ended: boolean): [Standing['group'], string][] => [
   ['law', 'Law'], ['president', ended ? 'Sent to the president' : 'With the president'], ['both', 'Passed both chambers'], ['one', 'Passed one chamber'],
   ['floor', 'Out of committee'], ['stopped', 'Failed or vetoed'], ['committee', ended ? 'Never left committee' : 'In committee'],
 ];
@@ -39,7 +39,7 @@ export function voteIndex(site: Site, view: View): IndexRow[] {
 }
 
 const FIRST = 50;
-const named = (site: Site): string => (site.congress === site.current ? 'this Congress' : `the ${ordinal(site.congress)} Congress`);
+export const named = (site: Site): string => (site.congress === site.current ? 'this Congress' : `the ${ordinal(site.congress)} Congress`);
 const recordRows = (site: Site, index: readonly IndexRow[]): Html =>
   html`${index.slice(0, FIRST).map(([path, title, detail, date]) => html`<li><span class="s">${date && shortDate(date)}</span><a href="${site.base}${path}">${title}</a><span class="s">${detail}</span></li>`)}`;
 

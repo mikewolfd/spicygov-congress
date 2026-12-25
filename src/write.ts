@@ -10,8 +10,10 @@ import { llmsText, tables } from './pages/ai.ts';
 import { billPage } from './pages/bill.ts';
 import { hearingPage } from './pages/hearing.ts';
 import { homePage, totalsOf, type Totals } from './pages/home.ts';
-import { listPath, type Site } from './pages/layout.ts';
+import { listPath, topicPath, type Site } from './pages/layout.ts';
 import { billIndex, billsPage, hearingIndex, hearingsPage, notFoundPage, searchPage, voteIndex, votesPage } from './pages/lists.ts';
+import { indexOfTopic, topicPage, topicsPage } from './pages/topics.ts';
+import { allTopics } from './topics.ts';
 import { viewOf } from './view.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -105,7 +107,17 @@ export class SiteWriter {
     for (const [name, text] of Object.entries(tables(site, view))) this.#put(`data/${congress}/${name}`, text);
     for (const bill of records.bills) this.#put(`${billPath(bill)}index.html`, billPage(site, view, bill));
     for (const hearing of records.hearings) this.#put(`${hearingPath(hearing)}index.html`, hearingPage(site, view, hearing));
-    const paths = [...(congress === current ? [''] : []), ...(['bills', 'hearings', 'votes'] as const).map((kind) => listPath(site, kind)), ...bills.map((b) => b[0]), ...hearings.map((h) => h[0])];
+    const topics = allTopics(view);
+    for (const facts of topics) {
+      const { slug } = facts.topic;
+      const index = indexOfTopic(facts, bills);
+      const text = topicPage(site, view, facts, index);
+      this.#put(`topics/${slug}/${congress}/index.html`, text);
+      if (congress === current) this.#put(`topics/${slug}/index.html`, text);
+      this.#put(`data/${congress}/topics/${slug}.json`, JSON.stringify(index));
+    }
+    if (congress === current) this.#put('topics/index.html', topicsPage(site, view, topics));
+    const paths = [...(congress === current ? [''] : []), ...(['bills', 'hearings', 'votes'] as const).map((kind) => listPath(site, kind)), ...(congress === current ? ['topics/'] : []), ...topics.map((t) => topicPath(site, t.topic.slug)), ...bills.map((b) => b[0]), ...hearings.map((h) => h[0])];
     this.#put(`sitemap-${congress}.txt`, paths.map((p) => `${origin}${base}${p}`).join('\n') + '\n');
     if (congress === current) {
       this.#put('index.html', homePage(site, view, [...this.#totals].sort((a, b) => b.congress - a.congress)));

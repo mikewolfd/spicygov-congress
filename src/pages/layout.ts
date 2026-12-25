@@ -24,12 +24,15 @@ export interface Site {
 /** The Congress the site opens on has the short address. */
 export const listPath = (site: Site, kind: 'bills' | 'hearings' | 'votes', congress = site.congress): string => (congress === site.current ? `${kind}/` : `${kind}/${congress}/`);
 
-export type NavName = 'Home' | 'Bills' | 'Hearings' | 'Votes';
+/** `topics/housing-and-community-development/`, with the number of an earlier Congress after it. */
+export const topicPath = (site: Site, slug: string, congress = site.congress): string => `topics/${slug}/${congress === site.current ? '' : `${congress}/`}`;
+
+export type NavName = 'Home' | 'Topics' | 'Bills' | 'Hearings' | 'Votes';
 
 export interface PageInfo { title: string; description: string; path: string; nav?: NavName; body: Html; scripts?: Html; }
 
 const MARK = raw('<svg width="17" height="17" viewBox="6 5 20 22" aria-hidden="true"><path d="M16 7v18M8.2 11.5l15.6 9M8.2 20.5l15.6-9" stroke="#F3C75F" stroke-width="2.6" stroke-linecap="round"/></svg>');
-const NAV: [NavName, string][] = [['Home', ''], ['Bills', 'bills/'], ['Hearings', 'hearings/'], ['Votes', 'votes/']];
+const NAV: [NavName, string][] = [['Home', ''], ['Topics', 'topics/'], ['Bills', 'bills/'], ['Hearings', 'hearings/'], ['Votes', 'votes/']];
 
 export function page(site: Site, info: PageInfo): string {
   const url = `${site.origin}${site.base}${info.path}`;
