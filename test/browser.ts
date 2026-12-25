@@ -77,6 +77,10 @@ try {
     assert.match(await page.locator('[data-hits] p').first().innerText(), /Nothing matches “lendng”\. Showing “lending” instead/);
     await page.goto(`${base}search/?q=AOC&in=119`);
     await page.waitForSelector('.hits a[href*="bills/119/"]');
+    await page.locator('.hits a[href*="lawmakers/"]', { hasText: 'Ocasio-Cortez' }).first().waitFor();
+    // The lawmaker list forgives a misspelled name too.
+    await page.goto(`${base}lawmakers/?q=davidsn`);
+    await page.locator('[data-people] a:visible', { hasText: 'Davidson' }).first().waitFor();
     await page.goto(`${base}search/?q=mufarrige`);
     await page.locator('.hits a[href*="votes/#vote-"]').first().click();
     await page.waitForURL(/votes\/#vote-/);

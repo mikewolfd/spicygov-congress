@@ -175,6 +175,8 @@ ins{background:#CFE3D2}
   .mast nav{order:3;flex:1 0 100%;justify-content:space-between;gap:8px}
   .mast .logo{flex:1}
   .mast nav a{font-size:15px}
+  /* The logo already goes home, and the row has to fit a small phone. */
+  .mast nav a:first-child{display:none}
   .pb{padding:22px 16px}
   .rows>div{grid-template-columns:minmax(0,1fr)}
   .steps,.steps.four{grid-template-columns:1fr;gap:16px;border-top:0}

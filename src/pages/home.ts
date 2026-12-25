@@ -91,7 +91,7 @@ export function homePage(site: Site, view: View, earlier: readonly Totals[] = []
   const senatorVotes = records.senators.voteIds.map((id) => view.votes.get(id)).filter((v) => v !== undefined);
 
   const body = html`<section class="k hero"><h1>What Congress did, and who it heard from</h1><p class="lead">Follow a bill to the hearings behind it, or a hearing to the bill that came next. Every record links to its source.</p>
-<form role="search" class="srch" action="${site.base}search/" data-search data-congress="${site.current}"${earlier.length ? raw(' data-earlier') : ''}><label class="hide" for="q">Search bills, hearings, witnesses and votes</label><input id="q" name="q" type="search" autocomplete="off" placeholder="Bill, person, committee or topic"><button type="submit" class="btn">Search</button></form>
+<form role="search" class="srch" action="${site.base}search/" data-search data-congress="${site.current}"${earlier.length ? raw(' data-earlier') : ''}><label class="hide" for="q">Search lawmakers, bills, hearings, witnesses and votes</label><input id="q" name="q" type="search" autocomplete="off" placeholder="Bill, person, committee or topic"><button type="submit" class="btn">Search</button></form>
 <div data-hits></div>
 ${topicPicks(site)}
 <div class="doors"><div><h2>Start with a bill</h2><p class="soft">See what it does, where it stands and who spoke about it.</p><dl>${figure('passed the House', passed('House'))}${figure('passed the Senate', passed('Senate'))}${figure('became law', laws)}</dl><a class="lk" href="${site.base}bills/">All ${count(records.bills.length)} bills</a></div>

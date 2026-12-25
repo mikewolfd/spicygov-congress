@@ -39,7 +39,7 @@ const titleOf = (view: View, v: Vote): { title: string; path: string; question: 
   const title = bill ? bill.title : v.subject && v.subject !== v.question ? v.subject : question;
   return { title, path: bill ? billPath(bill) : '', question: title === question ? '' : question };
 };
-export const voteIndex = (view: View, votes: readonly Vote[]): VoteRow[] => votes.map((v) => {
+export const ballotIndex = (view: View, votes: readonly Vote[]): VoteRow[] => votes.map((v) => {
   const { title, path, question } = titleOf(view, v);
   return [v.date, title, path, question, outcome(v), v.yes, v.no, v.url ?? '', onBill(v) ? 1 : 0];
 });

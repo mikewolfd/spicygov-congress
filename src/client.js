@@ -15,17 +15,18 @@ const count = (n) => n.toLocaleString('en-US');
 
 const loaded = {};
 function load(kind, congress) {
-  const key = `${congress}/${kind}`;
+  const key = kind === 'lawmakers' ? kind : `${congress}/${kind}`;
   loaded[key] ??= fetch(`${base}data/${key}.json`).then((r) => {
     if (!r.ok) throw new Error(`${key} index: ${r.status}`);
     return r.json();
-  }).then((rows) => rows.map((row) => record(row[1], `${row[2]} ${row[5]}`, { row, congress, kind, ...(kind === 'bills' ? { number: row[5].split(' ')[0] } : {}) })))
+  }).then((rows) => rows.map((row) => record(row[1], `${row[2]} ${row[5]}`, { row, congress, kind, ...(kind === 'bills' || kind.startsWith('topics/') ? { number: row[5].split(' ')[0] } : {}) })))
     .catch((error) => { delete loaded[key]; throw error; });
   return loaded[key];
 }
 const joined = {};
 /** The same list each time, so what the search works out about it is kept. */
 const loadAll = (kind, congresses) => {
+  if (kind === 'lawmakers') return load(kind);
   const key = `${kind} ${congresses}`;
   joined[key] ??= Promise.all(congresses.map((c) => load(kind, c))).then((lists) => lists.flat()).catch((error) => { delete joined[key]; throw error; });
   return joined[key];
@@ -39,7 +40,7 @@ function because({ row, kind }, words) {
   return names.find((name) => mentions(name, words, true)) ?? names.find((name) => mentions(name, words)) ?? '';
 }
 const correction = (changed) => (changed.length ? `Nothing matches ${changed.map(([typed]) => `“${typed}”`).join(' or ')}. Showing ${changed.map(([, used]) => `“${used}”`).join(' and ')} instead. ` : '');
-const KINDS = [['bills', 'bill', 'Bills'], ['hearings', 'hearing', 'Hearings and meetings'], ['votes', 'vote', 'Recorded votes']];
+const KINDS = [['lawmakers', 'lawmaker', 'Lawmakers'], ['bills', 'bill', 'Bills'], ['hearings', 'hearing', 'Hearings and meetings'], ['votes', 'vote', 'Recorded votes']];
 
 for (const form of document.querySelectorAll('[data-search]')) {
   const input = form.querySelector('input');
@@ -65,18 +66,19 @@ for (const form of document.querySelectorAll('[data-search]')) {
       const counted = (rows, i) => `${count(rows.length)} ${rows.length === 1 ? KINDS[i][1] : KINDS[i][0]}`;
       const all = (rows, i) => {
         const [kind] = KINDS[i];
+        if (kind === 'lawmakers') return [' ', el('a', { href: `${base}lawmakers/?q=${query}` }, `All ${count(rows.length)} matching lawmakers`)];
         return congresses().flatMap((c) => {
           const n = rows.filter((r) => r.congress === c).length;
           return n ? [' ', el('a', { href: `${base}${kind}/${c}/?q=${query}` }, congresses().length > 1 ? `${ordinal(Number(c))} Congress, ${count(n)}` : `All ${count(n)} matching ${kind}`)] : [];
         });
       };
-      const note = el('p', { className: 's after' }, correction(changed), total ? `Found ${found.map(counted).join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : 'Nothing matches. Try fewer words, or a bill number such as H.R. 1.');
+      const note = el('p', { className: 's after' }, correction(changed), total ? `Found ${found.map(counted).filter((_, i) => found[i].length).join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : 'Nothing matches. Try fewer words, or a bill number such as H.R. 1.');
       if (!scope && form.dataset.earlier !== undefined) note.append(' ', el('a', { href: `${base}search/?q=${query}&in=all` }, 'Search earlier Congresses too'));
       if (form.dataset.search === 'all') {
         hits.replaceChildren(note, ...found.flatMap((rows, i) => (rows.length ? [el('section', {}, el('h2', {}, KINDS[i][2]), el('ul', { className: 'hits' }, ...rows.slice(0, 12).map(item)), ...(rows.length > 12 ? [el('p', { className: 's after' }, 'See the rest:', ...all(rows, i))] : []))] : [])));
       } else {
         // A few of each kind, then whatever fills the list.
-        const first = found.flatMap((rows, i) => rows.slice(0, [3, 2, 1][i]));
+        const first = found.flatMap((rows, i) => rows.slice(0, [1, 2, 2, 1][i]));
         const shown = new Set(first);
         for (const r of found.flat()) if (shown.size < 6) shown.add(r);
         const rest = total > shown.size ? [' ', el('a', { href: `${base}search/?q=${query}` }, 'See all results')] : [];
@@ -234,20 +236,20 @@ if (finder) {
   const note = document.querySelector('[data-count]');
   const people = [...document.querySelectorAll('[data-people] li')];
   const gone = document.querySelector('.gone');
-  const plain = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const names = people.map((li) => plain(li.querySelector('a').textContent));
+  const names = people.map((li) => record(li.querySelector('a').textContent, li.textContent, { li }));
   const all = note.textContent;
   const params = new URLSearchParams(location.search);
   if ([...state.options].some((o) => o.value === params.get('state'))) state.value = params.get('state');
   input.value = params.get('q') ?? '';
   const draw = () => {
-    const words = plain(input.value).split(/\s+/).filter(Boolean);
-    people.forEach((li, i) => { li.hidden = !((!state.value || li.dataset.place === state.value) && (!chamber.value || li.dataset.chamber === chamber.value) && words.every((w) => names[i].includes(w))); });
+    const { found: [named], changed, words } = search([names], input.value.trim());
+    const wanted = new Set(named.map((r) => r.li));
+    for (const li of people) li.hidden = !(wanted.has(li) && (!state.value || li.dataset.place === state.value) && (!chamber.value || li.dataset.chamber === chamber.value));
     const left = people.filter((li) => !li.hidden);
     const former = left.filter((li) => gone?.contains(li)).length;
     if (gone) gone.hidden = !former;
     const filtered = words.length || state.value || chamber.value;
-    note.textContent = !filtered ? all : left.length ? `${count(left.length - former)} in office${former ? `, and ${count(former)} no longer in Congress` : ''}.` : 'Nobody matches. Try a last name alone, or another place.';
+    note.textContent = correction(changed) + (!filtered ? all : left.length ? `${count(left.length - former)} in office${former ? `, and ${count(former)} no longer in Congress` : ''}.` : 'Nobody matches. Try a last name alone, or another place.');
   };
   const change = () => {
     const now = new URLSearchParams([['q', input.value.trim()], ['state', state.value]].filter(([, v]) => v));
@@ -261,11 +263,11 @@ if (finder) {
 }
 
 // A lawmaker's full voting record. The page holds one letter per vote, and the votes themselves load once asked for.
-const record = document.querySelector('[data-ballots]');
-if (record) {
+const ballots = document.querySelector('[data-ballots]');
+if (ballots) {
   const cast = JSON.parse(document.getElementById('ballots').textContent);
   const [body, older, found] = ['[data-cast]', '[data-older]', '[data-found]'].map((s) => document.querySelector(s));
-  const congress = record.querySelector('select');
+  const congress = ballots.querySelector('select');
   const buttons = [...record.querySelectorAll('[data-show]')];
   const WORD = { Y: ['sq y', 'Yes'], N: ['sq', 'No'], G: ['sq y', 'Guilty'], Q: ['sq', 'Not guilty'], P: ['sq a', 'Present'], M: ['sq a', 'Did not vote'], O: ['sq a', 'Other'] };
   const files = {};
@@ -307,8 +309,8 @@ if (record) {
       if (mine === turn) found.textContent = 'The full record could not load. Check your connection and choose again.';
     }
   };
-  record.hidden = false;
-  record.addEventListener('click', (event) => { const b = event.target.closest('[data-show]'); if (b) { kind = b.dataset.show; draw(); } });
+  ballots.hidden = false;
+  ballots.addEventListener('click', (event) => { const b = event.target.closest('[data-show]'); if (b) { kind = b.dataset.show; draw(); } });
   congress?.addEventListener('change', draw);
   // The page opens on the newest few, before anything has loaded.
   older.hidden = false;

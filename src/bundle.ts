@@ -56,6 +56,7 @@ export function bundle(root: string): string {
   // Only the newest Congress fits.
   const newest = Math.max(...readdirSync(join(root, 'data')).filter((f) => /^\d+$/.test(f)).map(Number));
   const records = Object.fromEntries(['bills.json', 'hearings.json', 'votes.json', `topics/${TOPIC}.json`, 'house-votes.json', 'senate-votes.json'].map((f) => [`${newest}/${f}`, JSON.parse(read(`data/${newest}/${f}`)) as unknown]));
+  records['lawmakers.json'] = JSON.parse(read('data/lawmakers.json')) as unknown;
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SpicyGov Congress preview</title>
 <meta name="claude:search" content="A preview of a site about the U.S. Congress: bills, votes, hearings and lobbying. Holds the home page, search, lists and a few hundred records.">

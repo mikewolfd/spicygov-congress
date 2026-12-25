@@ -12,7 +12,7 @@ import { billPage } from './pages/bill.ts';
 import { hearingPage } from './pages/hearing.ts';
 import { coverageOf, howPage, type Coverage } from './pages/how.ts';
 import { homePage, totalsOf, type Totals } from './pages/home.ts';
-import { castRows, lawmakerIndex, lawmakerPage, lawmakersPage, voteIndex, type Written } from './pages/lawmaker.ts';
+import { ballotIndex, castRows, lawmakerIndex, lawmakerPage, lawmakersPage, type Written } from './pages/lawmaker.ts';
 import { listPath, topicPath, type Site } from './pages/layout.ts';
 import { billIndex, billsPage, hearingIndex, hearingsPage, notFoundPage, searchPage, voteIndex, votesPage } from './pages/lists.ts';
 import { indexOfTopic, topicPage, topicsPage } from './pages/topics.ts';
@@ -75,7 +75,7 @@ export class SiteWriter {
       base, origin, current: newestFirst[0]!, congresses: newestFirst,
       assets: {
         css: this.#asset('site', 'css', `${fontCss(out)}\n${readFileSync(join(here, 'site.css'), 'utf8')}`),
-        js: this.#asset('client', 'js', ['search.js', 'client.js', 'ask.js'].map((file) => `${readFileSync(join(here, file), 'utf8').replace(/^export /gm, '')).join('\n')}\n${wordsScript()}`),
+        js: this.#asset('client', 'js', `${['search.js', 'client.js', 'ask.js'].map((file) => readFileSync(join(here, file), 'utf8').replace(/^export /gm, '')).join('\n')}\n${wordsScript()}`),
       },
     };
     this.#put('robots.txt', `User-agent: *\nAllow: /\n${newestFirst.map((c) => `Sitemap: ${origin}${base}sitemap-${c}.txt\n`).join('')}`);
@@ -107,7 +107,7 @@ export class SiteWriter {
       chapters.push({ ...chapter, castRows: castRows(site, view, chapter.latest) });
       this.#lawmakers.set(id, { person: view.lawmakers.get(id)!, chapters });
     }
-    for (const chamber of ['House', 'Senate'] as const) this.#put(`data/${records.congress}/${chamber.toLowerCase()}-votes.json`, JSON.stringify(voteIndex(view, votes[chamber])));
+    for (const chamber of ['House', 'Senate'] as const) this.#put(`data/${records.congress}/${chamber.toLowerCase()}-votes.json`, JSON.stringify(ballotIndex(view, votes[chamber])));
   }
 
   /** Add the newest Congress last: the home page counts the ones before it. */
