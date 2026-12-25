@@ -52,7 +52,7 @@ Readers see these on `how-we-know/` (`src/pages/how.ts`). Change that page when 
 - `signed_date` is the day a bill became law, even over a veto.
 - Lobbying filings name bills in free text, and bill numbers start again with each Congress.
 - The House does not state the majority a vote needed. The site works out two-thirds from the question.
-- A bill has one topic at most, and new bills often have none yet. Meetings and votes have none of their own, so a topic page finds them through its bills.
+- A bill has one topic at most. Meetings and votes have none of their own, so a topic page finds them through its bills.
 - A lawmaker's party can change mid-term, so each vote is compared with the party they had that day.
 - A missed vote carries no reason. Delegates can't vote on passing bills, so an empty record is not absence.
 - A meeting's "Scheduled" status is often never updated after it happens.
