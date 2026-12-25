@@ -32,7 +32,7 @@ export function viewOf(records: Records): View {
     votes: new Map(records.votes.map((v) => [v.id, v])),
     votesOf,
     hearingsOf: groupBy(records.hearings.filter(wasHeld), (h) => h.billIds),
-    standings: new Map(records.bills.map((b) => [b.id, standingOf(b, votesOf.get(b.id))])),
+    standings: new Map(records.bills.map((b) => [b.id, standingOf(b, votesOf.get(b.id), records.ended)])),
   };
 }
 

@@ -83,6 +83,8 @@ export interface SenatorVotes { states: Record<string, { name: string; votes: st
 
 export interface Records {
   congress: number;
+  /** Set once this Congress is over: nothing in it can move any further. */
+  ended: boolean;
   /** The newest date found in the records themselves. */
   asOf: string;
   releases: { catalog: string; id: string }[];

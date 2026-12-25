@@ -4,11 +4,12 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { billPath, hearingPath } from './facts.ts';
 import type { Records } from './model.ts';
 import { billPage } from './pages/bill.ts';
 import { hearingPage } from './pages/hearing.ts';
-import { homePage } from './pages/home.ts';
-import type { Site } from './pages/layout.ts';
+import { homePage, totalsOf, type Totals } from './pages/home.ts';
+import { listPath, type Site } from './pages/layout.ts';
 import { billIndex, billsPage, hearingIndex, hearingsPage, notFoundPage, searchPage, votesPage } from './pages/lists.ts';
 import { viewOf } from './view.ts';
 
@@ -33,46 +34,80 @@ function fontCss(out: string): string {
   }).join('\n');
 }
 
-export interface WriteOptions { out: string; base?: string; origin?: string; }
+export interface WriteOptions {
+  out: string;
+  base?: string;
+  origin?: string;
+  /** Every Congress that will be added, in any order. The site opens on the newest. */
+  congresses: readonly number[];
+}
 
-export function writeSite(records: Records, { out, base = '/', origin = 'https://congress.spicygov.ai' }: WriteOptions): { pages: number; bytes: number } {
-  rmSync(out, { recursive: true, force: true });
-  mkdirSync(join(out, 'assets'), { recursive: true });
-  cpSync(join(here, '../public'), out, { recursive: true });
-  let [pages, bytes] = [0, 0];
-  const put = (path: string, text: string): void => {
-    const file = join(out, path);
+/** Takes one Congress at a time, so only one has to sit in memory. */
+export class SiteWriter {
+  pages = 0;
+  bytes = 0;
+  readonly #out: string;
+  readonly #shared: Pick<Site, 'base' | 'origin' | 'current' | 'congresses' | 'assets'>;
+  readonly #totals: Totals[] = [];
+  readonly #added = new Set<string>();
+
+  constructor({ out, base = '/', origin = 'https://congress.spicygov.ai', congresses }: WriteOptions) {
+    this.#out = out;
+    rmSync(out, { recursive: true, force: true });
+    mkdirSync(join(out, 'assets'), { recursive: true });
+    cpSync(join(here, '../public'), out, { recursive: true });
+    const newestFirst = [...congresses].sort((a, b) => b - a);
+    this.#shared = {
+      base, origin, current: newestFirst[0]!, congresses: newestFirst,
+      assets: {
+        css: this.#asset('site', 'css', `${fontCss(out)}\n${readFileSync(join(here, 'site.css'), 'utf8')}`),
+        js: this.#asset('client', 'js', readFileSync(join(here, 'client.js'), 'utf8')),
+      },
+    };
+    this.#put('robots.txt', `User-agent: *\nAllow: /\n${newestFirst.map((c) => `Sitemap: ${origin}${base}sitemap-${c}.txt\n`).join('')}`);
+  }
+
+  #put(path: string, text: string): void {
+    // Two records with one address would silently replace each other.
+    if (this.#added.has(path)) throw new Error(`Two pages have the address ${path}`);
+    this.#added.add(path);
+    const file = join(this.#out, path);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, text);
-    bytes += Buffer.byteLength(text);
-    if (path.endsWith('.html')) pages += 1;
-  };
-  const asset = (name: string, ext: string, text: string): string => {
+    this.bytes += Buffer.byteLength(text);
+    if (path.endsWith('.html')) this.pages += 1;
+  }
+
+  #asset(name: string, ext: string, text: string): string {
     const path = `assets/${name}-${createHash('sha256').update(text).digest('hex').slice(0, 10)}.${ext}`;
-    put(path, text);
+    this.#put(path, text);
     return path;
-  };
-  const site: Site = {
-    base, origin, asOf: records.asOf, releases: records.releases,
-    assets: {
-      css: asset('site', 'css', `${fontCss(out)}\n${readFileSync(join(here, 'site.css'), 'utf8')}`),
-      js: asset('client', 'js', readFileSync(join(here, 'client.js'), 'utf8')),
-    },
-  };
-  const view = viewOf(records);
-  const [bills, hearings] = [billIndex(view), hearingIndex(view)];
-  put('index.html', homePage(site, view));
-  put('bills/index.html', billsPage(site, bills));
-  put('hearings/index.html', hearingsPage(site, hearings));
-  put('votes/index.html', votesPage(site, view));
-  put('search/index.html', searchPage(site));
-  put('404.html', notFoundPage(site));
-  put('data/bills.json', JSON.stringify(bills));
-  put('data/hearings.json', JSON.stringify(hearings));
-  for (const bill of records.bills) put(`bills/${bill.congress}/${bill.type}${bill.number}/index.html`, billPage(site, view, bill));
-  for (const hearing of records.hearings) put(`hearings/${hearing.id}/index.html`, hearingPage(site, view, hearing));
-  const paths = ['', 'bills/', 'hearings/', 'votes/', ...bills.map((b) => b[0]), ...hearings.map((h) => h[0])];
-  put('sitemap.txt', paths.map((p) => `${origin}${base}${p}`).join('\n') + '\n');
-  put('robots.txt', `User-agent: *\nAllow: /\nSitemap: ${origin}${base}sitemap.txt\n`);
-  return { pages, bytes };
+  }
+
+  /** Add the newest Congress last: the home page counts the ones before it. */
+  add(records: Records): void {
+    const { congress, ended, asOf, releases } = records;
+    const site: Site = { ...this.#shared, congress, ended, asOf, releases };
+    const { base, origin, current } = site;
+    const view = viewOf(records);
+    const [bills, hearings] = [billIndex(view), hearingIndex(view)];
+    const lists = { bills: billsPage(site, bills), hearings: hearingsPage(site, hearings), votes: votesPage(site, view) };
+    for (const [kind, text] of Object.entries(lists)) {
+      // The numbered address also works for the newest Congress, so links to it last.
+      this.#put(`${kind}/${congress}/index.html`, text);
+      if (congress === current) this.#put(`${kind}/index.html`, text);
+    }
+    this.#put(`data/${congress}/bills.json`, JSON.stringify(bills));
+    this.#put(`data/${congress}/hearings.json`, JSON.stringify(hearings));
+    for (const bill of records.bills) this.#put(`${billPath(bill)}index.html`, billPage(site, view, bill));
+    for (const hearing of records.hearings) this.#put(`${hearingPath(hearing)}index.html`, hearingPage(site, view, hearing));
+    const paths = [...(congress === current ? [''] : []), ...(['bills', 'hearings', 'votes'] as const).map((kind) => listPath(site, kind)), ...bills.map((b) => b[0]), ...hearings.map((h) => h[0])];
+    this.#put(`sitemap-${congress}.txt`, paths.map((p) => `${origin}${base}${p}`).join('\n') + '\n');
+    if (congress === current) {
+      this.#put('index.html', homePage(site, view, [...this.#totals].sort((a, b) => b.congress - a.congress)));
+      this.#put('search/index.html', searchPage(site));
+      this.#put('404.html', notFoundPage(site));
+    }
+    this.#totals.push(totalsOf(view));
+  }
 }

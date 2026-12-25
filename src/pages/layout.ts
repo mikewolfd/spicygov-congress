@@ -1,10 +1,17 @@
 import { html, raw, safeUrl, type Html } from '../html.ts';
 import type { Standing } from '../facts.ts';
-import { longDate } from '../facts.ts';
+import { congressYears, longDate, ordinal, yearsOf } from '../facts.ts';
 import type { Vote } from '../model.ts';
 import { tieBroken, votesNeeded } from '../facts.ts';
 
 export interface Site {
+  /** The Congress the page is about, and whether it is over. */
+  congress: number;
+  ended: boolean;
+  /** The Congress the site opens on. */
+  current: number;
+  /** Every Congress the site covers, newest first. */
+  congresses: readonly number[];
   /** The path the site is served under, with a slash at each end. */
   base: string;
   /** The site's public address, for links other sites and search engines keep. */
@@ -13,6 +20,9 @@ export interface Site {
   releases: { catalog: string; id: string }[];
   assets: { css: string; js: string };
 }
+
+/** The Congress the site opens on has the short address. */
+export const listPath = (site: Site, kind: 'bills' | 'hearings' | 'votes', congress = site.congress): string => (congress === site.current ? `${kind}/` : `${kind}/${congress}/`);
 
 export type NavName = 'Home' | 'Bills' | 'Hearings' | 'Votes';
 
@@ -41,7 +51,7 @@ export function page(site: Site, info: PageInfo): string {
 <a class="skip" href="#main">Skip to the page</a>
 <header class="mast"><div class="k"><a class="logo" href="${site.base}" aria-label="SpicyGov Congress, home"><span class="wordmark">SpicyGov</span>${MARK}<span class="section">Congress</span></a><nav aria-label="Main">${NAV.map(([name, path]) => html`<a href="${site.base}${path}"${name === info.nav ? raw(' aria-current="page"') : ''}>${name}</a>`)}</nav></div></header>
 <main id="main">${info.body}</main>
-<footer class="foot"><div class="k"><p>Records as of ${longDate(site.asOf)}. Bills, votes and lobbying come from SpicyGov’s tables, and hearings from the Congressional Tech archive. Not run by Congress or the U.S. government.</p><p>${site.releases.map((r) => html`${r.catalog} release <span class="num">${r.id.slice(0, 12)}</span> `)}</p></div></footer>
+<footer class="foot"><div class="k"><p>${site.ended ? `The ${ordinal(site.congress)} Congress ended on ${longDate(congressYears(site.congress).end)}.` : `Records as of ${longDate(site.asOf)}.`} Bills, votes and lobbying come from SpicyGov’s tables, and hearings from the Congressional Tech archive. Not run by Congress or the U.S. government.</p><p>${site.releases.map((r) => html`${r.catalog} release <span class="num">${r.id.slice(0, 12)}</span> `)}</p></div></footer>
 ${info.scripts ?? ''}
 <script type="module" src="${site.base}${site.assets.js}"></script>
 </body>
@@ -84,3 +94,7 @@ export function folded<T>(items: readonly T[], shown: number, label: string, wra
   return html`${wrap(items.slice(0, shown))}<details class="more"><summary>${label}</summary>${wrap(items.slice(shown))}</details>`;
 }
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+
+/** Links to the same list for each Congress. */
+export const congressLinks = (site: Site, kind: 'bills' | 'hearings' | 'votes'): Html | false =>
+  site.congresses.length > 1 && html`<nav class="pills congs" aria-label="Congress">${site.congresses.map((c) => html`<a href="${site.base}${listPath(site, kind, c)}"${c === site.congress ? raw(' aria-current="page"') : ''}>${ordinal(c)}, ${yearsOf(c)}</a>`)}</nav>`;

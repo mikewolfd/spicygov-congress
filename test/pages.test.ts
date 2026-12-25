@@ -4,11 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { html, safeUrl } from '../src/html.ts';
-import { writeSite } from '../src/write.ts';
-import { records } from './records.ts';
+import { SiteWriter } from '../src/write.ts';
+import { earlier, records } from './records.ts';
 
 const out = mkdtempSync(join(tmpdir(), 'congress-'));
-writeSite(records, { out, base: '/x/' });
+const writer = new SiteWriter({ out, base: '/x/', congresses: [118, 119] });
+writer.add(earlier);
+writer.add(records);
 const read = (path: string): string => readFileSync(join(out, path), 'utf8');
 const pages = readdirSync(out, { recursive: true }).map(String).filter((p) => p.endsWith('.html'));
 
@@ -39,3 +41,14 @@ test('a hearing says what is missing and never that a listed witness did not spe
   assert.match(text, /A transcript\./);
   assert.doesNotMatch(text, /did not (?:speak|testify)/i);
 });
+test('an earlier Congress has its own lists, and its unfinished bills are over', () => {
+  const page = read('bills/118/hr7866/index.html');
+  assert.match(page, /No vote on it is on record before this Congress ended/);
+  assert.match(page, /href="\/x\/bills\/118\/"/);
+  assert.doesNotMatch(page, /waiting for a vote|still needs|A date for a vote/i);
+  assert.match(read('bills/118/index.html'), /Every bill in the 118th Congress/);
+  assert.match(read('index.html'), /Earlier Congresses[\s\S]*href="\/x\/bills\/118\/"/);
+  assert.equal(read('bills/119/index.html'), read('bills/index.html'));
+  assert.match(read('robots.txt'), /sitemap-118\.txt/);
+});
+test('two records cannot take one address', () => assert.throws(() => writer.add(earlier), /Two pages/));

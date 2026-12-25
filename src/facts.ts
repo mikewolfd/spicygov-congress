@@ -32,16 +32,23 @@ export const congressYears = (congress: number): { start: string; end: string } 
   const year = 1789 + (congress - 1) * 2;
   return { start: `${year}-01-03`, end: `${year + 2}-01-03` };
 };
+const daysAfter = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+/** The Congress the site opens on. It changes a week in, when the new one has records to show. */
+export const congressOn = (today: string): number => Math.floor((Number(daysAfter(today, -9).slice(0, 4)) - 1789) / 2) + 1;
+/** "2023 to 2024", the two years a Congress works in. */
+export const yearsOf = (congress: number): string => `${1787 + congress * 2} to ${1788 + congress * 2}`;
+/** The president can sign a bill, and offices can add to its record, for some weeks after a Congress ends. */
+export const SIGNING_DAYS = 45;
 
 export const STATES: Record<string, string> = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming' };
 
 const DAY = /^\d{4}-\d{2}-\d{2}/;
-/** A day inside this Congress and not after `today`, or nothing. Some records state years like 2066. */
-export function dayWithin(value: unknown, congress: number, today: string): string | undefined {
+/** A day inside this Congress, or up to `extra` days later, and not after `today`. Some records state years like 2066. */
+export function dayWithin(value: unknown, congress: number, today: string, extra = 0): string | undefined {
   const text = value instanceof Date ? value.toISOString() : String(value ?? '');
   const day = DAY.exec(text)?.[0];
   const { start, end } = congressYears(congress);
-  return day && day >= start && day <= end && day <= today ? day : undefined;
+  return day && day >= start && day <= (extra ? daysAfter(end, extra) : end) && day <= today ? day : undefined;
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -110,8 +117,8 @@ export function committeeTally(actions: readonly Action[]): { yes: number; no: n
 const originOf = (type: string): Chamber => (type.startsWith('h') ? 'House' : 'Senate');
 const other = (c: Chamber): Chamber => (c === 'House' ? 'Senate' : 'House');
 
-/** How far a bill got, read from its official actions and its recorded votes. */
-export function standingOf(bill: Bill, votes: readonly Vote[] = []): Standing {
+/** How far a bill got, read from its official actions and its recorded votes. A bill left unfinished ends with its Congress. */
+export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = false): Standing {
   const actions = newestFirst(bill.actions);
   const first = (pattern: RegExp): Find => actions.find((a) => pattern.test(a.text));
   const earliest = (pattern: RegExp): Find => [...actions].reverse().find((a) => pattern.test(a.text));
@@ -207,6 +214,12 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = []): Standing {
     );
   }
 
+  if (ended) for (const step of steps) {
+    if (step.state !== 'waiting') continue;
+    if (step.text === 'In committee') Object.assign(step, { state: 'stopped', text: 'Never left committee' });
+    if (step.text === 'Waiting for a vote') Object.assign(step, { state: 'stopped', text: 'No vote on record' });
+  }
+
   const say = (group: Standing['group'], label: string, sentence: string, since: string): Standing => ({ group, label, sentence, since, law, steps });
   if (law) return say('law', vetoed ? 'Law, over a veto' : 'Law', `It became ${law} on ${longDate(lawAction!.date)}${vetoed ? ', after both chambers overrode a veto' : ''}.`, lawAction!.date);
   if (signed) return say('law', 'Signed', `The president signed it on ${longDate(signed.date)}. No law number is on record yet.`, signed.date);
@@ -221,23 +234,25 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = []): Standing {
       : `The ${refused.chamber} voted down the ${other(refused.chamber)}’s changes, ${refused.yes} to ${refused.no}, on ${longDate(refused.date)}.`}`, refused.date);
     const agreed = first(AGREED_AMENDMENT) ?? first(CLEARED);
     return say('both', 'Passed both chambers', lawful
-      ? agreed ? 'Both chambers passed it. It isn’t on record as sent to the president yet.' : 'Both chambers passed it. If the second one changed the text, the first must agree before it goes to the president.'
+      ? ended ? 'Both chambers passed it. It isn’t on record as sent to the president before this Congress ended.' : agreed ? 'Both chambers passed it. It isn’t on record as sent to the president yet.' : 'Both chambers passed it. If the second one changed the text, the first must agree before it goes to the president.'
       : 'Both chambers agreed to it.', when);
   }
   if (inOrigin) {
     if (single) return say('one', `Agreed to in the ${origin}`, `The ${origin} agreed to it on ${longDate(inOrigin.date)}. It doesn’t go any further.`, inOrigin.date);
     const lost = failed(second);
     if (lost) return say('stopped', `Failed in the ${second}`, `It passed the ${origin}, then failed in the ${second} on ${longDate(lost.date)}.`, lost.date);
-    return say('one', `Passed the ${origin}`, `It passed the ${origin} on ${longDate(inOrigin.date)}. It still needs the ${second}.`, inOrigin.date);
+    return say('one', `Passed the ${origin}`, `It passed the ${origin} on ${longDate(inOrigin.date)}. ${ended ? `This Congress ended before the ${second} passed it.` : `It still needs the ${second}.`}`, inOrigin.date);
   }
   const lost = failed(origin);
   if (lost) return say('stopped', `Failed in the ${origin}`, `It failed in the ${origin} on ${longDate(lost.date)}.`, lost.date);
   if (tabled) return say('stopped', `Set aside in the ${origin}`, `The ${origin} voted to set it aside on ${longDate(tabled.date)}.`, tabled.date);
   if (blocked) return say('floor', 'Held up in the Senate', `The Senate didn’t get the votes it needed to move ahead on ${longDate(blocked.date)}.`, blocked.date);
+  if (calendar && ended) return say('floor', `Never got a ${origin} vote`, `It went on the full ${origin}’s calendar on ${longDate(calendar.date)}. No vote on it is on record before this Congress ended.`, calendar.date);
   if (calendar) return say('floor', `Waiting for a ${origin} vote`, `It is waiting for a vote in the full ${origin}, on the calendar since ${longDate(calendar.date)}.`, calendar.date);
-  if (reported || ordered) return say('floor', 'Approved in committee', `A ${origin} committee approved it on ${longDate((reported ?? ordered)!.date)}.`, (reported ?? ordered)!.date);
+  if (reported || ordered) return say('floor', 'Approved in committee', `A ${origin} committee approved it on ${longDate((reported ?? ordered)!.date)}.${ended ? ' It went no further before this Congress ended.' : ''}`, (reported ?? ordered)!.date);
   if (down) return say('stopped', 'Voted down in committee', `A ${origin} committee voted not to send it to the full ${origin} on ${longDate(down.date)}${downTally?.[1] ? `, ${downTally[1]} to ${downTally[2]}` : ''}.`, down.date);
   if (first(HELD_AT_DESK) && !bill.introduced) return say('one', 'Received', 'It was received by the other chamber.', latest);
+  if (ended) return say('committee', 'Never left committee', introduced ? `It was introduced on ${longDate(introduced)} and was still in committee when this Congress ended.` : 'It was still in committee when this Congress ended.', introduced || latest);
   return say('committee', 'In committee', introduced ? `It was introduced on ${longDate(introduced)} and is still in committee.` : 'It is in committee.', introduced || latest);
 }
 

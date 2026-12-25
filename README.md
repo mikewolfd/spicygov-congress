@@ -1,7 +1,7 @@
 # SpicyGov Congress
 
-The code for <https://congress.spicygov.ai>: every bill, recorded vote and committee meeting of this
-Congress, in plain language, with a link to each official record.
+The code for <https://congress.spicygov.ai>: every bill, recorded vote and committee meeting since
+2019, opening on this Congress, in plain language, with a link to each official record.
 
 It is a static site. A build reads the live tables and writes every page as a plain file.
 
@@ -47,5 +47,11 @@ them back on.
 - The House does not state the majority a vote needed. The site works out two-thirds from the question.
 - A meeting's "Scheduled" status is often never updated after it happens.
 
-A new Congress starts on January 3, 2027. Raise `CONGRESS` in `src/build.ts`, and keep the old pages'
-addresses working.
+## Which Congresses it covers
+
+The build starts at the 116th (`FIRST` in `src/build.ts`), the first with committee meetings on record
+for both chambers, and writes one Congress at a time. A week after a new Congress starts, the site
+opens on it by itself and the last one joins the earlier ones. `bills/`, `hearings/` and `votes/` show
+the newest Congress, and `bills/118/` one by number.
+
+GitHub Pages allows 1 GB. The build prints its size and stops above that.

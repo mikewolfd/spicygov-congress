@@ -2,7 +2,7 @@ import { billLabel, billPath, hearingPath, longDate, ordinal, shortDate, wasHeld
 import { html, safeUrl, type Html } from '../html.ts';
 import type { Hearing } from '../model.ts';
 import { roleOf, type View } from '../view.ts';
-import { crumb, folded, out, page, plural, rows, type Site } from './layout.ts';
+import { crumb, folded, listPath, out, page, plural, rows, type Site } from './layout.ts';
 
 const isHearing = (h: Hearing): boolean => /hearing/i.test(h.type);
 
@@ -37,7 +37,7 @@ export function hearingPage(site: Site, view: View, h: Hearing): string {
     return standing.since > h.date ? [{ bill, standing }] : [];
   }).sort((a, b) => a.standing.since.localeCompare(b.standing.since));
 
-  const body = html`<div class="k ph w">${crumb(site, 'Hearings', 'hearings/', shortDate(h.date))}
+  const body = html`<div class="k ph w">${crumb(site, 'Hearings', listPath(site, 'hearings'), shortDate(h.date))}
 <p class="num">${committee}</p><h1>${h.title}</h1>
 ${rows(
     !isHearing(h) && ['What it was', /markup/i.test(h.type) ? 'A markup, where a committee debates, changes and votes on bills.' : 'A business meeting, where a committee votes and handles its own work.'],
