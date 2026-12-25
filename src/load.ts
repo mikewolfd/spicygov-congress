@@ -1,8 +1,9 @@
 /** Reads the live tables into the one shape the pages use. */
 import { Catalog, type Row } from './ddk.ts';
 import { canBeLaw, congressYears, dayWithin, decode, isPassage, SIGNING_DAYS, STATES } from './facts.ts';
+import { standsOut } from './findings.ts';
 import { lobbyingByBill } from './lobbying.ts';
-import type { Action, Bill, Chamber, Hearing, HearingDocument, Member, Records, SenatorVotes, TextVersion, Vote, Witness } from './model.ts';
+import type { Action, Ballot, Bill, Chamber, Hearing, HearingDocument, Member, Records, SenatorVotes, TextVersion, Vote, Witness } from './model.ts';
 
 type Struct = Record<string, unknown>;
 const text = (v: unknown): string => decode(String(v ?? '')).replace(/\s+/g, ' ').replace(/,(?:\s*,)+/g, ',').trim();
@@ -263,6 +264,19 @@ export function senatorsFrom(rows: Row[], members: Row[], voteIds: string[]): Se
   return { voteIds, states };
 }
 
+/** How each member voted, by vote. */
+export function ballotsFrom(rows: Row[], members: Row[]): Map<string, Ballot[]> {
+  const official = new Map(members.map((m) => [text(m.bioguide_id), text(m.name_official_full)] as const).filter(([, name]) => name));
+  const ballots = new Map<string, Ballot[]>();
+  for (const row of rows) {
+    const position = text(row.position_normalized).toLowerCase();
+    // "Moore (NC)" and "Grassley (R-IA)" have other columns for what stands in brackets.
+    const name = text(row.member_name).replace(/\s*\([A-Z-]{2,6}\)$/, '');
+    push(ballots, text(row.vote_id), { member: memberFrom(text(row.bioguide_id), name, official, text(row.party), text(row.state)), cast: position === 'yea' ? 'yes' : position === 'nay' ? 'no' : 'absent' });
+  }
+  return ballots;
+}
+
 /** "119-hr-1" and "118-hr-1" share the part that filings cite. */
 const withoutCongress = (id: string): string => id.slice(id.indexOf('-') + 1);
 
@@ -294,7 +308,10 @@ export async function loadRecords({ gov, archive, congress, today, cache, log = 
 
   const votes = votesFrom(await gov.rows('roll_call_votes', ['vote_id', 'congress', 'chamber', 'roll_number', 'vote_day', 'question', 'result', 'yea', 'nay', 'bill_id', 'vote_desc', 'vote_title', 'majority_requirement', 'documents', 'source_url'], ofCongress), congress, today);
   const passage = senatePassage(votes);
-  const senators = senatorsFrom(await gov.rows('member_votes', ['vote_id', 'bioguide_id', 'member_name', 'state', 'position_normalized'], { vote_id: { $in: passage.map((v) => v.id) } }), members, passage.map((v) => v.id));
+  const [recent, notable] = [new Set(passage.map((v) => v.id)), new Set(votes.filter(standsOut).map((v) => v.id))];
+  const cast = await gov.rows('member_votes', ['vote_id', 'bioguide_id', 'member_name', 'party', 'state', 'position_normalized'], { vote_id: { $in: [...new Set([...recent, ...notable])] } });
+  const senators = senatorsFrom(cast.filter((r) => recent.has(text(r.vote_id))), members, [...recent]);
+  const ballots = ballotsFrom(cast.filter((r) => notable.has(text(r.vote_id))), members);
   log(`${votes.length} votes`);
 
   const meetings = await archive.rows('meetings', ['event_id', 'chamber', 'title', 'meeting_date', 'meeting_type', 'status', 'publisher_status', 'sittings', 'committees', 'subject_keys', 'videos', 'congress', 'congress_gov_meeting_type', 'not_held', 'document_references'], { congress: { $eq: congress } });
@@ -321,7 +338,7 @@ export async function loadRecords({ gov, archive, congress, today, cache, log = 
   log(`${Object.keys(lobbying).length} bills with lobbying`);
 
   const asOf = [...votes.map((v) => v.date), ...bills.flatMap((b) => (b.actions[0] ? [b.actions[0].date] : []))].reduce((max, d) => (d > max ? d : max), '');
-  return { congress, ended: today >= congressYears(congress).end, asOf, releases: [gov, archive].map((c) => ({ catalog: c.name, id: c.releaseId })), bills, votes, hearings, senators };
+  return { congress, ended: today >= congressYears(congress).end, asOf, releases: [gov, archive].map((c) => ({ catalog: c.name, id: c.releaseId })), bills, votes, hearings, senators, ballots };
 }
 
 /** Senate votes on passing a bill, the newest first. */
