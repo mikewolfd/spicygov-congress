@@ -65,10 +65,11 @@ test('a lawmaker’s part in a Congress counts missed votes, votes against the p
 });
 test('only a Speaker’s page says the roll leaves them out', () => {
   const lists = { House: votesIn(records.votes, 'House'), Senate: votesIn(records.votes, 'Senate') };
-  const [speaker, senator] = ['B001282', 'S001217'];
-  const voting = new Map([...records.voting, [speaker, { ballots: { House: '  Y' }, parties: ['Republican'] }]] as const);
+  const [speaker, senator, late] = ['B001282', 'S001217', 'M001184'];
+  const voting = new Map([...records.voting, [speaker, { ballots: { House: 'Y Y' }, parties: ['Republican'] }], [late, { ballots: { House: 'Y  ' }, parties: ['Republican'] }]] as const);
   const chapters = chaptersOf(viewOf({ ...records, voting }), lists);
-  assert.match(votingText(chapters.get(speaker!)!), /^On the roll for 1 of the House’s 3 recorded votes/);
+  assert.match(votingText(chapters.get(speaker!)!), /^On the roll for 2 of the House’s 3 recorded votes/);
+  assert.match(votingText(chapters.get(late!)!), /^Took part in the one recorded vote\./);
   assert.match(votingText(chapters.get(senator!)!), /^Took part in all 2 recorded votes/);
 });
 test('seats and parties read as people say them', () => {
