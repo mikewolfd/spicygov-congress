@@ -13,13 +13,20 @@ const day = (iso) => {
 };
 const count = (n) => n.toLocaleString('en-US');
 
+/** Bills that got further come first. A resolution one chamber agrees to is often a tribute, and naming a post office is not what most searches want, so neither counts. */
+const FURTHEST = ['law', 'president', 'both', 'one', 'floor', 'stopped', 'committee'];
+const rankOf = (row) => (/^Agreed to/.test(row[2]) || /^(A bill )?to (designate|name|rename) /i.test(row[1]) ? 5 : FURTHEST.indexOf(row[4]));
+
+/** Wait for a pause in typing: looking up the spelling of a half-typed word is slow on a phone. */
+const soon = (run) => { let timer; return () => { clearTimeout(timer); timer = setTimeout(run, 200); }; };
+
 const loaded = {};
 function load(kind, congress) {
   const key = kind === 'lawmakers' ? kind : `${congress}/${kind}`;
   loaded[key] ??= fetch(`${base}data/${key}.json`).then((r) => {
     if (!r.ok) throw new Error(`${key} index: ${r.status}`);
     return r.json();
-  }).then((rows) => rows.map((row) => record(row[1], `${row[2]} ${row[5]}`, { row, congress, kind, ...(kind === 'bills' || kind.startsWith('topics/') ? { number: row[5].split(' ')[0] } : {}) })))
+  }).then((rows) => rows.map((row) => record(row[1], `${row[2]} ${row[5]}`, { row, congress, kind, ...(kind === 'bills' || kind.startsWith('topics/') ? { number: row[5].split(' ')[0], rank: rankOf(row) } : {}) })))
     .catch((error) => { delete loaded[key]; throw error; });
   return loaded[key];
 }
@@ -39,7 +46,7 @@ function because({ row, kind }, words) {
   const names = row[5].split(' | ');
   return names.find((name) => mentions(name, words, true)) ?? names.find((name) => mentions(name, words)) ?? '';
 }
-const correction = (changed) => (changed.length ? `Nothing matches ${changed.map(([typed]) => `“${typed}”`).join(' or ')}. Showing ${changed.map(([, used]) => `“${used}”`).join(' and ')} instead. ` : '');
+const correction = (changed) => (changed.length ? `Showing results for ${changed.map(([typed, used]) => `“${used}” instead of “${typed}”`).join(' and ')}. ` : '');
 const KINDS = [['lawmakers', 'lawmaker', 'Lawmakers'], ['bills', 'bill', 'Bills'], ['hearings', 'hearing', 'Hearings and meetings'], ['votes', 'vote', 'Recorded votes']];
 
 for (const form of document.querySelectorAll('[data-search]')) {
@@ -47,7 +54,11 @@ for (const form of document.querySelectorAll('[data-search]')) {
   const hits = form.parentElement.querySelector('[data-hits]');
   const scope = form.querySelector('select');
   const chosen = () => scope?.value ?? form.dataset.congress;
-  const congresses = () => (chosen() === 'all' ? [...scope.options].map((o) => o.value).filter((v) => v !== 'all') : [chosen()]);
+  const congresses = () => {
+    const named = billNumber(input.value)?.congress;
+    if (named && scope && [...scope.options].some((o) => o.value === named)) return [named];
+    return chosen() === 'all' ? [...scope.options].map((o) => o.value).filter((v) => v !== 'all') : [chosen()];
+  };
   let turn = 0;
   const run = async () => {
     const text = input.value.trim();
@@ -74,6 +85,7 @@ for (const form of document.querySelectorAll('[data-search]')) {
       };
       const note = el('p', { className: 's after' }, correction(changed), total ? `Found ${found.map(counted).filter((_, i) => found[i].length).join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : 'Nothing matches. Try fewer words, or a bill number such as H.R. 1.');
       if (!scope && form.dataset.earlier !== undefined) note.append(' ', el('a', { href: `${base}search/?q=${query}&in=all` }, 'Search earlier Congresses too'));
+      if (scope && !total && scope.value !== 'all') note.append(' ', el('a', { href: `?q=${query}&in=all` }, 'Search every Congress'));
       if (form.dataset.search === 'all') {
         hits.replaceChildren(note, ...found.flatMap((rows, i) => (rows.length ? [el('section', {}, el('h2', {}, KINDS[i][2]), el('ul', { className: 'hits' }, ...rows.slice(0, 12).map(item)), ...(rows.length > 12 ? [el('p', { className: 's after' }, 'See the rest:', ...all(rows, i))] : []))] : [])));
       } else {
@@ -91,7 +103,7 @@ for (const form of document.querySelectorAll('[data-search]')) {
     }
   };
   input.addEventListener('focus', () => { for (const [kind] of KINDS) loadAll(kind, congresses()).catch(() => {}); }, { once: true });
-  input.addEventListener('input', run);
+  input.addEventListener('input', soon(run));
   if (form.dataset.search === 'all') {
     const params = new URLSearchParams(location.search);
     input.value = params.get('q') ?? '';
@@ -138,7 +150,7 @@ for (const form of document.querySelectorAll('[data-list]')) {
     }
   };
   form.addEventListener('submit', (event) => event.preventDefault());
-  input.addEventListener('input', run);
+  input.addEventListener('input', soon(run));
   select.addEventListener('change', run);
   next.addEventListener('click', more);
   run();
@@ -198,7 +210,7 @@ for (const group of document.querySelectorAll('[data-filter]')) {
       draw();
     };
     find.form.addEventListener('submit', (event) => event.preventDefault());
-    find.addEventListener('input', seek);
+    find.addEventListener('input', soon(seek));
     find.value = new URLSearchParams(location.search).get('q') ?? '';
     if (find.value) seek();
     // A link to one vote opens it, even when it is far down the list.

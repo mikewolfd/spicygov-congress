@@ -74,7 +74,7 @@ try {
     // A misspelled word, a nickname and a nominee all find something.
     await page.goto(`${base}search/?q=lendng`);
     await page.waitForSelector('[data-hits] .hits a');
-    assert.match(await page.locator('[data-hits] p').first().innerText(), /Nothing matches “lendng”\. Showing “lending” instead/);
+    assert.match(await page.locator('[data-hits] p').first().innerText(), /Showing results for “lending” instead of “lendng”/);
     await page.goto(`${base}search/?q=AOC&in=119`);
     await page.waitForSelector('.hits a[href*="bills/119/"]');
     await page.locator('.hits a[href*="lawmakers/"]', { hasText: 'Ocasio-Cortez' }).first().waitFor();

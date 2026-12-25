@@ -42,3 +42,20 @@ test('years take turns, and titles come before other matches', () => {
   assert.deepEqual(ids('rural lending'), ['rural']);
 });
 test('accents and marks do not matter', () => assert.equal(normalize('Velázquez’s U.S. H.J.Res. 5'), 'velazquezs us hjres 5'));
+test('the bill itself comes before bills that only mention it, and laws before the rest', () => {
+  const row = (id: string, title: string, rank: number, by = 'mike rogers') => record(title, `hr9 ${by}`, { id, rank, number: 'hr9' });
+  const found = (rows: ReturnType<typeof row>[], text: string) => search([rows], text).found[0]!.map((r) => r.id);
+  assert.deepEqual(found([row('amends', 'To amend the SAVE Act', 1), row('other', 'Screen to Save Act', 0), row('bill', 'SAVE Act of 2026', 6), row('law', 'SAVE Act', 0)], 'save act'), ['law', 'bill', 'other', 'amends']);
+  assert.deepEqual(found([row('about', 'Condemning Ted Cruz', 0), row('sponsored', 'Tuna Act', 6, 'ted cruz')], 'ted cruz'), ['sponsored', 'about']);
+  assert.deepEqual(found([row('seeds', 'Native American Seeds Act', 0), row('nasa', 'NASA Authorization Act', 6)], 'nasa'), ['nasa']);
+});
+test('a bill number can name its Congress', () => {
+  assert.deepEqual(ids('HR 78 118th'), ['older']);
+  assert.deepEqual(ids('HR 78 119th'), []);
+  assert.deepEqual(ids('house bill 78'), ['older']);
+});
+test('a misspelling in the record itself does not stop a correction, and a name is not swapped for another', () => {
+  const many = Array.from({ length: 120 }, (_, i) => record('Government Act', '', { id: String(i) }));
+  assert.equal(search([[...many, record('Goverment Act', '')]], 'goverment').found[0]!.length, 120);
+  assert.deepEqual(search([[record('Archie Cavanaugh Act', '')]], 'kavanaugh').changed, []);
+});
