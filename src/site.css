@@ -357,3 +357,7 @@ tr:target{background:#E6F0E8}
   .only{display:inline}
 }
 #start .doors{margin-top:0}
+.reclist.people li{grid-template-columns:200px minmax(0,1fr) minmax(0,1fr)}
+@media(max-width:820px){
+  .reclist.people li{grid-template-columns:minmax(0,1fr)}
+}

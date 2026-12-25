@@ -248,8 +248,10 @@ if (finder) {
   const note = document.querySelector('[data-count]');
   const people = [...document.querySelectorAll('[data-people] li')];
   const gone = document.querySelector('.gone');
-  const names = people.map((li) => record(li.querySelector('a').textContent, li.textContent, { li }));
+  const names = people.map((li) => record(li.querySelector('a').textContent, `${li.textContent} ${li.dataset.also ?? ''}`, { li }));
   const all = note.textContent;
+  const everyone = document.querySelector('[data-everyone]');
+  let open = false;
   const params = new URLSearchParams(location.search);
   if ([...state.options].some((o) => o.value === params.get('state'))) state.value = params.get('state');
   input.value = params.get('q') ?? '';
@@ -259,8 +261,11 @@ if (finder) {
     for (const li of people) li.hidden = !(wanted.has(li) && (!state.value || li.dataset.place === state.value) && (!chamber.value || li.dataset.chamber === chamber.value));
     const left = people.filter((li) => !li.hidden);
     const former = left.filter((li) => gone?.contains(li)).length;
-    if (gone) gone.hidden = !former;
     const filtered = words.length || state.value || chamber.value;
+    // Hundreds of names are a long way to scroll, so the full list opens on request.
+    everyone.hidden = Boolean(filtered) || open;
+    if (!everyone.hidden) for (const li of left.slice(50)) li.hidden = true;
+    if (gone) gone.hidden = !former || !everyone.hidden;
     note.textContent = correction(changed) + (!filtered ? all : left.length ? `${count(left.length - former)} in office${former ? `, and ${count(former)} no longer in Congress` : ''}.` : 'Nobody matches. Try a last name alone, or another place.');
   };
   const change = () => {
@@ -268,6 +273,7 @@ if (finder) {
     history.replaceState(null, '', now.size ? `?${now}` : location.pathname);
     draw();
   };
+  everyone.addEventListener('click', () => { open = true; draw(); });
   finder.hidden = false;
   finder.addEventListener('submit', (event) => event.preventDefault());
   finder.addEventListener('input', change);
@@ -300,7 +306,7 @@ if (ballots) {
       el('td', {}, el('span', { className: 'nw' }, el('i', { className }), word), ...(SHOW.split({ letter }) ? [el('span', { className: 's ask' }, 'Against most of the party')] : [])),
       el('td', {}, el('span', { className: 'nw' }, `${result}, ${count(yes)} to ${count(no)}`), ' ', ...(/^https?:/.test(url) ? [el('a', { className: 's', href: url }, 'Vote record')] : [])));
   };
-  let [kind, rows, shown, turn] = ['bills', [], 0, 0];
+  let [kind, rows, shown, turn] = [ballots.dataset.ballots, [], 0, 0];
   const more = () => {
     body.append(...rows.slice(shown, shown + 25).map(line));
     shown = Math.min(shown + 25, rows.length);
