@@ -17,7 +17,9 @@ export function gaps(h: Hearing): string[] {
     ...(isHearing(h) ? [['witnesses', 'A list of witnesses.'] as [string, string]] : []),
     ['recording', 'A recording.'],
   ];
-  return say.filter(([part]) => !onFile(h, part)).map(([, text]) => text);
+  // A link on the page counts, whatever the archive's state says.
+  const linked: Record<string, number> = { documents: h.documents.length, witnesses: h.witnesses.length, recording: h.recordings.length };
+  return say.filter(([part]) => !linked[part] && !onFile(h, part)).map(([, text]) => text);
 }
 
 function billRow(site: Site, view: View, h: Hearing): Html {

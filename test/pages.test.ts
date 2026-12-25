@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { html, safeUrl } from '../src/html.ts';
+import { gaps } from '../src/pages/hearing.ts';
 import { SiteWriter } from '../src/write.ts';
-import { earlier, records } from './records.ts';
+import { earlier, hearing, records } from './records.ts';
 
 const out = mkdtempSync(join(tmpdir(), 'congress-'));
 const writer = new SiteWriter({ out, base: '/x/', congresses: [118, 119] });
@@ -40,6 +41,11 @@ test('a hearing says what is missing and never that a listed witness did not spe
   const text = read('hearings/119522/index.html');
   assert.match(text, /A transcript\./);
   assert.doesNotMatch(text, /did not (?:speak|testify)/i);
+});
+test('a hearing never lists something as missing that its page links to', () => {
+  const coverage = { recording: 'unknown', documents: 'unknown' };
+  assert.deepEqual(gaps({ ...hearing, coverage }), ['A transcript. They often come out months later.']);
+  assert.ok(gaps({ ...hearing, coverage, recordings: [] }).includes('A recording.'));
 });
 test('an earlier Congress has its own lists, and its unfinished bills are over', () => {
   const page = read('bills/118/hr7866/index.html');

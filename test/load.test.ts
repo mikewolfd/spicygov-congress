@@ -63,6 +63,8 @@ test('a filing that gives the number another title is about another bill', () =>
   const titles = ['To codify Executive Order 14319 relating to preventing woke AI'];
   assert.ok(namesAnother('H. R. 4873 Food Supply Chain Capacity and Resiliency Act', '119-hr-4873', titles));
   assert.ok(!namesAnother('H.R. 7866 - American Lending Fairness Act of 2026', '119-hr-7866', ['American Lending Fairness Act of 2026']));
+  assert.ok(namesAnother('H.R. 2851/ S. 2464 - Access to Breast Cancer Diagnosis Act of 2023', '118-hr-2851', ['National Apprenticeship Act of 2023']));
+  assert.ok(!namesAnother('H.R. 7428/S. 3806 - SECURES Act', '119-hr-7428', ['SECURES Act']));
   assert.ok(!namesAnother('H.R. 4873, H.R. 12', '119-hr-4873', titles));
 });
 test('a bill known by a short name keeps it when its official title is a description', () => {

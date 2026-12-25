@@ -36,8 +36,8 @@ const SOURCES: [part: string, from: string, by: string, url: string][] = [
   ['Bills, sponsors and official steps', 'Congress.gov, run by the Library of Congress. The offices of the House and Senate supply the records.', 'Congress.gov', 'https://www.congress.gov/'],
   ['Summaries of bills', 'The Congressional Research Service, which works for Congress and takes no side. We show the start of its summary and don’t rewrite it.', 'About its summaries', 'https://www.congress.gov/help/bill-summaries'],
   ['Recorded votes', 'The Clerk of the House and the Senate’s own vote records.', 'House votes', 'https://clerk.house.gov/Votes'],
-  ['Hearings, witnesses and documents', 'The committees’ own notices and files, through the House’s document library, Congress.gov and GovInfo.', 'House committee documents', 'https://docs.house.gov/'],
-  ['Recordings', 'The committees’ YouTube channels and websites.', '', ''],
+  ['Hearings, witnesses and documents', 'The committees’ own notices and files, mostly through the House’s document library, Congress.gov and GovInfo. Some come from Senate committees’ own sites.', 'House committee documents', 'https://docs.house.gov/'],
+  ['Recordings', 'YouTube and the Senate’s website.', '', ''],
   ['Lobbying', 'The reports lobbyists must file with Congress every three months.', 'Lobbying filings', 'https://lda.senate.gov/'],
   ['Cost estimates', 'The Congressional Budget Office, which works for Congress and takes no side.', 'CBO', 'https://www.cbo.gov/cost-estimates'],
 ];
@@ -45,13 +45,14 @@ const SOURCES: [part: string, from: string, by: string, url: string][] = [
 const RULES: [what: string, how: string, wrong: string][] = [
   ['Where a bill stands', 'Rules in our code read the wording of each official step, along with the recorded votes. “Placed on the Union Calendar”, for example, becomes “Waiting for a House vote”.', 'Congress sometimes words a step in a way the rules don’t know. Every bill page lists the official steps, so you can check.'],
   ['What a vote was about', 'We put common questions in plain words. “On Motion to Suspend the Rules and Pass” becomes “Pass it under a faster rule that needs two-thirds”.', 'The bill’s page also shows the official wording. If the two seem to differ, trust the official one.'],
-  ['How many votes were needed', 'The Senate states the rule for each vote. The House doesn’t, so we work it out from the question.', 'We show no number when the question doesn’t settle it.'],
-  ['Which hearings go with a bill', 'We link the two only when the committee’s own record lists the bill for that meeting.', 'A bill on the agenda may never have come up. A hearing on the same subject that doesn’t list the bill isn’t linked.'],
-  ['Who lobbied on a bill', 'Filings describe bills in free text, so we look for bill numbers in it. We leave out a number when the words around it point to another bill or an earlier Congress.', 'This is our least certain match. Open the filing before you cite it.'],
+  ['How many votes were needed', 'The Senate’s records state the rule for each vote. The House records we use leave it blank, so we work it out from the question.', 'We show no number when the question doesn’t settle it.'],
+  ['Which hearings go with a bill', 'We link the two only when the meeting’s record lists the bill.', 'A listed bill may never have come up, and a few were introduced only after the meeting. A hearing on the same subject that doesn’t list the bill isn’t linked.'],
+  ['Which recording goes with a meeting', 'Most links come from the meeting’s own record. The archive matches the rest, about one in four of the YouTube links, to a meeting itself.', 'A video could be matched to the wrong meeting. Check its title and date.'],
+  ['Who lobbied on a bill', 'Filings describe bills in free text, so we look for bill numbers in it. We try to leave out a number when the words around it point to another bill or an earlier Congress.', 'This is our least certain match. We read 100 random matches on December 25, 2026, and 3 were wrong. In all 3, the filing gave the wrong number for the bill it meant. Open the filing before you cite it.'],
 ];
 
 const LIMITS: [title: string, text: string][] = [
-  ['A missing record doesn’t mean it never happened', '“Not in our records” means only that we don’t have it. It may exist elsewhere, or come out later. Hearing transcripts often take months.'],
+  ['A missing record doesn’t mean it never happened', '“Not in our records” means that we don’t have it. It may exist elsewhere, or come out later. Hearing transcripts often take months.'],
   ['A witness list isn’t proof of who spoke', 'It shows who the committee expected. People drop out, and others are added on the day.'],
   ['Many decisions leave no list of names', 'Bills often pass by voice vote or because nobody objects. For votes in committee, we show the total when the official steps give one, but not how each member voted.'],
   ['A lobbying filing doesn’t show a side, or a price', 'It says a group lobbied on a bill, rarely whether it was for or against. The money it reports covers everything in the filing, so we don’t put an amount on any one bill.'],
@@ -69,9 +70,9 @@ export function howPage(site: Site, coverage: readonly Coverage[]): string {
   const body = html`<div class="no-words"><div class="k band"><h1>How do we know?</h1>
 <p class="lead">Everything here starts from a public record of Congress. We join those records together, and put some of them in plain words. This page says how, and where that can go wrong.</p>
 <nav class="acts" aria-label="On this page">${contents.map(([id, name]) => html`<a class="lk" href="#${id}">${name}</a>`)}</nav></div>
-<section class="sunk" id="sources"><div class="k band"><h2>Where the records come from</h2><p class="lead">We rebuild the site from these records once a day. The date at the bottom of a page is that of the newest bill step or vote we have.</p>
+<section class="sunk" id="sources"><div class="k band"><h2>Where the records come from</h2><p class="lead">The site is set to rebuild from these records once a day. The date at the bottom of a page is that of the newest bill step or vote we have.</p>
 <dl class="rows wide">${SOURCES.map(([part, from, by, url]) => html`<div><dt>${part}</dt><dd>${from} ${out(url, by, '')}</dd></div>`)}</dl>
-<p class="s after">The records reach us through two public collections: SpicyGov’s tables for bills, votes and lobbying, and the <a href="https://github.com/civictechdc/congressional-tech">Congressional Tech archive</a> for hearings. If a day’s update looks half empty, we keep the last good version of the site up.</p></div></section>
+<p class="s after">The records reach us through two public collections: SpicyGov’s tables for bills, votes and lobbying, and the <a href="https://github.com/civictechdc/congressional-tech">Congressional Tech archive</a> for hearings. If an update is missing a large share of the bills, votes or meetings, the last good version of the site stays up. That check doesn’t cover the other records.</p></div></section>
 <section class="k band" id="rules"><h2>What we work out ourselves</h2><p class="lead">These parts aren’t in the official record in the form you see here. Fixed rules in our code produce them, the same way for every bill.</p>
 <table class="stk"><thead><tr><th>What you see</th><th>How we get it</th><th>How it can be wrong</th></tr></thead><tbody>${RULES.map(([what, how, wrong]) => html`<tr><td><span class="t">${what}</span></td><td>${how}</td><td>${wrong}</td></tr>`)}</tbody></table></section>
 <section class="sunk" id="gaps"><div class="k band"><h2>What’s missing</h2><p class="lead">The site starts in ${yearsOf(first).slice(0, 4)}.${first === 116 ? ' Senate meetings start in June 2019.' : ''} This table counts how much we have for each Congress, as of the last update.</p>
@@ -79,7 +80,7 @@ export function howPage(site: Site, coverage: readonly Coverage[]): string {
 <p class="s after">Meetings include hearings, markups and business meetings. Meetings that were called off aren’t counted.</p></div></section>
 <section class="k band" id="limits"><h2>What the records can’t tell you</h2><div class="two after">${LIMITS.map(([title, text]) => html`<div><h3>${title}</h3><p class="soft">${text}</p></div>`)}</div></section>
 <section class="sunk" id="cite"><div class="k band"><h2>Citing a page, and reporting a mistake</h2>
-<p class="lead">“Copy citation” gives you the page’s title, its address, the date of the records and today’s date. On a bill or a hearing, it adds the link to the official record. If you’re publishing something, open that record and cite it too.</p>
+<p class="lead">“Copy citation” gives you the page’s title, its address, the date of the records and today’s date. On a bill or a hearing, it adds the link to the official record when we have one. If you’re publishing something, open that record and cite it too.</p>
 <p class="lead">If something here looks wrong, ${out(`${REPO}/issues/new`, 'tell us on GitHub', '')} and include the page’s address. You need a free GitHub account, and reports are public. If the official record is wrong, only the office that published it can fix it.</p>
 <p class="acts">${out(REPO, 'See the code behind this site')}</p></div></section>
 <section class="k band" id="words"><h2>Words Congress uses</h2><p class="lead">The official record keeps its own wording. On other pages, press a word with a dotted line under it to see what it means.</p>

@@ -17,6 +17,15 @@ test('official steps are matched to the right words', () => {
     ['Read twice and referred to the Committee on Finance.', ['read-twice', 'referred']],
     ['Cloture on the motion to proceed to the measure not invoked in Senate.', ['cloture', 'motion-to-proceed']],
     ['Message on Senate action sent to the House.', ['message']],
+    ['Senate Committee on Finance discharged by Unanimous Consent.', ['discharged', 'unanimous-consent']],
+    // These look like the terms above, and mean something else.
+    ['Subcommittee on National Parks, Forests, and Public Lands Discharged.', []],
+    ['Rules Committee Resolution H. Res. 992 Reported to House.', ['rule']],
+    ['Mr. Steil asked unanimous consent to discharge from committee and consider.', []],
+    ['Motion to reconsider laid upon the table. Objection heard.', []],
+    ['Veto message received in Senate. Ordered held at the desk.', []],
+    ['Ordered to be Reported in the Nature of a Substitute by Voice Vote.', ['ordered-reported', 'substitute', 'voice-vote']],
+    ['On motion to suspend the rules and pass the bill Agreed to by the Yeas and Nays: (2/3 required): 413 - 10 (Roll no. 377). (text: CR H1201-1203)', ['suspend-the-rules', 'yeas-and-nays', 'two-thirds', 'roll-number', 'congressional-record']],
   ];
   for (const [step, words] of cases) assert.deepEqual(wordsIn(step), words, step);
 });

@@ -81,7 +81,7 @@ ${rows(['What it does', does], view.records.ended
 ${stepRow}${stepRow.text.includes('class="bar"') && BAR_KEY}</div>
 <div class="rule"><div class="k pg"><div>
 <section><h2>Who Congress heard from</h2>${hearings.length
-    ? html`<p class="lead">${plural(hearings.length, 'committee meeting', 'committee meetings')} had this bill on the agenda. A bill can be on the agenda without anyone speaking about it.</p>
+    ? html`<p class="lead">${plural(hearings.length, 'committee meeting lists', 'committee meetings list')} this bill. A meeting can list a bill that nobody spoke about.</p>
 ${folded(hearings, 5, `Show all ${hearings.length} meetings`, (items) => html`<ul class="hr">${items.map((h) => html`<li><span class="s">${shortDate(h.date)}</span><div><b><a href="${site.base}${hearingPath(h)}">${h.title}</a></b><span class="s">${[h.committees.join(' and '), h.witnesses.length ? plural(h.witnesses.length, 'witness', 'witnesses') : 'No witnesses on record'].filter(Boolean).join('. ')}.</span></div></li>`)}</ul>`)}`
     : html`<p class="lead">No hearing in the archive lists this bill. A committee may still have discussed it under another title.</p>`}</section>
 <section><h2>Who lobbied on it</h2>${bill.lobbying.groups
