@@ -95,7 +95,7 @@ ${actions.length ? folded(actions, 6, `Show all ${actions.length} steps`, (items
 ${absent.length > 0 && html`<div class="box d"><h2>Not in our records</h2><ul>${absent.map((t) => html`<li>${t}</li>`)}</ul><p class="s">It may exist elsewhere. Check the official record.</p></div>`}
 ${bill.cosponsors.length > 0 && html`<div class="box"><h2>Who signed on</h2>${folded(bill.cosponsors, 12, `Show all ${bill.cosponsors.length}`, (items) => html`<ul class="names">${items.map((m) => html`<li>${memberText(m)}</li>`)}</ul>`)}</div>`}
 ${bill.costEstimates.length > 0 && html`<div class="box"><h2>Cost estimates</h2>${folded(bill.costEstimates, 4, `Show all ${bill.costEstimates.length}`, (items) => html`<ul>${items.map((c) => html`<li>${safeUrl(c.url) ? out(c.url, c.title, '') : c.title}${c.date && `, ${shortDate(c.date)}`}</li>`)}</ul>`)}</div>`}
-<div class="box"><h2>Go to the source</h2><p>${lawText && html`${out(lawText, `Text of ${standing.law}`)}<br>`}${out(source, 'Bill record, Congress.gov')}<br>${out(`${source}/text`, 'Every version of the text')}</p>
+<div class="box"><h2>Go to the source</h2><p>${lawText && html`${out(lawText, `Text of ${standing.law}`)}<br>`}${out(source, 'Bill record, Congress.gov', 'lk official')}<br>${out(`${source}/text`, 'Every version of the text')}</p>
 ${bill.versions.length > 0 && html`<ul>${bill.versions.map((v) => html`<li>${safeUrl(v.url) ? out(v.url, v.name, '') : v.name}${v.date && `, ${shortDate(v.date)}`}</li>`)}</ul>`}</div>
 </aside></div></div>`;
 

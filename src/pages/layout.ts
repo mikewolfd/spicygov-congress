@@ -51,7 +51,7 @@ export function page(site: Site, info: PageInfo): string {
 <a class="skip" href="#main">Skip to the page</a>
 <header class="mast"><div class="k"><a class="logo" href="${site.base}" aria-label="SpicyGov Congress, home"><span class="wordmark">SpicyGov</span>${MARK}<span class="section">Congress</span></a><nav aria-label="Main">${NAV.map(([name, path]) => html`<a href="${site.base}${path}"${name === info.nav ? raw(' aria-current="page"') : ''}>${name}</a>`)}</nav></div></header>
 <main id="main">${info.body}</main>
-<footer class="foot"><div class="k"><p>${site.ended ? `The ${ordinal(site.congress)} Congress ended on ${longDate(congressYears(site.congress).end)}.` : `Records as of ${longDate(site.asOf)}.`} Bills, votes and lobbying come from SpicyGov’s tables, and hearings from the Congressional Tech archive. Not run by Congress or the U.S. government.</p><p>${site.releases.map((r) => html`${r.catalog} release <span class="num">${r.id.slice(0, 12)}</span> `)}</p></div></footer>
+<footer class="foot"><div class="k"><p>${site.ended ? `The ${ordinal(site.congress)} Congress ended on ${longDate(congressYears(site.congress).end)}.` : html`Records as of <span id="as-of">${longDate(site.asOf)}</span>.`} Not run by Congress or the U.S. government. <a href="${site.base}how-we-know/">How we know</a> <a href="${site.base}how-we-know/#words">Words Congress uses</a></p><p>${site.releases.map((r) => html`${r.catalog} release <span class="num">${r.id.slice(0, 12)}</span> `)}</p></div></footer>
 ${info.scripts ?? ''}
 <script type="module" src="${site.base}${site.assets.js}"></script>
 </body>

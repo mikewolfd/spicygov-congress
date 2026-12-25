@@ -13,10 +13,10 @@ const server = await serve(root, 0);
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 const problems: string[] = [];
-const PAGES = ['', 'bills/', 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/', 'hearings/119522/', 'votes/', 'search/?q=kraninger', 'bills/118/', 'bills/118/hr1/', 'hearings/118/', 'votes/118/'];
+const PAGES = ['', 'bills/', 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/', 'hearings/119522/', 'votes/', 'search/?q=kraninger', 'how-we-know/', 'bills/118/', 'bills/118/hr1/', 'hearings/118/', 'votes/118/'];
 try {
   for (const width of [1440, 390]) {
-    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    const page = await browser.newPage({ viewport: { width, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
     page.on('pageerror', (e: Error) => problems.push(`${width} ${page.url()} ${e.message}`));
     page.on('console', (m: { type(): string; text(): string }) => { if (m.type() === 'error') problems.push(`${width} ${page.url()} ${m.text()}`); });
     for (const path of PAGES) {
@@ -38,6 +38,15 @@ try {
     assert.equal(await page.locator('[data-senators] thead th').count(), 3);
     await page.click('[data-filter] [data-show="Senate"]');
     assert.equal(await page.locator('#week tbody tr:visible:not([data-kind^="Senate"])').count(), 0);
+    // A term opens its meaning, and Escape closes it. The citation names the Congress and the official record.
+    await page.goto(`${base}bills/119/hr7866/`);
+    await page.locator('.term', { hasText: 'Union Calendar' }).first().click();
+    assert.match(await page.locator('.def:popover-open').innerText(), /waiting list/);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.def:popover-open').count(), 0);
+    await page.click('.cite');
+    await page.locator('.cited', { hasText: 'Copied' }).waitFor();
+    assert.match(await page.evaluate<string>('navigator.clipboard.readText()'), /\(H\.R\. 7866\), 119th Congress\.” .*records as of .*\/bills\/119\/hr7866\/ \(viewed .*Official record: https:\/\/www\.congress\.gov\//);
     await page.goto(`${base}bills/`);
     await page.selectOption('#group', 'law');
     await page.waitForFunction('/^\\d+ found/.test(document.querySelector("[data-count]").textContent)');
