@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { committeeTally, congressOn, dayWithin, decode, didPass, findings, isPassage, opening, ordinal, standingOf, tieBroken, voteQuestion, votesNeeded, yearsOf } from '../src/facts.ts';
+import { committeeTally, congressOn, dayWithin, decode, didPass, isPassage, opening, ordinal, standingOf, tieBroken, voteQuestion, votesNeeded, yearsOf } from '../src/facts.ts';
 import { defense, files, lending, nasa, votes } from './records.ts';
 
 const of = (b: typeof lending) => standingOf(b, votes.filter((v) => v.billId === b.id));
@@ -47,10 +47,6 @@ test('debate and nominee votes are not votes on passing a bill', () => {
   assert.ok(!didPass({ result: 'Nomination Rejected' }));
   assert.ok(didPass({ result: 'Veto Overridden' }));
   assert.equal(voteQuestion({ question: 'On Passage' }), 'Pass it');
-});
-test('findings name the override and the rejected nominee', () => {
-  const titles = findings(votes, (id) => id).map((f) => f.title);
-  assert.deepEqual(titles, ['Congress overrode a presidential veto', 'The Senate rejected a nominee', 'The closest vote on a bill']);
 });
 test('text helpers', () => {
   assert.equal(ordinal(119), '119th');

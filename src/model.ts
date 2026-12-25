@@ -23,6 +23,8 @@ export interface Bill {
   replaced?: boolean;
   /** Every title the bill has had, to check that a filing means this bill. */
   otherTitles: string[];
+  /** The short names for the whole bill, which people search for. */
+  shortTitles?: string[];
   introduced: string;
   sponsor?: Member;
   policyArea?: string;
@@ -51,9 +53,14 @@ export interface Vote {
   url?: string;
 }
 
+/** How one member voted. "Absent" covers anyone who voted neither yes nor no. */
+export interface Ballot { member: Member; cast: 'yes' | 'no' | 'absent'; }
+
 export interface Witness {
   key: string;
   name: string;
+  /** The id of the lawmaker this is, when a member of Congress spoke. */
+  lawmaker?: string;
   position?: string;
   organization?: string;
   documents: { kind: string; url: string }[];
@@ -79,7 +86,19 @@ export interface Hearing {
   coverage: Record<string, string>;
 }
 
-export interface SenatorVotes { states: Record<string, { name: string; votes: string[] }[]>; voteIds: string[]; }
+export interface SenatorVotes { states: Record<string, { id: string; name: string; votes: string[] }[]>; voteIds: string[]; }
+
+export interface Term { chamber: Chamber; state: string; /** Nothing for a senator, and 0 for a state's only seat. */ district?: number; party: string; start: string; end: string; /** Which ends come from the first or last recorded vote, where the member list is behind or missing. */ fromVotes?: 'start' | 'end'; }
+
+/** Someone who held a seat in this Congress, with every term they have served, newest first. */
+export interface Lawmaker { id: string; name: string; lastName: string; nickname?: string; terms: Term[]; }
+
+/**
+ * One letter for each vote of a chamber, in the order of `votesIn`: Y yes, N no, G guilty, Q not guilty, P present, M missed,
+ * O anything else, and a space when they had no part in it. A small letter went against most of their party that day.
+ */
+export type Ballots = Partial<Record<Chamber, string>>;
+export interface VotingRecord { ballots: Ballots; /** As the votes state it, the earliest first. */ parties: string[]; }
 
 export interface Records {
   congress: number;
@@ -92,4 +111,9 @@ export interface Records {
   votes: Vote[];
   hearings: Hearing[];
   senators: SenatorVotes;
+  lawmakers: Lawmaker[];
+  /** By the lawmaker's id. */
+  voting: ReadonlyMap<string, VotingRecord>;
+  /** How each member voted, for the votes that stood out, by vote id. */
+  ballots: ReadonlyMap<string, Ballot[]>;
 }

@@ -13,10 +13,10 @@ const server = await serve(root, 0);
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 const problems: string[] = [];
-const PAGES = ['', 'bills/', 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/', 'hearings/119522/', 'votes/', 'search/?q=kraninger', 'bills/118/', 'bills/118/hr1/', 'hearings/118/', 'votes/118/'];
+const PAGES = ['', 'bills/', 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/', 'hearings/119522/', 'votes/', 'search/?q=kraninger', 'how-we-know/', 'bills/118/', 'bills/118/hr1/', 'hearings/118/', 'votes/118/', 'topics/', 'topics/housing-and-community-development/', 'topics/health/', 'topics/health/118/', 'topics/social-sciences-and-history/', 'lawmakers/', 'lawmakers/D000626/', 'lawmakers/S000033/', 'lawmakers/N000147/', 'findings/', 'findings/119/veto-hr185/', 'findings/118/'];
 try {
   for (const width of [1440, 390]) {
-    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    const page = await browser.newPage({ viewport: { width, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
     page.on('pageerror', (e: Error) => problems.push(`${width} ${page.url()} ${e.message}`));
     page.on('console', (m: { type(): string; text(): string }) => { if (m.type() === 'error') problems.push(`${width} ${page.url()} ${m.text()}`); });
     for (const path of PAGES) {
@@ -38,14 +38,85 @@ try {
     assert.equal(await page.locator('[data-senators] thead th').count(), 3);
     await page.click('[data-filter] [data-show="Senate"]');
     assert.equal(await page.locator('#week tbody tr:visible:not([data-kind^="Senate"])').count(), 0);
+    // A term opens its meaning, and Escape closes it. The citation names the Congress and the official record.
+    await page.goto(`${base}bills/119/hr7866/`);
+    await page.locator('.term', { hasText: 'Union Calendar' }).first().click();
+    assert.match(await page.locator('.def:popover-open').innerText(), /waiting list/);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.def:popover-open').count(), 0);
+    await page.click('.cite');
+    await page.locator('.cited', { hasText: 'Copied' }).waitFor();
+    assert.match(await page.evaluate<string>('navigator.clipboard.readText()'), /\(H\.R\. 7866\), 119th Congress\.” .*records as of .*\/bills\/119\/hr7866\/ \(viewed .*Official record: https:\/\/www\.congress\.gov\//);
     await page.goto(`${base}bills/`);
     await page.selectOption('#group', 'law');
     await page.waitForFunction('/^\\d+ found/.test(document.querySelector("[data-count]").textContent)');
     // Changing Congress keeps the filter, and a search can reach every Congress.
     await page.click('.congs a[href$="bills/118/"]');
     await page.waitForURL(/bills\/118\/\?group=law$/);
+    // From the home page to a state's lawmakers, then to one lawmaker's full record.
+    await page.goto(base);
+    await page.selectOption('#yours', 'OH');
+    await page.click('.yours button');
+    await page.waitForURL(/lawmakers\/\?state=OH$/);
+    assert.equal(await page.locator('[data-people] li:visible:not([data-place="OH"])').count(), 0);
+    await page.fill('#find', 'davidson');
+    await page.click('[data-people] li:visible a');
+    await page.waitForURL(/lawmakers\/D000626\/$/);
+    for (const [kind, sign] of [['all', 'Yes'], ['missed', 'Did not vote'], ['split', 'Against most of the party']]) {
+      await page.click(`[data-show="${kind}"]`);
+      await page.waitForFunction('/^[\\d,]+ votes?\\./.test(document.querySelector("[data-found]").textContent)');
+      assert.ok(await page.locator('[data-cast] tr', { hasText: sign! }).count() > 0, kind);
+    }
+    await page.selectOption('#in', '118');
+    await page.waitForFunction('/202[34]$/.test(document.querySelector("[data-cast] td").textContent)');
     await page.goto(`${base}search/?q=H.R.+1&in=all`);
     await page.waitForSelector('.hits a[href$="bills/116/hr1/"]');
+    // A misspelled word, a nickname and a nominee all find something.
+    await page.goto(`${base}search/?q=lendng`);
+    await page.waitForSelector('[data-hits] .hits a');
+    assert.match(await page.locator('[data-hits] p').first().innerText(), /Showing results for “lending” instead of “lendng”/);
+    await page.goto(`${base}search/?q=AOC&in=119`);
+    await page.waitForSelector('.hits a[href*="bills/119/"]');
+    await page.locator('.hits a[href*="lawmakers/"]', { hasText: 'Ocasio-Cortez' }).first().waitFor();
+    // The lawmaker list forgives a misspelled name too.
+    await page.goto(`${base}lawmakers/?q=davidsn`);
+    await page.locator('[data-people] a:visible', { hasText: 'Davidson' }).first().waitFor();
+    await page.goto(`${base}search/?q=mufarrige`);
+    await page.locator('.hits a[href*="votes/#vote-"]').first().click();
+    await page.waitForURL(/votes\/#vote-/);
+    assert.equal(await page.locator('tr:target:visible').count(), 1);
+    const began = Date.now();
+    await page.goto(`${base}search/?q=lending&in=all`);
+    await page.waitForSelector('.hits a[href*="bills/116/"]');
+    console.log(`${width}: a search of every Congress took ${Date.now() - began} ms`);
+    // The message for an AI app holds the page's facts, gaps and links, and stays short enough to paste.
+    for (const [path, about, fact] of [
+      ['bills/119/hr7866/', 'H.R. 7866', 'Placed on the Union Calendar, Calendar No. '], ['bills/119/hr1/', 'H.R. 1', '## Who lobbied on it'],
+      ['hearings/119522/', 'Financial Services', '## Witnesses'], ['bills/118/hr1/', 'H.R. 1', 'How it ended: '],
+    ] as const) {
+      await page.goto(base + path);
+      await page.click('[data-ask]');
+      await page.fill('#ask-question', 'Who gains from this?');
+      const text = await page.inputValue('#ask-text');
+      const has = (part: string) => { if (!text.includes(part)) problems.push(`${width} /${path} message lacks “${part}”`); };
+      for (const part of [about, fact, `https://congress.spicygov.ai/${path}`, 'https://www.congress.gov/', '/llms.txt', 'Don’t guess']) has(part);
+      // A page with no gaps has no such part.
+      if (await page.locator('main h2', { hasText: 'Not in our records' }).count()) has('## Not in our records');
+      if (!text.endsWith('My question: Who gains from this?')) problems.push(`${width} /${path} message does not end with the question`);
+      if (/undefined|127\.0\.0\.1|Ask AI/.test(text)) problems.push(`${width} /${path} message holds page parts it should not`);
+      if (text.length > 25_000) problems.push(`${width} /${path} message is ${text.length} characters`);
+      if (shots) await page.screenshot({ path: join(shots, `${width}-ask-${path.replace(/[^a-z0-9]+/g, '-')}.png`) });
+      if (await page.evaluate<number>('document.querySelector("dialog").scrollWidth - document.querySelector("dialog").clientWidth') > 0) problems.push(`${width} /${path} message window scrolls sideways`);
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator('dialog:visible').count(), 0);
+    }
+    // From a bill to its topic, then through that topic's own bills.
+    await page.goto(`${base}bills/119/hr7866/`);
+    await page.click('.rows a[href$="topics/finance-and-financial-sector/"]');
+    await page.selectOption('#group', 'law');
+    await page.waitForFunction('/^\\d+ found/.test(document.querySelector("[data-count]").textContent)');
+    await page.click('.congs a[href$="/118/"]');
+    await page.waitForURL(/finance-and-financial-sector\/118\/\?group=law$/);
     await page.close();
   }
 } finally {

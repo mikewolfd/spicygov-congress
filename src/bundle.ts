@@ -4,13 +4,15 @@ import { join } from 'node:path';
 
 /** Room for the most linked pages, within the 16 MB a shared page may have. */
 const LIMIT = 9_000_000;
-const ALWAYS = ['', 'bills/', 'hearings/', 'votes/', 'search/', 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/119522/', 'hearings/119565/', 'hearings/338963/'];
+/** The one topic page in the preview. */
+const TOPIC = 'housing-and-community-development';
+const ALWAYS = ['', 'bills/', 'hearings/', 'votes/', 'findings/', 'search/', 'topics/', `topics/${TOPIC}/`, 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/119522/', 'hearings/119565/', 'hearings/338963/', 'lawmakers/', 'lawmakers/D000626/', 'lawmakers/S000033/'];
 
 /** Runs in the page: shows one saved page at a time, and stands in for the server. */
 const RUNTIME = `
 const PAGES = JSON.parse(document.getElementById('pages').textContent);
 const DATA = JSON.parse(document.getElementById('records').textContent);
-const PREVIEW = { search: '', note() {}, fetch: async (url) => ({ ok: true, json: async () => DATA[url.split('/').slice(-2).join('/')] ?? [] }) };
+const PREVIEW = { search: '', note() {}, fetch: async (url) => ({ ok: true, json: async () => DATA[url.split('/data/')[1]] ?? [] }) };
 function show(href) {
   const url = new URL(href, 'http://preview/');
   const saved = PAGES[url.pathname.slice(1)];
@@ -45,15 +47,16 @@ export function bundle(root: string): string {
     if (path in pages || !existsSync(join(root, path, 'index.html'))) continue;
     const body = pages[path] = bodyOf(`${path}index.html`);
     size += body.length;
-    for (const [, next] of body.matchAll(/href="\/((?:bills|hearings)\/[^"#?]+\/)/g)) queue.push(next!);
+    for (const [, next] of body.matchAll(/href="\/((?:findings|bills|hearings)\/[^"#?]+\/)/g)) queue.push(next!);
   }
   const [css, js] = ['css', 'js'].map((ext) => readdirSync(join(root, 'assets')).find((f) => f.endsWith(`.${ext}`))!);
   const styles = read(`assets/${css}`).replace(/url\(fonts\/([^)]+)\)/g, (_, name) => `url(data:font/woff2;base64,${readFileSync(join(root, 'assets/fonts', name)).toString('base64')})`);
   const client = read(`assets/${js}`).replaceAll('fetch(', 'PREVIEW.fetch(').replaceAll('location.search', 'PREVIEW.search').replaceAll('history.replaceState(', 'PREVIEW.note(');
   const json = (data: unknown): string => JSON.stringify(data).replace(/</g, '\\u003c');
   // Only the newest Congress fits.
-  const newest = Math.max(...readdirSync(join(root, 'data')).map(Number));
-  const records = Object.fromEntries(['bills.json', 'hearings.json'].map((f) => [`${newest}/${f}`, JSON.parse(read(`data/${newest}/${f}`)) as unknown]));
+  const newest = Math.max(...readdirSync(join(root, 'data')).filter((f) => /^\d+$/.test(f)).map(Number));
+  const records = Object.fromEntries(['bills.json', 'hearings.json', 'votes.json', `topics/${TOPIC}.json`, 'house-votes.json', 'senate-votes.json'].map((f) => [`${newest}/${f}`, JSON.parse(read(`data/${newest}/${f}`)) as unknown]));
+  records['lawmakers.json'] = JSON.parse(read('data/lawmakers.json')) as unknown;
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SpicyGov Congress preview</title>
 <meta name="claude:search" content="A preview of a site about the U.S. Congress: bills, votes, hearings and lobbying. Holds the home page, search, lists and a few hundred records.">

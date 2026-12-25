@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { around, billsNamed, namesAnother } from '../src/lobbying.ts';
-import { bestSource, billsFrom, hearingsFrom, memberFrom, titlesOf, votesFrom, withoutTitle } from '../src/load.ts';
+import { bestSource, billsFrom, hearingsFrom, memberFrom, titlesOf, votesFrom, withoutTitle, meetingType } from '../src/load.ts';
 
 const TODAY = '2026-12-25';
 const NONE = { members: [], actions: [], cosponsors: [], versions: [], summaries: [], estimates: [] };
@@ -71,4 +71,11 @@ test('a bill known by a short name keeps it when its official title is a descrip
 });
 test('a stray year left from a split title is dropped', () => {
   assert.equal(withoutTitle('<p><strong>Some Act of </strong><strong>2025</strong></p><p>This bill bans it.</p>').replace(/<[^>]+>/g, ''), 'This bill bans it.');
+});
+test('a Senate hearing filed only as a meeting is still a hearing', () => {
+  assert.equal(meetingType('Meeting', 'Hearings to examine the state of community banks.'), 'Hearing');
+  assert.equal(meetingType('Meeting', 'Business meeting to consider pending nominations.'), 'Business meeting');
+  assert.equal(meetingType('HMKP', 'Hearing room markup'), 'Markup');
+  assert.equal(meetingType('Open Hearing', 'Nominations'), 'Hearing');
+  assert.equal(meetingType('Closed Markup Session', 'Intelligence Authorization Act'), 'Closed markup');
 });
