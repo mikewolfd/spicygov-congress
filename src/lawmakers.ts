@@ -56,7 +56,9 @@ export interface Chapter {
   ballots: Ballots;
   /** Votes they could take part in, those they missed, and those where they went against most of their party. */
   could: number; missed: number; split: number;
-  /** The newest few on passing bills, for the page as it is first shown. */
+  /** Votes their chamber held from their first one until they left. More than `could` for a Speaker, whom the roll leaves out. */
+  held: number;
+  /** The newest few on passing bills, or of any kind for someone who can't vote on those. */
   latest: Cast[];
 }
 
@@ -74,7 +76,12 @@ export function chaptersOf(view: View, votes: Record<Chamber, Vote[]>): Map<stri
     chapters.set(m.id, {
       congress: records.congress, ended: records.ended, term, parties: parties.length ? parties : [term.party], bills: [], signedOn: 0, ballots,
       could: cast.length, missed: cast.filter((c) => c.ballot === 'M').length, split: cast.filter((c) => isSplit(c.ballot)).length,
-      latest: cast.filter((c) => onBill(c.vote)).sort((a, b) => b.vote.date.localeCompare(a.vote.date)).slice(0, LATEST),
+      held: (['House', 'Senate'] as const).reduce((n, chamber) => {
+        const first = votes[chamber].findLastIndex((_, i) => (ballots[chamber]?.[i] ?? ' ') !== ' ');
+        const until = m.terms.find((t) => t.chamber === chamber && spans(t, records.congress))?.end ?? '';
+        return n + votes[chamber].filter((v, i) => i <= first && v.date <= until).length;
+      }, 0),
+      latest: (cast.some((c) => onBill(c.vote)) ? cast.filter((c) => onBill(c.vote)) : cast).sort((a, b) => b.vote.date.localeCompare(a.vote.date)).slice(0, LATEST),
     });
   }
   for (const bill of records.bills) {
@@ -101,14 +108,15 @@ const spans = (t: Term, congress: number): boolean => {
 export const seatIn = (m: Pick<Lawmaker, 'terms'>, congress: number): Term | undefined => m.terms.find((t) => spans(t, congress));
 
 /** The latest term, and when they came and went. */
-export function service(m: Lawmaker, asOf: string): { term: Term; serving: boolean; since: string; until?: string; seen: boolean } {
+export function service(m: Lawmaker, asOf: string): { term: Term; serving: boolean; since: string; until?: string } {
   const term = m.terms[0]!;
   const serving = term.end > asOf;
-  const first = m.terms.at(-1)!;
-  return { term, serving, since: first.start, seen: first.fromVotes === true, ...(serving ? {} : { until: term.end }) };
+  return { term, serving, since: m.terms.at(-1)!.start, ...(serving ? {} : { until: term.end }) };
 }
 export const tenure = (m: Lawmaker, asOf: string): string => {
-  const { serving, since, until, seen } = service(m, asOf);
-  if (seen) return `First recorded vote on ${longDate(since)}. Our list of members doesn’t include them yet.`;
-  return serving ? `First took office on ${longDate(since)}.` : `First took office on ${longDate(since)} and left on ${longDate(until!)}.`;
+  const { term, serving, since, until } = service(m, asOf);
+  if (m.terms.length === 1 && term.fromVotes === 'start') return `First recorded vote on ${longDate(since)}. Our list of members doesn’t include them yet${term.chamber === 'House' && term.district === undefined ? ', so their full name and district are missing here' : ''}.`;
+  const began = `First took office on ${longDate(since)}`;
+  if (!serving) return term.fromVotes === 'end' ? `${began}. Last on the roll for a vote on ${longDate(until!)}.` : `${began} and left on ${longDate(until!)}.`;
+  return term.fromVotes === 'start' ? `${began}. First recorded vote as ${roleName(term).toLowerCase()} on ${longDate(term.start)}${m.terms[1]!.end < term.start ? ', after time away' : ''}.` : `${began}.`;
 };

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chaptersOf, ownParty, seatOf, service, votesIn } from '../src/lawmakers.ts';
-import { BallotBox, lawmakersFrom, newcomer } from '../src/load.ts';
+import { chaptersOf, ownParty, seatOf, service, tenure, votesIn } from '../src/lawmakers.ts';
+import { BallotBox, careersFrom, namesIn, servingIn } from '../src/load.ts';
 import { viewOf } from '../src/view.ts';
 import { records, votes } from './records.ts';
 
 const TERM = { bioguide_id: 'H001082', term_type: 'rep', term_start: '2025-01-03', term_end: '2027-01-03', term_state: 'OK', term_district: '1', term_party: 'Republican' };
+const lawmakersFrom = (members: object[], terms: object[], congress: number) => servingIn(careersFrom(members as never, terms as never), congress);
 const cast = (vote_id: string, id: string, party: string, position: string, more = {}) =>
   ({ vote_id, chamber: vote_id.split('-')[0], member_key: id, bioguide_id: id, party, position_normalized: position, ...more });
 
@@ -37,11 +38,24 @@ test('a House member who moved to the Senate before the member list did is one p
   assert.deepEqual(box.records().get('H001082')!.ballots, { House: '  N', Senate: 'Y ' });
   assert.equal(box.idOf({ member_key: 'lis:S442' }), 'H001082');
 });
-test('someone who voted but is on no member list gets a page only when a bill gives their full name', () => {
-  const person = newcomer('T000493', 'Rep. Tedford, Al [R-OK-1]', '2026-09-01', 119);
-  assert.equal(seatOf(person!.terms[0]!), 'Representative for Oklahoma’s 1st District');
-  assert.equal(person!.name, 'Al Tedford');
-  assert.equal(newcomer('T000493', '', '2026-09-01', 119), undefined);
+test('someone the member list lacks gets a page, with their earlier terms or whatever name there is', () => {
+  const careers = careersFrom([{ bioguide_id: 'B000944', name_official_full: 'Sherrod Brown', name_last: 'Brown' }], [{ ...TERM, bioguide_id: 'B000944', term_type: 'sen', term_state: 'OH', term_start: '2019-01-03', term_end: '2025-01-03', term_district: null }]);
+  const box = new BallotBox(votes);
+  box.add([cast('senate-2-334', 'B000944', 'D', 'nay', { state: 'OH' }), cast('house-2-379', 'T000493', 'R', 'yea', { state: 'OK', member_name: 'Tedford' })]);
+  const [brown, tedford] = box.missing([], careers, () => '', 119);
+  assert.deepEqual(brown!.terms.map((t) => t.start), ['2026-12-20', '2019-01-03']);
+  assert.match(tenure(brown!, '2026-12-24'), /^First took office on January 3, 2019\. First recorded vote as senator on December 20, 2026, after time away\.$/);
+  assert.equal(seatOf(tedford!.terms[0]!), 'Representative for Oklahoma');
+  assert.match(tenure(tedford!, '2026-12-24'), /full name and district are missing here/);
+  assert.deepEqual(namesIn('Rep. Barr, Andy [R-KY-6]'), { name: 'Andy Barr', lastName: 'Barr', district: 6 });
+});
+test('the Senate roll says who left and who stayed when the member list is behind', () => {
+  const many = Array.from({ length: 12 }, (_, i) => ({ ...votes[1]!, id: `senate-9-${i}`, number: i, date: `2026-12-${10 + i}` }));
+  const box = new BallotBox(many);
+  const senator = (id: string, end: string) => ({ id, name: id, lastName: id, terms: [{ chamber: 'Senate' as const, state: 'FL', party: 'Republican', start: '2025-01-21', end }] });
+  for (const v of many) box.add([cast(v.id, 'stayed', 'R', 'yea'), ...(v.number ? [] : [cast(v.id, 'left', 'R', 'yea'), cast(v.id, 'later', 'R', 'yea')])]);
+  const ends = box.refresh([senator('stayed', '2026-11-03'), senator('left', '2027-01-03'), senator('later', '2026-11-03')], 119).map((m) => service(m, '2026-12-24').until);
+  assert.deepEqual(ends, [undefined, '2026-12-10', '2026-12-10']);
 });
 test('a lawmaker’s part in a Congress counts missed votes, votes against the party and bills', () => {
   const chapter = chaptersOf(viewOf(records), { House: votesIn(records.votes, 'House'), Senate: votesIn(records.votes, 'Senate') }).get('D000626')!;
