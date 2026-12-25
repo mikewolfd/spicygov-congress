@@ -28,6 +28,7 @@ npm run bundle          # part of the site in one file, to pass to a reviewer
 | `src/ddk.ts` | Finds a catalog's current release and reads its tables, checking each file |
 | `src/load.ts`, `src/lobbying.ts` | Turn the tables into the one shape in `src/model.ts` |
 | `src/facts.ts` | What the pages say about a record, such as where a bill stands |
+| `src/findings.ts` | Picks the votes that stood out, by fixed rules. Each finding rests on its own votes alone, so its page keeps its address in every later build |
 | `src/pages/` | The pages. `src/client.js` adds search, filters and pickers |
 
 ## Publishing

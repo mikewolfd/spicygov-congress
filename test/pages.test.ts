@@ -53,7 +53,7 @@ test('an earlier Congress has its own lists, and its unfinished bills are over',
 });
 test('a finding has a lasting page that shows its evidence, its gaps and the bill', () => {
   const veto = read('findings/119/veto-hr185/index.html');
-  assert.match(veto, /<h1>Congress made Epstein Files Transparency Act II law over the president’s veto<\/h1>/);
+  assert.match(veto, /<h1>Congress made the Epstein Files Transparency Act II law over the president’s veto<\/h1>/);
   assert.match(veto, /href="\/x\/bills\/119\/hr185\/"/);
   assert.match(veto, /How sure are we\?[\s\S]*What we don’t know/);
   assert.match(veto, /Public Law 119-164/);

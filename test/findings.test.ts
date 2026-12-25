@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { brokeAway, checksOf, findingsIn, historyCount, newest, partySplit, switchesToFlip } from '../src/findings.ts';
+import { brokeAway, checksOf, findingsIn, historyCount, newest, partySplit, plainName, switchesToFlip } from '../src/findings.ts';
 import type { Vote } from '../src/model.ts';
 import { ballots, defense, files, nasa, votes } from './records.ts';
 
@@ -47,4 +47,19 @@ test('party counts and members who broke away come from each member’s vote', (
   const senate = ballots.get('senate-2-334')!;
   assert.deepEqual(partySplit(senate), [{ party: 'D', yes: 0, no: 50, absent: 0 }, { party: 'R', yes: 47, no: 1, absent: 0 }]);
   assert.deepEqual(brokeAway(senate).map((b) => b.member.name), ['Senator 47']);
+});
+test('a long legal title becomes a name that fits a headline', () => {
+  assert.equal(plainName('Providing for congressional disapproval under chapter 8 of title 5, United States Code, of the rule submitted by the Department of Energy relating to "Energy Conservation Standards for Consumer Furnaces"'), 'a resolution canceling a rule from the Department of Energy on “Energy Conservation Standards for Consumer Furnaces”');
+  assert.equal(plainName('A joint resolution terminating the national emergency declared to impose global tariffs'), 'a resolution ending the national emergency declared to impose global tariffs');
+  assert.equal(plainName('Proposing an amendment to the Constitution of the United States requiring a balanced budget for the Federal Government'), 'a constitutional amendment requiring a balanced budget for the Federal Government');
+  assert.equal(plainName('Consolidated Appropriations Act, 2026'), 'the Consolidated Appropriations Act, 2026');
+});
+test('turning down more changes is not a close vote on the bill', () => {
+  const v = like({ chamber: 'Senate', question: 'On Motion to Concur in the House Amendment to the Senate Amendment with a Further Amendment', result: 'Rejected', yes: 47, no: 51 });
+  assert.equal(findingsIn(119, [v], bills).length, 0);
+});
+test('a tie the vice president broke agrees with a history that counts that vote', () => {
+  const v = like({ chamber: 'Senate', number: 372, date: '2026-07-01', result: 'Passed', yes: 50, no: 50 });
+  const bill = { ...nasa, actions: [{ date: v.date, text: 'Passed/agreed to in Senate: Passed Senate with an amendment by Yea-Nay Vote. 51 - 50. Record Vote Number: 372.' }] };
+  assert.equal(checksOf(v, [], bill)[2]!.verdict, 'agrees');
 });

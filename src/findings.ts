@@ -4,7 +4,7 @@
  * A finding rests only on its own votes, never on the week it is shown in or on other findings.
  * So each build finds it again, under the same address, for as long as the votes are on record.
  */
-import { billLabel, canBeLaw, didPass, isConcurrence, isFinalText, isOverride, isPassage, tieBroken, votesNeeded } from './facts.ts';
+import { canBeLaw, didPass, isConcurrence, isFinalText, isOverride, isPassage, tieBroken, votesNeeded, voteQuestion } from './facts.ts';
 import type { Action, Ballot, Bill, Vote } from './model.ts';
 
 export type FindingKind = 'veto' | 'rejected' | 'short' | 'close';
@@ -44,7 +44,9 @@ export function switchesToFlip(v: Vote): number | undefined {
 
 const isRejection = (v: Vote): boolean => /nomination/i.test(v.question) && !/cloture|recommit|table|proceed/i.test(v.question) && !didPass(v) && v.yes + v.no > 0;
 const isShort = (v: Vote): boolean => isPassage(v) && !didPass(v) && v.yes > v.no;
-const isClose = (v: Vote): boolean => isPassage(v) && canBeLaw(v.billId) && v.yes + v.no > 0 && (switchesToFlip(v) ?? Infinity) <= CLOSE;
+/** Turning down one more round of changes doesn't turn down the bill. */
+const isCounterOffer = (v: Vote): boolean => /with more changes$/.test(voteQuestion(v));
+const isClose = (v: Vote): boolean => isPassage(v) && (didPass(v) || !isCounterOffer(v)) && canBeLaw(v.billId) && v.yes + v.no > 0 && (switchesToFlip(v) ?? Infinity) <= CLOSE;
 const isWonOverride = (v: Vote): boolean => Boolean(v.billId) && isOverride(v) && didPass(v);
 /** The votes a finding could rest on, so that only their members' votes are read. */
 export const standsOut = (v: Vote): boolean => isWonOverride(v) || isRejection(v) || isShort(v) || isClose(v);
@@ -52,16 +54,37 @@ export const standsOut = (v: Vote): boolean => isWonOverride(v) || isRejection(v
 /** "Jane Doe" from "Jane Doe, of Virginia, to be a Federal Trade Commissioner". */
 export const nomineeOf = (v: Vote): string => v.subject.split(/,\s+(?:of|to be)\s/)[0]!.replace(/^(?:confirmation(?: of)?:?|nomination of)\s+/i, '').trim();
 
+const cut = (text: string, limit: number): string => (text.length <= limit ? text : `${text.slice(0, limit).replace(/[\s,;:]+\S*$/, '')}…`);
+
+/** A name short enough for a headline. Many resolutions have only a long legal title. */
+export function plainName(title: string): string {
+  const t = title.replace(/,? and for other purposes$/i, '').trim();
+  const rule = /disapprov(?:al|ing)\b.*?\brule (?:submitted|issued) by (?:the )?(.+?),? relating to (?:the )?(.+)$/i.exec(t);
+  if (rule) return `a resolution canceling a rule from the ${rule[1]!.replace(/\bUnited States /g, '')} on “${cut(rule[2]!.replace(/["“”]/g, ''), 70)}”`;
+  const local = /disapproving the action of the District of Columbia Council in approving (?:the )?(.+)$/i.exec(t);
+  if (local) return `a resolution blocking the ${/^D\.C\./.test(local[1]!) ? '' : 'District of Columbia’s '}${cut(local[1]!, 120)}`;
+  const emergency = /terminating the national emergency (.+)$/i.exec(t);
+  if (emergency) return `a resolution ending the national emergency ${cut(emergency[1]!, 120)}`;
+  const amendment = /^(?:a joint resolution )?proposing an amendment to the constitution of the united states (.+)$/i.exec(t);
+  if (amendment) return `a constitutional amendment ${cut(amendment[1]!, 140)}`;
+  const untitled = /^an? (?:act|bill|joint resolution)(?: joint resolution)? (.+)$/i.exec(t);
+  if (untitled) return `a ${/^a joint/i.test(t) ? 'resolution' : 'bill'} ${cut(untitled[1]!, 90)}`;
+  const legal = /^(?:(to)|(?:amending|relating|providing|expressing|directing|condemning|removing|disapproving|declaring)) /i.exec(t);
+  if (legal) return `a ${legal[1] ? 'bill' : 'resolution'} ${cut(t[0]!.toLowerCase() + t.slice(1), 90)}`;
+  return /\bAct\b(?:,? (?:of |for Fiscal Year )?\d{4}| [IVX]+)?$/.test(t) && !/^the /i.test(t) ? `the ${cut(t, 150)}` : cut(t, 150);
+}
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
 const what = (v: Vote, name: string): string =>
   isOverride(v) ? `Overriding the veto of ${name}`
-  : isConcurrence(v) ? `Accepting the ${v.chamber === 'House' ? 'Senate' : 'House'}’s changes to ${name}`
-  : isFinalText(v) ? `The final version of ${name}` : name;
+  : isConcurrence(v) ? `Accepting the ${v.chamber === 'House' ? 'Senate' : 'House'}’s changes to ${name}${isCounterOffer(v) ? ', with more changes,' : ''}`
+  : isFinalText(v) ? `The final version of ${name}` : capital(name);
 
 export function findingsIn(congress: number, votes: readonly Vote[], bills: ReadonlyMap<string, Bill>): Finding[] {
   const found: Finding[] = [];
   const nameOf = (v: Vote): string => {
     const bill = v.billId ? bills.get(v.billId) : undefined;
-    return bill?.title ?? (v.subject || 'A measure');
+    return plainName(bill?.title ?? (v.subject || 'a measure'));
   };
   const own = (id: string): string => `findings/${congress}/${id.replace(`${congress}-`, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}/`;
 
@@ -145,7 +168,10 @@ export function checksOf(v: Vote, ballots: readonly Ballot[], bill?: Bill): Chec
 
   if (bill) {
     const history = historyCount(bill.actions, v);
-    checks.push(history
+    // Congress.gov adds the vice president's vote to a tie, and the Senate lists it apart.
+    checks.push(history && tieBroken(v) && history.yes === v.yes + 1 && history.no === v.no
+      ? { source: 'The bill’s history on Congress.gov', verdict: 'agrees', text: `It gives the count as ${history.yes} to ${history.no}, with the vice president’s vote added.` }
+      : history
       ? { source: 'The bill’s history on Congress.gov', verdict: same(history.yes, history.no), text: `It gives the count as ${history.yes} to ${history.no}.` }
       : { source: 'The bill’s history on Congress.gov', verdict: 'none', text: 'We found no count for this vote there.' });
   }
@@ -168,5 +194,3 @@ export function brokeAway(ballots: readonly Ballot[]): Ballot[] {
   const side = new Map(partySplit(ballots).filter((p) => ['R', 'D'].includes(p.party) && p.yes !== p.no).map((p) => [p.party, p.yes > p.no ? 'no' : 'yes']));
   return ballots.filter((b) => side.get(b.member.party) === b.cast).sort((a, b) => a.member.party.localeCompare(b.member.party) || a.member.name.localeCompare(b.member.name));
 }
-
-export const billTag = (bill: Bill): string => `${bill.title} (${billLabel(bill)})`;
