@@ -4,13 +4,15 @@ import { join } from 'node:path';
 
 /** Room for the most linked pages, within the 16 MB a shared page may have. */
 const LIMIT = 9_000_000;
-const ALWAYS = ['', 'bills/', 'hearings/', 'votes/', 'search/', 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/119522/', 'hearings/119565/', 'hearings/338963/'];
+/** The one topic page in the preview. */
+const TOPIC = 'housing-and-community-development';
+const ALWAYS = ['', 'bills/', 'hearings/', 'votes/', 'search/', 'topics/', `topics/${TOPIC}/`, 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/119522/', 'hearings/119565/', 'hearings/338963/'];
 
 /** Runs in the page: shows one saved page at a time, and stands in for the server. */
 const RUNTIME = `
 const PAGES = JSON.parse(document.getElementById('pages').textContent);
 const DATA = JSON.parse(document.getElementById('records').textContent);
-const PREVIEW = { search: '', note() {}, fetch: async (url) => ({ ok: true, json: async () => DATA[url.split('/').slice(-2).join('/')] ?? [] }) };
+const PREVIEW = { search: '', note() {}, fetch: async (url) => ({ ok: true, json: async () => DATA[url.split('/data/')[1]] ?? [] }) };
 function show(href) {
   const url = new URL(href, 'http://preview/');
   const saved = PAGES[url.pathname.slice(1)];
@@ -53,7 +55,7 @@ export function bundle(root: string): string {
   const json = (data: unknown): string => JSON.stringify(data).replace(/</g, '\\u003c');
   // Only the newest Congress fits.
   const newest = Math.max(...readdirSync(join(root, 'data')).map(Number));
-  const records = Object.fromEntries(['bills.json', 'hearings.json'].map((f) => [`${newest}/${f}`, JSON.parse(read(`data/${newest}/${f}`)) as unknown]));
+  const records = Object.fromEntries(['bills.json', 'hearings.json', `topics/${TOPIC}.json`].map((f) => [`${newest}/${f}`, JSON.parse(read(`data/${newest}/${f}`)) as unknown]));
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SpicyGov Congress preview</title>
 <meta name="claude:search" content="A preview of a site about the U.S. Congress: bills, votes, hearings and lobbying. Holds the home page, search, lists and a few hundred records.">

@@ -2,6 +2,7 @@ import { billLabel, billPath, congressGovUrl, congressYears, didPass, findings, 
 import { html, jsonScript, raw, type Html } from '../html.ts';
 import type { Bill, Hearing, Vote } from '../model.ts';
 import { nameOf, roleOf, type View } from '../view.ts';
+import { topicPicks } from './topics.ts';
 import { BAR_KEY, listPath, out, page, plural, rows, steps, type Site } from './layout.ts';
 
 const daysBefore = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
@@ -91,6 +92,7 @@ export function homePage(site: Site, view: View, earlier: readonly Totals[] = []
   const body = html`<section class="k hero"><h1>What Congress did, and who it heard from</h1><p class="lead">Follow a bill to the hearings behind it, or a hearing to the bill that came next. Every record links to its source.</p>
 <form role="search" class="srch" action="${site.base}search/" data-search data-congress="${site.current}"${earlier.length ? raw(' data-earlier') : ''}><label class="hide" for="q">Search bills, hearings and witnesses</label><input id="q" name="q" type="search" autocomplete="off" placeholder="Bill, witness, committee or topic"><button type="submit" class="btn">Search</button></form>
 <div data-hits></div>
+${topicPicks(site)}
 <div class="doors"><div><h2>Start with a bill</h2><p class="soft">See what it does, where it stands and who spoke about it.</p><dl>${figure('passed the House', passed('House'))}${figure('passed the Senate', passed('Senate'))}${figure('became law', laws)}</dl><a class="lk" href="${site.base}bills/">All ${count(records.bills.length)} bills</a></div>
 <div><h2>Start with a hearing</h2><p class="soft">See who the witnesses were, who they spoke for and what they handed in.</p><dl>${figure('committee meetings', held.length)}${figure('had witnesses', held.filter((h) => h.witnesses.length).length)}${figure('witness appearances', held.reduce((n, h) => n + h.witnesses.length, 0))}</dl><a class="lk" href="${site.base}hearings/">All hearings and meetings</a></div></div>
 <p class="s after">Totals for the ${ordinal(records.congress)} Congress, from ${longDate(congressYears(records.congress).start)} to ${longDate(records.asOf)}. Passage counts are bills and joint resolutions.${earlier.length > 0 && html` <a href="#earlier">Earlier Congresses</a> are here too, back to ${yearsOf(earlier.at(-1)!.congress).slice(0, 4)}.`}</p></section>

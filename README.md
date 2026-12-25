@@ -28,6 +28,7 @@ npm run bundle          # part of the site in one file, to pass to a reviewer
 | `src/ddk.ts` | Finds a catalog's current release and reads its tables, checking each file |
 | `src/load.ts`, `src/lobbying.ts` | Turn the tables into the one shape in `src/model.ts` |
 | `src/facts.ts` | What the pages say about a record, such as where a bill stands |
+| `src/topics.ts` | Congress's 32 topics, what each covers, and the records that belong to each |
 | `src/pages/` | The pages. `src/client.js` adds search, filters and pickers |
 
 ## Publishing
@@ -45,6 +46,7 @@ them back on.
 - `signed_date` is the day a bill became law, even over a veto.
 - Lobbying filings name bills in free text, and bill numbers start again with each Congress.
 - The House does not state the majority a vote needed. The site works out two-thirds from the question.
+- A bill has one topic at most, and new bills often have none yet. Meetings and votes have none of their own, so a topic page finds them through its bills.
 - A meeting's "Scheduled" status is often never updated after it happens.
 
 ## Which Congresses it covers
