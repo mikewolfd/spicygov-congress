@@ -46,6 +46,7 @@ test('a hearing never lists something as missing that its page links to', () => 
   const coverage = { recording: 'unknown', documents: 'unknown' };
   assert.deepEqual(gaps({ ...hearing, coverage }), ['A transcript. They often come out months later.']);
   assert.ok(gaps({ ...hearing, coverage, recordings: [] }).includes('A recording.'));
+  assert.ok(gaps({ ...hearing, recordings: [] }).includes('A link to the recording. One exists.'));
 });
 test('an earlier Congress has its own lists, and its unfinished bills are over', () => {
   const page = read('bills/118/hr7866/index.html');

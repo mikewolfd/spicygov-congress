@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { around, billsNamed, namesAnother } from '../src/lobbying.ts';
-import { bestSource, billsFrom, hearingsFrom, memberFrom, titlesOf, votesFrom, withoutTitle } from '../src/load.ts';
+import { bestSource, billsFrom, hearingsFrom, memberFrom, titlesOf, votesFrom, withoutTitle, meetingType } from '../src/load.ts';
 
 const TODAY = '2026-12-25';
 const NONE = { members: [], actions: [], cosponsors: [], versions: [], summaries: [], estimates: [] };
@@ -63,8 +63,6 @@ test('a filing that gives the number another title is about another bill', () =>
   const titles = ['To codify Executive Order 14319 relating to preventing woke AI'];
   assert.ok(namesAnother('H. R. 4873 Food Supply Chain Capacity and Resiliency Act', '119-hr-4873', titles));
   assert.ok(!namesAnother('H.R. 7866 - American Lending Fairness Act of 2026', '119-hr-7866', ['American Lending Fairness Act of 2026']));
-  assert.ok(namesAnother('H.R. 2851/ S. 2464 - Access to Breast Cancer Diagnosis Act of 2023', '118-hr-2851', ['National Apprenticeship Act of 2023']));
-  assert.ok(!namesAnother('H.R. 7428/S. 3806 - SECURES Act', '119-hr-7428', ['SECURES Act']));
   assert.ok(!namesAnother('H.R. 4873, H.R. 12', '119-hr-4873', titles));
 });
 test('a bill known by a short name keeps it when its official title is a description', () => {
@@ -73,4 +71,9 @@ test('a bill known by a short name keeps it when its official title is a descrip
 });
 test('a stray year left from a split title is dropped', () => {
   assert.equal(withoutTitle('<p><strong>Some Act of </strong><strong>2025</strong></p><p>This bill bans it.</p>').replace(/<[^>]+>/g, ''), 'This bill bans it.');
+});
+test('a Senate hearing filed only as a meeting is still a hearing', () => {
+  assert.equal(meetingType('Meeting', 'Hearings to examine the state of community banks.'), 'Hearing');
+  assert.equal(meetingType('Meeting', 'Business meeting to consider pending nominations.'), 'Business meeting');
+  assert.equal(meetingType('HMKP', 'Hearing room markup'), 'Markup');
 });

@@ -20,6 +20,8 @@ test('official steps are matched to the right words', () => {
     ['Senate Committee on Finance discharged by Unanimous Consent.', ['discharged', 'unanimous-consent']],
     // These look like the terms above, and mean something else.
     ['Subcommittee on National Parks, Forests, and Public Lands Discharged.', []],
+    ['Subcommittee for Indigenous Peoples of the United States Discharged.', []],
+    ['Failed to report favorably.', []],
     ['Rules Committee Resolution H. Res. 992 Reported to House.', ['rule']],
     ['Mr. Steil asked unanimous consent to discharge from committee and consider.', []],
     ['Motion to reconsider laid upon the table. Objection heard.', []],
