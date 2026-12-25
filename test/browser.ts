@@ -48,7 +48,7 @@ try {
     await page.waitForSelector('.hits a[href$="bills/116/hr1/"]');
     // The message for an AI app holds the page's facts, gaps and links, and stays short enough to paste.
     for (const [path, about, fact] of [
-      ['bills/119/hr7866/', 'H.R. 7866', 'Where it stands: '], ['bills/119/hr1/', 'H.R. 1', '## Who lobbied on it'],
+      ['bills/119/hr7866/', 'H.R. 7866', 'Placed on the Union Calendar, Calendar No. 762'], ['bills/119/hr1/', 'H.R. 1', '## Who lobbied on it'],
       ['hearings/119522/', 'Financial Services', '## Witnesses'], ['bills/118/hr1/', 'H.R. 1', 'How it ended: '],
     ] as const) {
       await page.goto(base + path);

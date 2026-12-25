@@ -6,7 +6,8 @@
     node.append(...children);
     return node;
   };
-  const SKIP = '[hidden],button,dialog,nav,form,summary,thead,.bar,.key';
+  // A button.term is a word in the text that opens an explanation, so the word stays and the explanation goes.
+  const SKIP = '[hidden],button:not(.term),.def,.cited,dialog,nav,form,summary,thead,.bar,.key';
   const home = document.querySelector('link[rel=canonical]')?.href ?? location.href;
 
   /** The words in a node, with a line break wherever the page shows a new block. */
@@ -16,7 +17,7 @@
     if (node.tagName === 'BR') return '\n';
     let text = [...node.childNodes].map((n) => words(n, links)).join('');
     if (links && node.tagName === 'A' && text.trim()) text = `${text.trim()} (${new URL(node.getAttribute('href'), home)})`;
-    return getComputedStyle(node).display === 'inline' ? text : `\n${text}\n`;
+    return node.matches('.term') || getComputedStyle(node).display === 'inline' ? text : `\n${text}\n`;
   }
   const sentence = (node, links) => words(node, links).split('\n').map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean)
     .reduce((all, next) => (all ? `${all}${/[.!?:…]$/.test(all) ? '' : '.'} ${next}` : next), '');
