@@ -193,7 +193,7 @@ if (select) {
     const pair = states[select.value] ?? [];
     if (!pair.length) { box.replaceChildren(el('p', { className: 's' }, 'No votes are on record for this state’s senators.')); return; }
     box.replaceChildren(el('table', {},
-      el('thead', {}, el('tr', {}, el('th', {}, 'Vote'), ...pair.map((p) => el('th', {}, p.name)))),
+      el('thead', {}, el('tr', {}, el('th', {}, 'Vote'), ...pair.map((p) => el('th', {}, el('a', { href: `${base}lawmakers/${p.id}/` }, p.name))))),
       el('tbody', {}, ...votes.map((v, i) => el('tr', {}, el('td', {}, v.url ? el('a', { className: 't', href: v.url }, v.title) : v.title), ...pair.map((p) => {
         const [className, text] = mark[p.votes[i]] ?? ['sq a', p.votes[i] ? 'Did not vote' : 'Not in office'];
         return el('td', {}, el('span', { className: 'nw' }, el('i', { className }), text));
@@ -201,4 +201,92 @@ if (select) {
   };
   select.addEventListener('change', draw);
   draw();
+}
+
+// Finds a lawmaker by name, place or chamber. A link from the home page can choose the place.
+const finder = document.querySelector('[data-lawmakers]');
+if (finder) {
+  const [input, state, chamber] = ['find', 'state', 'chamber'].map((id) => document.getElementById(id));
+  const note = document.querySelector('[data-count]');
+  const people = [...document.querySelectorAll('[data-people] li')];
+  const gone = document.querySelector('.gone');
+  const plain = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const names = people.map((li) => plain(li.querySelector('a').textContent));
+  const all = note.textContent;
+  const params = new URLSearchParams(location.search);
+  if ([...state.options].some((o) => o.value === params.get('state'))) state.value = params.get('state');
+  input.value = params.get('q') ?? '';
+  const draw = () => {
+    const words = plain(input.value).split(/\s+/).filter(Boolean);
+    people.forEach((li, i) => { li.hidden = !((!state.value || li.dataset.place === state.value) && (!chamber.value || li.dataset.chamber === chamber.value) && words.every((w) => names[i].includes(w))); });
+    const left = people.filter((li) => !li.hidden);
+    const former = left.filter((li) => gone?.contains(li)).length;
+    if (gone) gone.hidden = !former;
+    const filtered = words.length || state.value || chamber.value;
+    note.textContent = !filtered ? all : left.length ? `${count(left.length - former)} in office${former ? `, and ${count(former)} no longer in Congress` : ''}.` : 'Nobody matches. Try a last name alone, or another place.';
+  };
+  const change = () => {
+    const now = new URLSearchParams([['q', input.value.trim()], ['state', state.value]].filter(([, v]) => v));
+    history.replaceState(null, '', now.size ? `?${now}` : location.pathname);
+    draw();
+  };
+  finder.hidden = false;
+  finder.addEventListener('submit', (event) => event.preventDefault());
+  finder.addEventListener('input', change);
+  draw();
+}
+
+// A lawmaker's full voting record. The page holds one letter per vote, and the votes themselves load once asked for.
+const record = document.querySelector('[data-ballots]');
+if (record) {
+  const cast = JSON.parse(document.getElementById('ballots').textContent);
+  const [body, older, found] = ['[data-cast]', '[data-older]', '[data-found]'].map((s) => document.querySelector(s));
+  const congress = record.querySelector('select');
+  const buttons = [...record.querySelectorAll('[data-show]')];
+  const WORD = { Y: ['sq y', 'Yes'], N: ['sq', 'No'], P: ['sq a', 'Present'], M: ['sq a', 'Did not vote'], O: ['sq a', 'Other'] };
+  const files = {};
+  const votesOf = (c) => files[c] ??= Promise.all(Object.entries(cast[c]).map(async ([chamber, letters]) => {
+    const response = await fetch(`${base}data/${c}/${chamber.toLowerCase()}-votes.json`);
+    if (!response.ok) throw new Error(`votes: ${response.status}`);
+    return (await response.json()).flatMap((vote, i) => ((letters[i] ?? ' ') === ' ' ? [] : [{ vote, letter: letters[i] }]));
+  })).then((parts) => parts.flat().sort((a, b) => b.vote[0].localeCompare(a.vote[0]))).catch((error) => { delete files[c]; throw error; });
+  const SHOW = {
+    bills: ({ vote }) => vote[8] === 1, all: () => true, missed: ({ letter }) => letter === 'M',
+    split: ({ letter }) => letter === 'y' || letter === 'n',
+  };
+  const line = ({ vote: [date, title, path, question, result, yes, no, url], letter }) => {
+    const [className, word] = WORD[letter.toUpperCase()];
+    return el('tr', {},
+      el('td', { className: 'nw' }, day(date)),
+      el('td', {}, path ? el('a', { className: 't', href: base + path }, title) : el('span', { className: 't' }, title), ...(question ? [el('span', { className: 's ask' }, question)] : [])),
+      el('td', {}, el('span', { className: 'nw' }, el('i', { className }), word), ...(SHOW.split({ letter }) ? [el('span', { className: 's ask' }, 'Against most of the party')] : [])),
+      el('td', {}, el('span', { className: 'nw' }, `${result}, ${count(yes)} to ${count(no)}`), ' ', ...(/^https?:/.test(url) ? [el('a', { className: 's', href: url }, 'Vote record')] : [])));
+  };
+  let [kind, rows, shown, turn] = ['bills', [], 0, 0];
+  const more = () => {
+    body.append(...rows.slice(shown, shown + 25).map(line));
+    shown = Math.min(shown + 25, rows.length);
+    older.hidden = shown >= rows.length;
+    found.textContent = rows.length ? `${count(rows.length)} ${rows.length === 1 ? 'vote' : 'votes'}. ${count(shown)} shown.` : 'No votes like that on record.';
+  };
+  const draw = async () => {
+    const mine = ++turn;
+    for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.show === kind));
+    found.textContent = 'Loading the votes.';
+    try {
+      const votes = await votesOf(congress?.value ?? Object.keys(cast)[0]);
+      if (mine !== turn) return;
+      [rows, shown] = [votes.filter(SHOW[kind]), 0];
+      body.replaceChildren();
+      more();
+    } catch {
+      if (mine === turn) found.textContent = 'The full record could not load. Check your connection and choose again.';
+    }
+  };
+  record.hidden = false;
+  record.addEventListener('click', (event) => { const b = event.target.closest('[data-show]'); if (b) { kind = b.dataset.show; draw(); } });
+  congress?.addEventListener('change', draw);
+  // The page opens on the newest few, before anything has loaded.
+  older.hidden = false;
+  older.addEventListener('click', () => (turn ? more() : draw()));
 }

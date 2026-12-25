@@ -2,13 +2,15 @@
 import { Catalog, type Row } from './ddk.ts';
 import { canBeLaw, congressYears, dayWithin, decode, isPassage, SIGNING_DAYS, STATES } from './facts.ts';
 import { lobbyingByBill } from './lobbying.ts';
-import type { Action, Bill, Chamber, Hearing, HearingDocument, Member, Records, SenatorVotes, TextVersion, Vote, Witness } from './model.ts';
+import { ballotOf, seatIn, votesIn } from './lawmakers.ts';
+import type { Action, Ballots, Bill, Chamber, Hearing, HearingDocument, Lawmaker, Member, Records, SenatorVotes, Term, TextVersion, Vote, Witness } from './model.ts';
 
 type Struct = Record<string, unknown>;
 const text = (v: unknown): string => decode(String(v ?? '')).replace(/\s+/g, ' ').replace(/,(?:\s*,)+/g, ',').trim();
 const some = (v: unknown): string | undefined => text(v) || undefined;
 const list = (v: unknown): Struct[] => (Array.isArray(v) ? v as Struct[] : []);
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(text).filter(Boolean) : []);
+const dayOf = (v: unknown): string | undefined => /^\d{4}-\d{2}-\d{2}/.exec(v instanceof Date ? v.toISOString() : text(v))?.[0];
 const titleCase = (v: string): string => v.charAt(0).toUpperCase() + v.slice(1);
 
 function push<K, V>(map: Map<K, V[]>, key: K, value: V): void {
@@ -254,13 +256,62 @@ export function senatorsFrom(rows: Row[], members: Row[], voteIds: string[]): Se
   for (const row of rows) {
     const [state, at] = [text(row.state), voteIds.indexOf(text(row.vote_id))];
     if (at < 0 || !STATES[state]) continue;
-    const name = official.get(text(row.bioguide_id)) || text(row.member_name).replace(/\s*\([^)]*\)$/, '');
+    const id = text(row.bioguide_id);
+    const name = official.get(id) || text(row.member_name).replace(/\s*\([^)]*\)$/, '');
     const pair = states[state] ??= [];
     let person = pair.find((p) => p.name === name);
-    if (!person) pair.push(person = { name, votes: voteIds.map(() => '') });
+    if (!person) pair.push(person = { id, name, votes: voteIds.map(() => '') });
     person.votes[at] = titleCase(text(row.position_normalized));
   }
   return { voteIds, states };
+}
+
+/** Everyone with a seat for any part of this Congress. */
+export function lawmakersFrom(members: Row[], terms: Row[], congress: number): Lawmaker[] {
+  const served = new Map<string, Term[]>();
+  for (const row of terms) {
+    const [type, start, end] = [text(row.term_type), dayOf(row.term_start), dayOf(row.term_end)];
+    if (!start || !end || (type !== 'rep' && type !== 'sen')) continue;
+    push(served, text(row.bioguide_id), {
+      chamber: type === 'sen' ? 'Senate' : 'House', state: text(row.term_state), party: text(row.term_party), start, end,
+      ...(type === 'rep' && row.term_district !== null && row.term_district !== undefined ? { district: Number(row.term_district) } : {}),
+    });
+  }
+  return members.flatMap((row): Lawmaker[] => {
+    const id = text(row.bioguide_id);
+    const held = (served.get(id) ?? []).sort((a, b) => b.start.localeCompare(a.start));
+    if (!seatIn({ terms: held }, congress)) return [];
+    return [{ id, name: text(row.name_official_full) || `${text(row.name_first)} ${text(row.name_last)}`.trim(), lastName: text(row.name_last), terms: held }];
+  });
+}
+
+/** Turns one row per person and vote into one line of letters per person. */
+export class BallotBox {
+  readonly #place = new Map<string, [Chamber, number]>();
+  readonly #length: Record<Chamber, number>;
+  readonly #cast = new Map<string, Partial<Record<Chamber, string[]>>>();
+
+  constructor(votes: readonly Vote[]) {
+    const [house, senate] = [votesIn(votes, 'House'), votesIn(votes, 'Senate')];
+    this.#length = { House: house.length, Senate: senate.length };
+    for (const list of [house, senate]) list.forEach((v, i) => this.#place.set(v.id, [v.chamber, i]));
+  }
+
+  add(rows: Iterable<Row>): void {
+    for (const row of rows) {
+      const place = this.#place.get(text(row.vote_id));
+      const id = text(row.bioguide_id);
+      if (!place || !id) continue;
+      const [chamber, at] = place;
+      let own = this.#cast.get(id);
+      if (!own) this.#cast.set(id, own = {});
+      (own[chamber] ??= new Array<string>(this.#length[chamber]).fill(' '))[at] = ballotOf(text(row.position_normalized));
+    }
+  }
+
+  ballots(): Map<string, Ballots> {
+    return new Map([...this.#cast].map(([id, own]) => [id, Object.fromEntries(Object.entries(own).map(([chamber, letters]) => [chamber, letters.join('')]))]));
+  }
 }
 
 /** "119-hr-1" and "118-hr-1" share the part that filings cite. */
@@ -280,7 +331,8 @@ export async function loadRecords({ gov, archive, congress, today, cache, log = 
   // "." is the character after "-", so this keeps every id that starts with "119-".
   const byBill = { bill_id: { $gte: `${congress}-`, $lt: `${congress}.` } };
 
-  const members = await gov.rows('members', ['bioguide_id', 'name_official_full']);
+  const members = await gov.rows('members', ['bioguide_id', 'name_official_full', 'name_first', 'name_last']);
+  const lawmakers = lawmakersFrom(members, await gov.rows('member_terms', ['bioguide_id', 'term_type', 'term_start', 'term_end', 'term_state', 'term_district', 'term_party']), congress);
   const bills = billsFrom({
     members,
     bills: await gov.rows('congress_bills', ['bill_id', 'congress', 'bill_type', 'bill_number', 'title', 'introduced_date', 'title_history', 'latest_action_text', 'policy_area', 'sponsor_bioguide_id', 'sponsor_full_name'], ofCongress),
@@ -294,8 +346,15 @@ export async function loadRecords({ gov, archive, congress, today, cache, log = 
 
   const votes = votesFrom(await gov.rows('roll_call_votes', ['vote_id', 'congress', 'chamber', 'roll_number', 'vote_day', 'question', 'result', 'yea', 'nay', 'bill_id', 'vote_desc', 'vote_title', 'majority_requirement', 'documents', 'source_url'], ofCongress), congress, today);
   const passage = senatePassage(votes);
-  const senators = senatorsFrom(await gov.rows('member_votes', ['vote_id', 'bioguide_id', 'member_name', 'state', 'position_normalized'], { vote_id: { $in: passage.map((v) => v.id) } }), members, passage.map((v) => v.id));
-  log(`${votes.length} votes`);
+  const shown = new Set(passage.map((v) => v.id));
+  const [box, senateRows]: [BallotBox, Row[]] = [new BallotBox(votes), []];
+  for await (const batch of gov.batches('member_votes', ['vote_id', 'bioguide_id', 'member_name', 'state', 'position_normalized'], { vote_id: { $gte: `${congress}-`, $lt: `${congress}.` } })) {
+    box.add(batch);
+    for (const row of batch) if (shown.has(text(row.vote_id))) senateRows.push(row);
+  }
+  const ballots = box.ballots();
+  const senators = senatorsFrom(senateRows, members, [...shown]);
+  log(`${votes.length} votes by ${ballots.size} of ${lawmakers.length} lawmakers`);
 
   const meetings = await archive.rows('meetings', ['event_id', 'chamber', 'title', 'meeting_date', 'meeting_type', 'status', 'publisher_status', 'sittings', 'committees', 'subject_keys', 'videos', 'congress', 'congress_gov_meeting_type', 'not_held', 'document_references'], { congress: { $eq: congress } });
   const ids = new Set(meetings.map((m) => text(m.event_id)));
@@ -321,7 +380,7 @@ export async function loadRecords({ gov, archive, congress, today, cache, log = 
   log(`${Object.keys(lobbying).length} bills with lobbying`);
 
   const asOf = [...votes.map((v) => v.date), ...bills.flatMap((b) => (b.actions[0] ? [b.actions[0].date] : []))].reduce((max, d) => (d > max ? d : max), '');
-  return { congress, ended: today >= congressYears(congress).end, asOf, releases: [gov, archive].map((c) => ({ catalog: c.name, id: c.releaseId })), bills, votes, hearings, senators };
+  return { congress, ended: today >= congressYears(congress).end, asOf, releases: [gov, archive].map((c) => ({ catalog: c.name, id: c.releaseId })), bills, votes, hearings, senators, lawmakers, ballots };
 }
 
 /** Senate votes on passing a bill, the newest first. */

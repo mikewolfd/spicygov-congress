@@ -27,6 +27,7 @@ npm run bundle          # part of the site in one file, to pass to a reviewer
 | --- | --- |
 | `src/ddk.ts` | Finds a catalog's current release and reads its tables, checking each file |
 | `src/load.ts`, `src/lobbying.ts` | Turn the tables into the one shape in `src/model.ts` |
+| `src/lawmakers.ts` | Who held which seat, how they voted and what they introduced |
 | `src/facts.ts` | What the pages say about a record, such as where a bill stands |
 | `src/pages/` | The pages. `src/client.js` adds search, filters and pickers |
 
@@ -45,6 +46,8 @@ them back on.
 - `signed_date` is the day a bill became law, even over a veto.
 - Lobbying filings name bills in free text, and bill numbers start again with each Congress.
 - The House does not state the majority a vote needed. The site works out two-thirds from the question.
+- A lawmaker's party can change mid-term, so each vote is compared with the party they had that day.
+- A missed vote carries no reason. Delegates can't vote on passing bills, so an empty record is not absence.
 - A meeting's "Scheduled" status is often never updated after it happens.
 
 ## Which Congresses it covers
@@ -52,6 +55,7 @@ them back on.
 The build starts at the 116th (`FIRST` in `src/build.ts`), the first with committee meetings on record
 for both chambers, and writes one Congress at a time. A week after a new Congress starts, the site
 opens on it by itself and the last one joins the earlier ones. `bills/`, `hearings/` and `votes/` show
-the newest Congress, and `bills/118/` one by number.
+the newest Congress, and `bills/118/` one by number. A page in `lawmakers/` covers every Congress its
+lawmaker served in, so those are written last.
 
 GitHub Pages allows 1 GB. The build prints its size and stops above that.

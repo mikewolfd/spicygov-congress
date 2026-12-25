@@ -1,7 +1,9 @@
 import { html, raw, safeUrl, type Html } from '../html.ts';
 import type { Standing } from '../facts.ts';
 import { congressYears, longDate, ordinal, yearsOf } from '../facts.ts';
+import { lawmakerPath } from '../lawmakers.ts';
 import type { Vote } from '../model.ts';
+import type { View } from '../view.ts';
 import { tieBroken, votesNeeded } from '../facts.ts';
 
 export interface Site {
@@ -24,12 +26,12 @@ export interface Site {
 /** The Congress the site opens on has the short address. */
 export const listPath = (site: Site, kind: 'bills' | 'hearings' | 'votes', congress = site.congress): string => (congress === site.current ? `${kind}/` : `${kind}/${congress}/`);
 
-export type NavName = 'Home' | 'Bills' | 'Hearings' | 'Votes';
+export type NavName = 'Home' | 'Bills' | 'Hearings' | 'Votes' | 'Lawmakers';
 
 export interface PageInfo { title: string; description: string; path: string; nav?: NavName; body: Html; scripts?: Html; }
 
 const MARK = raw('<svg width="17" height="17" viewBox="6 5 20 22" aria-hidden="true"><path d="M16 7v18M8.2 11.5l15.6 9M8.2 20.5l15.6-9" stroke="#F3C75F" stroke-width="2.6" stroke-linecap="round"/></svg>');
-const NAV: [NavName, string][] = [['Home', ''], ['Bills', 'bills/'], ['Hearings', 'hearings/'], ['Votes', 'votes/']];
+const NAV: [NavName, string][] = [['Home', ''], ['Bills', 'bills/'], ['Hearings', 'hearings/'], ['Votes', 'votes/'], ['Lawmakers', 'lawmakers/']];
 
 export function page(site: Site, info: PageInfo): string {
   const url = `${site.origin}${site.base}${info.path}`;
@@ -94,6 +96,10 @@ export function folded<T>(items: readonly T[], shown: number, label: string, wra
   return html`${wrap(items.slice(0, shown))}<details class="more"><summary>${label}</summary>${wrap(items.slice(shown))}</details>`;
 }
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+
+/** A lawmaker's name, linked when they have a page here. */
+export const lawmakerName = (site: Site, view: Pick<View, 'lawmakers'>, m: { id: string; name: string }): Html =>
+  (view.lawmakers.has(m.id) ? html`<a href="${site.base}${lawmakerPath(m.id)}">${m.name}</a>` : html`${m.name}`);
 
 /** Links to the same list for each Congress. */
 export const congressLinks = (site: Site, kind: 'bills' | 'hearings' | 'votes'): Html | false =>

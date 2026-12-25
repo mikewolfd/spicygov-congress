@@ -5,13 +5,15 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { billPath, hearingPath } from './facts.ts';
-import type { Records } from './model.ts';
+import { chaptersOf, lawmakerPath, partySides, votesIn } from './lawmakers.ts';
+import type { Lawmaker, Records } from './model.ts';
 import { billPage } from './pages/bill.ts';
 import { hearingPage } from './pages/hearing.ts';
 import { homePage, totalsOf, type Totals } from './pages/home.ts';
+import { castRows, lawmakerIndex, lawmakerPage, lawmakersPage, voteIndex, type Written } from './pages/lawmaker.ts';
 import { listPath, type Site } from './pages/layout.ts';
 import { billIndex, billsPage, hearingIndex, hearingsPage, notFoundPage, searchPage, votesPage } from './pages/lists.ts';
-import { viewOf } from './view.ts';
+import { viewOf, type View } from './view.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -50,6 +52,8 @@ export class SiteWriter {
   readonly #shared: Pick<Site, 'base' | 'origin' | 'current' | 'congresses' | 'assets'>;
   readonly #totals: Totals[] = [];
   readonly #added = new Set<string>();
+  /** A lawmaker's page covers every Congress, so it is written with the last one. */
+  readonly #lawmakers = new Map<string, { person: Lawmaker; chapters: Written[] }>();
 
   constructor({ out, base = '/', origin = 'https://congress.spicygov.ai', congresses }: WriteOptions) {
     this.#out = out;
@@ -85,6 +89,18 @@ export class SiteWriter {
     return path;
   }
 
+  #keepLawmakers(site: Site, view: View): void {
+    const { records } = view;
+    const votes = { House: votesIn(records.votes, 'House'), Senate: votesIn(records.votes, 'Senate') };
+    const sides = { House: partySides(records, votes.House, 'House'), Senate: partySides(records, votes.Senate, 'Senate') };
+    for (const [id, chapter] of chaptersOf(view, sides, votes)) {
+      const chapters = this.#lawmakers.get(id)?.chapters ?? [];
+      chapters.push({ ...chapter, castRows: castRows(site, view, chapter.latest) });
+      this.#lawmakers.set(id, { person: view.lawmakers.get(id)!, chapters });
+    }
+    for (const chamber of ['House', 'Senate'] as const) this.#put(`data/${records.congress}/${chamber.toLowerCase()}-votes.json`, JSON.stringify(voteIndex(view, votes[chamber])));
+  }
+
   /** Add the newest Congress last: the home page counts the ones before it. */
   add(records: Records): void {
     const { congress, ended, asOf, releases } = records;
@@ -102,9 +118,15 @@ export class SiteWriter {
     this.#put(`data/${congress}/hearings.json`, JSON.stringify(hearings));
     for (const bill of records.bills) this.#put(`${billPath(bill)}index.html`, billPage(site, view, bill));
     for (const hearing of records.hearings) this.#put(`${hearingPath(hearing)}index.html`, hearingPage(site, view, hearing));
-    const paths = [...(congress === current ? [''] : []), ...(['bills', 'hearings', 'votes'] as const).map((kind) => listPath(site, kind)), ...bills.map((b) => b[0]), ...hearings.map((h) => h[0])];
+    this.#keepLawmakers(site, view);
+    const people = congress === current ? [...this.#lawmakers.values()] : [];
+    const paths = [...(congress === current ? ['', 'lawmakers/', ...people.map(({ person }) => lawmakerPath(person.id))] : []), ...(['bills', 'hearings', 'votes'] as const).map((kind) => listPath(site, kind)), ...bills.map((b) => b[0]), ...hearings.map((h) => h[0])];
     this.#put(`sitemap-${congress}.txt`, paths.map((p) => `${origin}${base}${p}`).join('\n') + '\n');
     if (congress === current) {
+      const everyone = people.map(({ person }) => person);
+      this.#put('lawmakers/index.html', lawmakersPage(site, everyone));
+      this.#put('data/lawmakers.json', JSON.stringify(lawmakerIndex(everyone, asOf)));
+      for (const { person, chapters } of people) this.#put(`${lawmakerPath(person.id)}index.html`, lawmakerPage(site, person, chapters.sort((a, b) => b.congress - a.congress)));
       this.#put('index.html', homePage(site, view, [...this.#totals].sort((a, b) => b.congress - a.congress)));
       this.#put('search/index.html', searchPage(site));
       this.#put('404.html', notFoundPage(site));

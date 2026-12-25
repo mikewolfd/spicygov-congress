@@ -1,6 +1,7 @@
 import { billLabel, billPath, congressGovUrl, congressYears, didPass, findings, hearingPath, isPassage, longDate, opening, ordinal, outcome, shortDate, STATES, tieBroken, voteQuestion, wasHeld, yearsOf } from '../facts.ts';
 import { html, jsonScript, raw, type Html } from '../html.ts';
 import type { Bill, Hearing, Vote } from '../model.ts';
+import { lawmakerDoor } from './lawmaker.ts';
 import { nameOf, roleOf, type View } from '../view.ts';
 import { BAR_KEY, listPath, out, page, plural, rows, steps, type Site } from './layout.ts';
 
@@ -92,7 +93,8 @@ export function homePage(site: Site, view: View, earlier: readonly Totals[] = []
 <form role="search" class="srch" action="${site.base}search/" data-search data-congress="${site.current}"${earlier.length ? raw(' data-earlier') : ''}><label class="hide" for="q">Search bills, hearings and witnesses</label><input id="q" name="q" type="search" autocomplete="off" placeholder="Bill, witness, committee or topic"><button type="submit" class="btn">Search</button></form>
 <div data-hits></div>
 <div class="doors"><div><h2>Start with a bill</h2><p class="soft">See what it does, where it stands and who spoke about it.</p><dl>${figure('passed the House', passed('House'))}${figure('passed the Senate', passed('Senate'))}${figure('became law', laws)}</dl><a class="lk" href="${site.base}bills/">All ${count(records.bills.length)} bills</a></div>
-<div><h2>Start with a hearing</h2><p class="soft">See who the witnesses were, who they spoke for and what they handed in.</p><dl>${figure('committee meetings', held.length)}${figure('had witnesses', held.filter((h) => h.witnesses.length).length)}${figure('witness appearances', held.reduce((n, h) => n + h.witnesses.length, 0))}</dl><a class="lk" href="${site.base}hearings/">All hearings and meetings</a></div></div>
+<div><h2>Start with a hearing</h2><p class="soft">See who the witnesses were, who they spoke for and what they handed in.</p><dl>${figure('committee meetings', held.length)}${figure('had witnesses', held.filter((h) => h.witnesses.length).length)}${figure('witness appearances', held.reduce((n, h) => n + h.witnesses.length, 0))}</dl><a class="lk" href="${site.base}hearings/">All hearings and meetings</a></div>
+${lawmakerDoor(site, records.lawmakers)}</div>
 <p class="s after">Totals for the ${ordinal(records.congress)} Congress, from ${longDate(congressYears(records.congress).start)} to ${longDate(records.asOf)}. Passage counts are bills and joint resolutions.${earlier.length > 0 && html` <a href="#earlier">Earlier Congresses</a> are here too, back to ${yearsOf(earlier.at(-1)!.congress).slice(0, 4)}.`}</p></section>
 ${bills.length > 0 && html`<section class="sunk" id="bills"><div class="k band">${top('Bills that moved in the last three weeks', 'Pick one to see how far it got. The most lobbied and most voted on come first.', html`<span class="s">As of ${longDate(records.asOf)}</span>`)}${picker(site, view, bills)}</div></section>`}
 <section class="k band" id="hearings">${top('Who Congress heard from', 'A hearing is where a committee questions people in public.')}

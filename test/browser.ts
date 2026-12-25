@@ -13,7 +13,7 @@ const server = await serve(root, 0);
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 const problems: string[] = [];
-const PAGES = ['', 'bills/', 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/', 'hearings/119522/', 'votes/', 'search/?q=kraninger', 'bills/118/', 'bills/118/hr1/', 'hearings/118/', 'votes/118/'];
+const PAGES = ['', 'bills/', 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/', 'hearings/119522/', 'votes/', 'search/?q=kraninger', 'bills/118/', 'bills/118/hr1/', 'hearings/118/', 'votes/118/', 'lawmakers/', 'lawmakers/D000626/', 'lawmakers/S000033/', 'lawmakers/N000147/'];
 try {
   for (const width of [1440, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
@@ -44,6 +44,22 @@ try {
     // Changing Congress keeps the filter, and a search can reach every Congress.
     await page.click('.congs a[href$="bills/118/"]');
     await page.waitForURL(/bills\/118\/\?group=law$/);
+    // From the home page to a state's lawmakers, then to one lawmaker's full record.
+    await page.goto(base);
+    await page.selectOption('#yours', 'OH');
+    await page.click('.yours button');
+    await page.waitForURL(/lawmakers\/\?state=OH$/);
+    assert.equal(await page.locator('[data-people] li:visible:not([data-place="OH"])').count(), 0);
+    await page.fill('#find', 'davidson');
+    await page.click('[data-people] li:visible a');
+    await page.waitForURL(/lawmakers\/D000626\/$/);
+    for (const [kind, sign] of [['all', 'Yes'], ['missed', 'Did not vote'], ['split', 'Against most of the party']]) {
+      await page.click(`[data-show="${kind}"]`);
+      await page.waitForFunction('/^[\\d,]+ votes?\\./.test(document.querySelector("[data-found]").textContent)');
+      assert.ok(await page.locator('[data-cast] tr', { hasText: sign! }).count() > 0, kind);
+    }
+    await page.selectOption('#in', '118');
+    await page.waitForFunction('/202[34]$/.test(document.querySelector("[data-cast] td").textContent)');
     await page.goto(`${base}search/?q=H.R.+1&in=all`);
     await page.waitForSelector('.hits a[href$="bills/116/hr1/"]');
     await page.close();

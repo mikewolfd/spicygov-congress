@@ -79,7 +79,15 @@ export interface Hearing {
   coverage: Record<string, string>;
 }
 
-export interface SenatorVotes { states: Record<string, { name: string; votes: string[] }[]>; voteIds: string[]; }
+export interface SenatorVotes { states: Record<string, { id: string; name: string; votes: string[] }[]>; voteIds: string[]; }
+
+export interface Term { chamber: Chamber; state: string; /** Nothing for a senator, and 0 for a state's only seat. */ district?: number; party: string; start: string; end: string; }
+
+/** Someone who held a seat in this Congress, with every term they have served, newest first. */
+export interface Lawmaker { id: string; name: string; lastName: string; terms: Term[]; }
+
+/** One letter for each vote of a chamber, in the order of `votesIn`: Y yes, N no, P present, M missed, O anything else, and a space when they had no part in it. */
+export type Ballots = Partial<Record<Chamber, string>>;
 
 export interface Records {
   congress: number;
@@ -92,4 +100,7 @@ export interface Records {
   votes: Vote[];
   hearings: Hearing[];
   senators: SenatorVotes;
+  lawmakers: Lawmaker[];
+  /** By the lawmaker's id. */
+  ballots: ReadonlyMap<string, Ballots>;
 }
