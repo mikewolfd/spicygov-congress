@@ -49,6 +49,10 @@ const RULES: [what: string, how: string, wrong: string][] = [
   ['Which hearings go with a bill', 'We link the two only when the meeting’s record lists the bill.', 'A listed bill may never have come up, and a few were introduced only after the meeting. A hearing on the same subject that doesn’t list the bill isn’t linked.'],
   ['Which recording goes with a meeting', 'Most links come from the meeting’s own record. The archive matches the rest, about one in four of the YouTube links, to a meeting itself.', 'A video could be matched to the wrong meeting. Check its title and date.'],
   ['Who lobbied on a bill', 'Filings describe bills in free text, so we look for bill numbers in it. We try to leave out a number when the words around it point to another bill or an earlier Congress.', 'This is our least certain match. We read 100 random matches on December 25, 2026, and 3 were wrong. In all 3, the filing gave the wrong number for the bill it meant. Open the filing before you cite it.'],
+  ['Which votes stood out', 'Fixed rules look only at the count and the kind of vote: overridden vetoes, rejected nominees, very close votes, and votes that failed with a majority in favor.', 'A vote can matter a great deal and fit none of the rules, so don’t read the list as the most important votes.'],
+  ['A bill’s topic', 'Congress’s research service gives each bill one main topic. A topic page finds meetings, votes and lobbying through its bills.', 'A bill about two things has only one topic, and a hearing with no bill on its agenda has none.'],
+  ['When a lawmaker went against the party', 'We compare each vote with how most of the lawmaker’s party voted in that chamber.', 'It doesn’t say why, and a party can be evenly split. Those votes aren’t counted as against.'],
+  ['What you meant to search for', 'When few or no records have a word, we try the closest common one and tell you. We also know some short names, such as AOC and NDAA.', 'The guess can be wrong. A bill number is the surest search.'],
 ];
 
 const LIMITS: [title: string, text: string][] = [

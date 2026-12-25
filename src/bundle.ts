@@ -6,7 +6,7 @@ import { join } from 'node:path';
 const LIMIT = 9_000_000;
 /** The one topic page in the preview. */
 const TOPIC = 'housing-and-community-development';
-const ALWAYS = ['', 'bills/', 'hearings/', 'votes/', 'search/', 'topics/', `topics/${TOPIC}/`, 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/119522/', 'hearings/119565/', 'hearings/338963/', 'lawmakers/', 'lawmakers/D000626/', 'lawmakers/S000033/'];
+const ALWAYS = ['', 'bills/', 'hearings/', 'votes/', 'findings/', 'search/', 'topics/', `topics/${TOPIC}/`, 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/119522/', 'hearings/119565/', 'hearings/338963/', 'lawmakers/', 'lawmakers/D000626/', 'lawmakers/S000033/'];
 
 /** Runs in the page: shows one saved page at a time, and stands in for the server. */
 const RUNTIME = `
@@ -47,7 +47,7 @@ export function bundle(root: string): string {
     if (path in pages || !existsSync(join(root, path, 'index.html'))) continue;
     const body = pages[path] = bodyOf(`${path}index.html`);
     size += body.length;
-    for (const [, next] of body.matchAll(/href="\/((?:bills|hearings)\/[^"#?]+\/)/g)) queue.push(next!);
+    for (const [, next] of body.matchAll(/href="\/((?:findings|bills|hearings)\/[^"#?]+\/)/g)) queue.push(next!);
   }
   const [css, js] = ['css', 'js'].map((ext) => readdirSync(join(root, 'assets')).find((f) => f.endsWith(`.${ext}`))!);
   const styles = read(`assets/${css}`).replace(/url\(fonts\/([^)]+)\)/g, (_, name) => `url(data:font/woff2;base64,${readFileSync(join(root, 'assets/fonts', name)).toString('base64')})`);

@@ -53,6 +53,9 @@ export interface Vote {
   url?: string;
 }
 
+/** How one member voted. "Absent" covers anyone who voted neither yes nor no. */
+export interface Ballot { member: Member; cast: 'yes' | 'no' | 'absent'; }
+
 export interface Witness {
   key: string;
   name: string;
@@ -111,4 +114,6 @@ export interface Records {
   lawmakers: Lawmaker[];
   /** By the lawmaker's id. */
   voting: ReadonlyMap<string, VotingRecord>;
+  /** How each member voted, for the votes that stood out, by vote id. */
+  ballots: ReadonlyMap<string, Ballot[]>;
 }

@@ -50,6 +50,7 @@ The newest date in the records is ${longDate(site.asOf)}. The site covers the ${
 - A bill: ${at}bills/${site.current}/hr1/ is H.R. 1 of the ${ordinal(site.current)} Congress. Bill numbers start again with each Congress, so always check which one is meant. The types are hr, s, hjres, sjres, hconres, sconres, hres and sres.
 - A lawmaker: ${at}lawmakers/ lists everyone who served since ${yearsOf(oldest).slice(0, 4)}. Each has a page with their votes and the bills they introduced, at the ID that Congress gives them, such as ${at}lawmakers/S000033/.
 - A topic: ${at}topics/ lists all of them. A topic's page shows what moved, who was heard and what was lobbied on.
+- Votes that stood out, picked by fixed rules: ${at}findings/
 - How the site works things out, and what it doesn't have: ${at}how-we-know/
 - A committee meeting: open it from a bill's page, or find its address in the hearings table below.
 - If a page doesn't exist, the site has no such record. Say so instead of guessing what it would say.

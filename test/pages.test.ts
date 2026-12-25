@@ -71,4 +71,20 @@ test('someone who left is never shown as in office, and a delegate’s empty rec
   assert.match(read('lawmakers/N000147/index.html'), /Delegate for the District of Columbia[\s\S]*can’t vote on passing bills/);
   assert.match(read('lawmakers/index.html'), /7 lawmakers in office/);
 });
+test('a finding has a lasting page that shows its evidence, its gaps and the bill', () => {
+  const veto = read('findings/119/veto-hr185/index.html');
+  assert.match(veto, /<h1>Congress made the Epstein Files Transparency Act II law over the president’s veto<\/h1>/);
+  assert.match(veto, /href="\/x\/bills\/119\/hr185\/"/);
+  assert.match(veto, /How sure are we\?[\s\S]*What we don’t know/);
+  assert.match(veto, /Public Law 119-164/);
+  const rejected = read('findings/119/senate-2-334/index.html');
+  assert.match(rejected, /Republicans<\/span><\/td><td>47/);
+  assert.match(rejected, /One member<?.* voted against most of their own party/);
+  assert.match(read('bills/119/hr185/index.html'), /href="\/x\/findings\/119\/veto-hr185\/"/);
+});
+test('the home page shows findings straight after search', () => {
+  const home = read('index.html');
+  const at = ['data-search', 'id="findings"', 'id="start"', 'id="bills"'].map((s) => home.indexOf(s));
+  assert.ok(at.every((n, i) => n > (at[i - 1] ?? 0)), at.join());
+});
 test('two records cannot take one address', () => assert.throws(() => writer.add(earlier), /Two pages/));

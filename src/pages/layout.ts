@@ -24,7 +24,7 @@ export interface Site {
 }
 
 /** The Congress the site opens on has the short address. */
-export const listPath = (site: Site, kind: 'bills' | 'hearings' | 'votes', congress = site.congress): string => (congress === site.current ? `${kind}/` : `${kind}/${congress}/`);
+export const listPath = (site: Site, kind: 'bills' | 'hearings' | 'votes' | 'findings', congress = site.congress): string => (congress === site.current ? `${kind}/` : `${kind}/${congress}/`);
 
 /** `topics/housing-and-community-development/`, with the number of an earlier Congress after it. */
 export const topicPath = (site: Site, slug: string, congress = site.congress): string => `topics/${slug}/${congress === site.current ? '' : `${congress}/`}`;
@@ -109,5 +109,5 @@ export const lawmakerName = (site: Site, view: Pick<View, 'lawmakers'>, m: { id:
   (view.lawmakers.has(m.id) ? html`<a href="${site.base}${lawmakerPath(m.id)}">${m.name}</a>` : html`${m.name}`);
 
 /** Links to the same list for each Congress. */
-export const congressLinks = (site: Site, kind: 'bills' | 'hearings' | 'votes'): Html | false =>
+export const congressLinks = (site: Site, kind: 'bills' | 'hearings' | 'votes' | 'findings'): Html | false =>
   site.congresses.length > 1 && html`<nav class="pills congs" aria-label="Congress">${site.congresses.map((c) => html`<a href="${site.base}${listPath(site, kind, c)}"${c === site.congress ? raw(' aria-current="page"') : ''}>${ordinal(c)}, ${yearsOf(c)}</a>`)}</nav>`;

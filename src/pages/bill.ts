@@ -2,13 +2,13 @@ import { billLabel, canBeLaw, committeeTally, congressGovUrl, hearingPath, longD
 import { html, safeUrl, type Html } from '../html.ts';
 import type { Action, Bill, Member } from '../model.ts';
 import { topicNamed } from '../topics.ts';
-import type { View } from '../view.ts';
+import { findingOf, type View } from '../view.ts';
 import { askButton, BAR_KEY, bar, crumb, folded, lawmakerName, listPath, out, page, plural, rows, steps, topicPath, type Site } from './layout.ts';
 
 const PARTY: Record<string, string> = { R: 'Republican', D: 'Democrat', I: 'Independent' };
-const PARTY_PLURAL: Record<string, string> = { R: 'Republicans', D: 'Democrats', I: 'Independents' };
+export const PARTY_PLURAL: Record<string, string> = { R: 'Republicans', D: 'Democrats', I: 'Independents' };
 
-const memberText = (site: Site, view: View, m: Member): Html => {
+export const memberText = (site: Site, view: View, m: Member): Html => {
   const place = [m.party, m.state].filter(Boolean).join('-');
   return html`${lawmakerName(site, view, m)}${place && `, ${place}`}`;
 };
@@ -91,7 +91,7 @@ ${folded(hearings, 5, `Show all ${hearings.length} meetings`, (items) => html`<u
     ? html`<p class="lead">${plural(bill.lobbying.groups, 'group')} reported lobbying on this bill.${bill.lobbying.groups > 1 ? ' A few file under more than one name and count twice.' : ''} A filing shows that a group lobbied. It rarely says which side the group took. Bill numbers are read from the filing’s own words, so open a filing before you cite it.${bill.lobbying.groups > bill.lobbying.list.length ? ` The ${bill.lobbying.list.length} groups with the most filings are listed.` : ''}</p>
 ${folded(bill.lobbying.list, 6, `Show ${bill.lobbying.list.length - 6} more groups`, (items) => html`<table class="stk"><thead><tr><th>Group</th><th>Filings</th><th>What its latest filing says</th></tr></thead><tbody>${items.map((l) => html`<tr><td><span class="t">${l.client}</span></td><td class="nw">${plural(l.filings, 'filing')}</td><td>“${opening(l.text, 260)}” ${out(l.url, 'Read the filing', 's')}</td></tr>`)}</tbody></table>`)}`
     : html`<p class="lead">No lobbying filing in the tables names this bill.</p>`}</section>
-${votes.length > 0 && html`<section><h2>Recorded votes</h2><p class="lead">Some steps pass without a recorded vote, so they aren’t in this list.</p><ol class="tl">${votes.map((v) => html`<li id="vote-${v.id}"><span class="s">${shortDate(v.date)}</span><div><h3>${voteQuestion(v)}</h3>${bar(v)}<p class="soft">${v.chamber}. ${outcome(v)}. <span class="s">Official wording: “${v.question}. ${v.result}”</span></p>${out(v.url, 'Official vote record')}</div><span class="v">${v.yes} to ${v.no}</span></li>`)}</ol></section>`}
+${votes.length > 0 && html`<section><h2>Recorded votes</h2><p class="lead">Some steps pass without a recorded vote, so they aren’t in this list.</p><ol class="tl">${votes.map((v) => html`<li id="vote-${v.id}"><span class="s">${shortDate(v.date)}</span><div><h3>${voteQuestion(v)}</h3>${bar(v)}<p class="soft">${v.chamber}. ${outcome(v)}. <span class="s">Official wording: “${v.question}. ${v.result}”</span></p>${out(v.url, 'Official vote record')}${findingOf(view, v) && html`<a class="lk" href="${site.base}${findingOf(view, v)!.path}">Why this vote stood out</a>`}</div><span class="v">${v.yes} to ${v.no}</span></li>`)}</ol></section>`}
 <section><h2>How it got here</h2>${tally && html`<p class="lead">The committee approved it ${tally.yes} to ${tally.no} on ${longDate(tally.date)}.</p>`}
 ${actions.length ? folded(actions, 6, `Show all ${actions.length} steps`, (items) => html`<ol class="tl">${items.map((a) => html`<li><span class="s">${shortDate(a.date)}</span><p class="soft">${a.text}</p></li>`)}</ol>`) : html`<p class="lead">No official steps are on record.</p>`}</section>
 </div><aside class="side">

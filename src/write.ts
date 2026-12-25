@@ -9,6 +9,7 @@ import { chaptersOf, lawmakerPath, votesIn } from './lawmakers.ts';
 import type { Lawmaker, Records } from './model.ts';
 import { llmsText, tables } from './pages/ai.ts';
 import { billPage } from './pages/bill.ts';
+import { findingPage, findingsPage } from './pages/finding.ts';
 import { hearingPage } from './pages/hearing.ts';
 import { coverageOf, howPage, type Coverage } from './pages/how.ts';
 import { homePage, totalsOf, type Totals } from './pages/home.ts';
@@ -117,7 +118,7 @@ export class SiteWriter {
     const { base, origin, current } = site;
     const view = viewOf(records);
     const [bills, hearings] = [billIndex(view), hearingIndex(view)];
-    const lists = { bills: billsPage(site, bills), hearings: hearingsPage(site, hearings), votes: votesPage(site, view) };
+    const lists = { bills: billsPage(site, bills), hearings: hearingsPage(site, hearings), votes: votesPage(site, view), findings: findingsPage(site, view) };
     for (const [kind, text] of Object.entries(lists)) {
       // The numbered address also works for the newest Congress, so links to it last.
       this.#put(`${kind}/${congress}/index.html`, text);
@@ -141,7 +142,8 @@ export class SiteWriter {
       this.#put(`data/${congress}/topics/${slug}.json`, JSON.stringify(index));
     }
     if (congress === current) this.#put('topics/index.html', topicsPage(site, view, topics));
-    const paths = [...(congress === current ? ['', 'how-we-know/', 'lawmakers/', ...people.map(({ person }) => lawmakerPath(person.id))] : []), ...(['bills', 'hearings', 'votes'] as const).map((kind) => listPath(site, kind)), ...(congress === current ? ['topics/'] : []), ...topics.map((t) => topicPath(site, t.topic.slug)), ...bills.map((b) => b[0]), ...hearings.map((h) => h[0])];
+    for (const finding of view.findings) this.#put(`${finding.path}index.html`, findingPage(site, view, finding));
+    const paths = [...(congress === current ? ['', 'how-we-know/', 'lawmakers/', ...people.map(({ person }) => lawmakerPath(person.id))] : []), ...(['bills', 'hearings', 'votes', 'findings'] as const).map((kind) => listPath(site, kind)), ...(congress === current ? ['topics/'] : []), ...topics.map((t) => topicPath(site, t.topic.slug)), ...bills.map((b) => b[0]), ...hearings.map((h) => h[0]), ...view.findings.map((f) => f.path)];
     this.#put(`sitemap-${congress}.txt`, paths.map((p) => `${origin}${base}${p}`).join('\n') + '\n');
     this.#coverage.push(coverageOf(view));
     if (congress === current) {

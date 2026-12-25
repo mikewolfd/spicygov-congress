@@ -280,7 +280,7 @@ if (ballots) {
   const cast = JSON.parse(document.getElementById('ballots').textContent);
   const [body, older, found] = ['[data-cast]', '[data-older]', '[data-found]'].map((s) => document.querySelector(s));
   const congress = ballots.querySelector('select');
-  const buttons = [...record.querySelectorAll('[data-show]')];
+  const buttons = [...ballots.querySelectorAll('[data-show]')];
   const WORD = { Y: ['sq y', 'Yes'], N: ['sq', 'No'], G: ['sq y', 'Guilty'], Q: ['sq', 'Not guilty'], P: ['sq a', 'Present'], M: ['sq a', 'Did not vote'], O: ['sq a', 'Other'] };
   const files = {};
   const votesOf = (c) => files[c] ??= Promise.all(Object.entries(cast[c]).map(async ([chamber, letters]) => {

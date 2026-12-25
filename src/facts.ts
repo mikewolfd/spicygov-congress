@@ -288,11 +288,11 @@ export function isPassage(v: Pick<Vote, 'question'>): boolean {
   if (/recommit|amendment(?!s? to the constitution)|previous question|table|cloture|proceed|rule\b/i.test(q) && !/concur|agree to (?:the )?(?:house|senate) amendment/i.test(q)) return false;
   return /\bpassage\b|suspend the rules and (?:pass|agree)|on the (?:joint |concurrent )?resolution|agreeing to the (?:joint |concurrent )?resolution|agreeing to article [ivx]+ of the resolution|on (?:agreeing to )?the conference report|concur|objections of the president|veto/i.test(q);
 }
-const isOverride = (v: Pick<Vote, 'question'>): boolean => /veto|objections of the president/i.test(v.question);
+export const isOverride = (v: Pick<Vote, 'question'>): boolean => /veto|objections of the president/i.test(v.question);
 /** Agreeing to the other chamber’s changes. */
-const isConcurrence = (v: Pick<Vote, 'question'>): boolean => /\bconcur\b/i.test(v.question);
+export const isConcurrence = (v: Pick<Vote, 'question'>): boolean => /\bconcur\b/i.test(v.question);
 /** Agreeing to the one text both chambers worked out. */
-const isFinalText = (v: Pick<Vote, 'question'>): boolean => /conference report/i.test(v.question);
+export const isFinalText = (v: Pick<Vote, 'question'>): boolean => /conference report/i.test(v.question);
 export const didPass = (v: Pick<Vote, 'result'>): boolean =>
   !/\b(?:failed|rejected|not agreed|not sustained|veto sustained|defeated)\b/i.test(v.result) && /\b(?:passed|agreed|confirmed|adopted|sustained|overridden|well taken)\b/i.test(v.result);
 
@@ -308,52 +308,6 @@ export function votesNeeded(v: Pick<Vote, 'chamber' | 'required' | 'yes' | 'no'>
   if (/3\s*\/\s*5|three.?fifths/i.test(v.required)) return v.chamber === 'Senate' ? 60 : Math.ceil((cast * 3) / 5);
   if (/1\s*\/\s*2|majority|recorded vote|yea.?and.?nay/i.test(v.required)) return Math.floor(cast / 2) + 1;
   return undefined;
-}
-
-export interface Finding { title: string; text: string; figure: string; voteIds: string[]; }
-
-const listed = (n: number, one: string, many: string): string => `${n < 10 ? ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][n] : n} ${n === 1 ? one : many}`;
-
-/** What stood out in a set of votes. Every line follows a fixed rule, stated on the page. */
-export function findings(votes: readonly Vote[], titleOf: (billId?: string) => string | undefined): Finding[] {
-  const out: Finding[] = [];
-  const name = (v: Vote): string => titleOf(v.billId) ?? v.subject;
-  const score = (v: Vote): string => `${v.chamber} ${v.yes} to ${v.no}`;
-
-  const overrides = new Map<string, Vote[]>();
-  for (const v of votes) {
-    if (v.billId && didPass(v) && isOverride(v)) overrides.set(v.billId, [...(overrides.get(v.billId) ?? []), v]);
-  }
-  for (const group of overrides.values()) {
-    if (new Set(group.map((v) => v.chamber)).size === 2) {
-      out.push({ title: 'Congress overrode a presidential veto', text: `Both chambers passed ${name(group[0]!)} over the president’s veto.`, figure: group.map(score).join('. ') + '.', voteIds: group.map((v) => v.id) });
-    }
-  }
-  const lostWithMajority = votes.filter((v) => isPassage(v) && !didPass(v) && v.yes > v.no);
-  if (lostWithMajority.length) {
-    const top = [...lostWithMajority].sort((a, b) => b.yes / (b.yes + b.no) - a.yes / (a.yes + a.no))[0]!;
-    const need = votesNeeded(top);
-    out.push({
-      title: `${listed(lostWithMajority.length, 'measure', 'measures')} failed with a majority in favor`,
-      text: `They came up under a rule that asks for more than half, usually two-thirds. The one with the most support: ${name(top)}.`,
-      figure: `${top.yes} to ${top.no}.${need ? ` It needed ${need}.` : ''}`, voteIds: [top.id],
-    });
-  }
-  const nominees = votes.filter((v) => /nomination/i.test(v.question) && !/cloture/i.test(v.question));
-  const rejected = nominees.filter((v) => !didPass(v));
-  if (rejected.length) {
-    const approved = nominees.length - rejected.length;
-    out.push({
-      title: `The Senate rejected ${rejected.length === 1 ? 'a nominee' : `${listed(rejected.length, '', 'nominees').toLowerCase()}`}`,
-      text: `${rejected.map((v) => v.subject).join('. ')}.${approved ? ` ${listed(approved, 'other confirmation vote', 'other confirmation votes')} passed.` : ''}`,
-      figure: rejected.map((v) => `${v.subject.split(',')[0]} ${v.yes} to ${v.no}`).join('. ') + '.', voteIds: rejected.map((v) => v.id),
-    });
-  }
-  const close = votes.filter((v) => isPassage(v) && v.yes + v.no > 0 && canBeLaw(v.billId)).sort((a, b) => Math.abs(a.yes - a.no) - Math.abs(b.yes - b.no))[0];
-  if (close && Math.abs(close.yes - close.no) <= 15 && !out.some((f) => f.voteIds.includes(close.id))) {
-    out.push({ title: 'The closest vote on a bill', text: `${name(close)} ${didPass(close) ? 'passed' : 'failed'} in the ${close.chamber}.`, figure: `${close.yes} to ${close.no}.`, voteIds: [close.id] });
-  }
-  return out.slice(0, 4);
 }
 
 /** Meetings that took place or are on record, without those called off. */
