@@ -60,6 +60,27 @@ try {
     await page.goto(`${base}search/?q=lending&in=all`);
     await page.waitForSelector('.hits a[href*="bills/116/"]');
     console.log(`${width}: a search of every Congress took ${Date.now() - began} ms`);
+    // The message for an AI app holds the page's facts, gaps and links, and stays short enough to paste.
+    for (const [path, about, fact] of [
+      ['bills/119/hr7866/', 'H.R. 7866', 'Placed on the Union Calendar, Calendar No. '], ['bills/119/hr1/', 'H.R. 1', '## Who lobbied on it'],
+      ['hearings/119522/', 'Financial Services', '## Witnesses'], ['bills/118/hr1/', 'H.R. 1', 'How it ended: '],
+    ] as const) {
+      await page.goto(base + path);
+      await page.click('[data-ask]');
+      await page.fill('#ask-question', 'Who gains from this?');
+      const text = await page.inputValue('#ask-text');
+      const has = (part: string) => { if (!text.includes(part)) problems.push(`${width} /${path} message lacks “${part}”`); };
+      for (const part of [about, fact, `https://congress.spicygov.ai/${path}`, 'https://www.congress.gov/', '/llms.txt', 'Don’t guess']) has(part);
+      // A page with no gaps has no such part.
+      if (await page.locator('main h2', { hasText: 'Not in our records' }).count()) has('## Not in our records');
+      if (!text.endsWith('My question: Who gains from this?')) problems.push(`${width} /${path} message does not end with the question`);
+      if (/undefined|127\.0\.0\.1|Ask AI/.test(text)) problems.push(`${width} /${path} message holds page parts it should not`);
+      if (text.length > 25_000) problems.push(`${width} /${path} message is ${text.length} characters`);
+      if (shots) await page.screenshot({ path: join(shots, `${width}-ask-${path.replace(/[^a-z0-9]+/g, '-')}.png`) });
+      if (await page.evaluate<number>('document.querySelector("dialog").scrollWidth - document.querySelector("dialog").clientWidth') > 0) problems.push(`${width} /${path} message window scrolls sideways`);
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator('dialog:visible').count(), 0);
+    }
     await page.close();
   }
 } finally {

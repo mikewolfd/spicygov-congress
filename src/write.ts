@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { billPath, hearingPath } from './facts.ts';
 import type { Records } from './model.ts';
+import { llmsText, tables } from './pages/ai.ts';
 import { billPage } from './pages/bill.ts';
 import { hearingPage } from './pages/hearing.ts';
 import { homePage, totalsOf, type Totals } from './pages/home.ts';
@@ -61,7 +62,7 @@ export class SiteWriter {
       base, origin, current: newestFirst[0]!, congresses: newestFirst,
       assets: {
         css: this.#asset('site', 'css', `${fontCss(out)}\n${readFileSync(join(here, 'site.css'), 'utf8')}`),
-        js: this.#asset('client', 'js', `${readFileSync(join(here, 'search.js'), 'utf8').replace(/^export /gm, '')}\n${readFileSync(join(here, 'client.js'), 'utf8')}`),
+        js: this.#asset('client', 'js', ['search.js', 'client.js', 'ask.js'].map((file) => readFileSync(join(here, file), 'utf8').replace(/^export /gm, '')).join('\n')),
       },
     };
     this.#put('robots.txt', `User-agent: *\nAllow: /\n${newestFirst.map((c) => `Sitemap: ${origin}${base}sitemap-${c}.txt\n`).join('')}`);
@@ -101,6 +102,7 @@ export class SiteWriter {
     this.#put(`data/${congress}/bills.json`, JSON.stringify(bills));
     this.#put(`data/${congress}/hearings.json`, JSON.stringify(hearings));
     this.#put(`data/${congress}/votes.json`, JSON.stringify(voteIndex(site, view)));
+    for (const [name, text] of Object.entries(tables(site, view))) this.#put(`data/${congress}/${name}`, text);
     for (const bill of records.bills) this.#put(`${billPath(bill)}index.html`, billPage(site, view, bill));
     for (const hearing of records.hearings) this.#put(`${hearingPath(hearing)}index.html`, hearingPage(site, view, hearing));
     const paths = [...(congress === current ? [''] : []), ...(['bills', 'hearings', 'votes'] as const).map((kind) => listPath(site, kind)), ...bills.map((b) => b[0]), ...hearings.map((h) => h[0])];
@@ -108,6 +110,7 @@ export class SiteWriter {
     if (congress === current) {
       this.#put('index.html', homePage(site, view, [...this.#totals].sort((a, b) => b.congress - a.congress)));
       this.#put('search/index.html', searchPage(site));
+      this.#put('llms.txt', llmsText(site));
       this.#put('404.html', notFoundPage(site));
     }
     this.#totals.push(totalsOf(view));
