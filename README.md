@@ -26,6 +26,7 @@ npm run bundle          # part of the site in one file, to pass to a reviewer
 | Where | What |
 | --- | --- |
 | `src/ddk.ts` | Finds a catalog's current release and reads its tables, checking each file |
+| `src/words.ts` | What official terms mean. Pages explain each where it first appears, and `how-we-know/` lists them |
 | `src/load.ts`, `src/lobbying.ts` | Turn the tables into the one shape in `src/model.ts` |
 | `src/facts.ts` | What the pages say about a record, such as where a bill stands |
 | `src/topics.ts` | Congress's 32 topics, what each covers, and the records that belong to each |
@@ -43,6 +44,8 @@ GitHub pauses daily runs after 60 days without a commit. The **Actions** tab has
 them back on.
 
 ## Things the records get wrong
+
+Readers see these on `how-we-know/` (`src/pages/how.ts`). Change that page when a rule or a limit changes.
 
 - `testified = false` does not mean that a witness didn't speak. The site never says so.
 - `signed_date` is the day a bill became law, even over a veto.

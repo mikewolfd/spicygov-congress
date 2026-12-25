@@ -4,7 +4,10 @@ import type { Hearing } from '../model.ts';
 import { roleOf, type View } from '../view.ts';
 import { askButton, crumb, folded, listPath, out, page, plural, rows, type Site } from './layout.ts';
 
-const isHearing = (h: Hearing): boolean => /hearing/i.test(h.type);
+export const isHearing = (h: Hearing): boolean => /hearing/i.test(h.type);
+
+/** True when the archive says it has at least some of this part. */
+export const onFile = (h: Hearing, part: string): boolean => ['present', 'partial'].includes(h.coverage[part] ?? 'unknown');
 
 /** Where the hearing's record stands today, in the archive's own states. */
 export function gaps(h: Hearing): string[] {
@@ -14,7 +17,9 @@ export function gaps(h: Hearing): string[] {
     ...(isHearing(h) ? [['witnesses', 'A list of witnesses.'] as [string, string]] : []),
     ['recording', 'A recording.'],
   ];
-  return say.filter(([part]) => !['present', 'partial'].includes(h.coverage[part] ?? 'unknown')).map(([, text]) => text);
+  // A link on the page counts, whatever the archive's state says.
+  const linked: Record<string, number> = { documents: h.documents.length, witnesses: h.witnesses.length, recording: h.recordings.length };
+  return say.filter(([part]) => !linked[part] && !onFile(h, part)).map(([, text]) => text);
 }
 
 function billRow(site: Site, view: View, h: Hearing): Html {
@@ -58,8 +63,7 @@ ${next.length > 0 && html`<section><h2>What happened to the bills since</h2><ol 
     : html`<p class="lead">No documents are saved for this meeting. ${official && html`${out(official, 'The official page may list some', '')}.`}</p>`}</section>
 </div><aside class="side">
 ${absent.length > 0 && html`<div class="box d"><h2>Not in our records</h2><ul>${absent.map((t) => html`<li>${t}</li>`)}</ul><p class="s">It may exist elsewhere. Check the official record.</p></div>`}
-<div class="box"><h2>Words Congress uses</h2><p><b>Hearing.</b> A committee questions people in public.</p><p><b>Markup.</b> A committee debates, changes and votes on bills.</p><p><b>Disclosure form.</b> Witnesses list federal grants, contracts and foreign payments tied to their topic. Congress calls it “Truth in Testimony”.</p></div>
-<div class="box"><h2>Go to the source</h2><p>${out(official, 'Meeting record, Congress.gov')}${watch.slice(0, 4).map((r, i) => html`<br>${out(r.url, `${r.name || 'Recording'}${watch.length > 1 ? ` ${i + 1}` : ''}`)}`)}</p></div>
+<div class="box"><h2>Go to the source</h2><p>${out(official, 'Meeting record, Congress.gov', 'lk official')}${watch.slice(0, 4).map((r, i) => html`<br>${out(r.url, `${r.name || 'Recording'}${watch.length > 1 ? ` ${i + 1}` : ''}`)}`)}</p></div>
 </aside></div></div>`;
 
   return page(site, { title: `${h.title}, ${longDate(h.date)}`, description: `${committee}, ${longDate(h.date)}. ${plural(h.witnesses.length, 'witness', 'witnesses')}, ${plural(h.documents.length, 'document')}.`, path: hearingPath(h), nav: 'Hearings', body });

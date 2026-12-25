@@ -9,12 +9,14 @@ import type { Records } from './model.ts';
 import { llmsText, tables } from './pages/ai.ts';
 import { billPage } from './pages/bill.ts';
 import { hearingPage } from './pages/hearing.ts';
+import { coverageOf, howPage, type Coverage } from './pages/how.ts';
 import { homePage, totalsOf, type Totals } from './pages/home.ts';
 import { listPath, topicPath, type Site } from './pages/layout.ts';
 import { billIndex, billsPage, hearingIndex, hearingsPage, notFoundPage, searchPage, voteIndex, votesPage } from './pages/lists.ts';
 import { indexOfTopic, topicPage, topicsPage } from './pages/topics.ts';
 import { allTopics } from './topics.ts';
 import { viewOf } from './view.ts';
+import { PATTERN, WORDS } from './words.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -37,6 +39,10 @@ function fontCss(out: string): string {
   }).join('\n');
 }
 
+/** In a block of its own, so its names can't clash with the rest of the page's script. */
+const wordsScript = (): string =>
+  `{\nconst WORDS = ${JSON.stringify(WORDS.map(({ id, word, means }) => ({ id, word, means })))};\nconst PATTERN = ${JSON.stringify(PATTERN)};\n${readFileSync(join(here, 'words-client.js'), 'utf8')}}\n`;
+
 export interface WriteOptions {
   out: string;
   base?: string;
@@ -52,6 +58,7 @@ export class SiteWriter {
   readonly #out: string;
   readonly #shared: Pick<Site, 'base' | 'origin' | 'current' | 'congresses' | 'assets'>;
   readonly #totals: Totals[] = [];
+  readonly #coverage: Coverage[] = [];
   readonly #added = new Set<string>();
 
   constructor({ out, base = '/', origin = 'https://congress.spicygov.ai', congresses }: WriteOptions) {
@@ -64,7 +71,7 @@ export class SiteWriter {
       base, origin, current: newestFirst[0]!, congresses: newestFirst,
       assets: {
         css: this.#asset('site', 'css', `${fontCss(out)}\n${readFileSync(join(here, 'site.css'), 'utf8')}`),
-        js: this.#asset('client', 'js', ['search.js', 'client.js', 'ask.js'].map((file) => readFileSync(join(here, file), 'utf8').replace(/^export /gm, '')).join('\n')),
+        js: this.#asset('client', 'js', ['search.js', 'client.js', 'ask.js'].map((file) => `${readFileSync(join(here, file), 'utf8').replace(/^export /gm, '')).join('\n')}\n${wordsScript()}`),
       },
     };
     this.#put('robots.txt', `User-agent: *\nAllow: /\n${newestFirst.map((c) => `Sitemap: ${origin}${base}sitemap-${c}.txt\n`).join('')}`);
@@ -117,9 +124,11 @@ export class SiteWriter {
       this.#put(`data/${congress}/topics/${slug}.json`, JSON.stringify(index));
     }
     if (congress === current) this.#put('topics/index.html', topicsPage(site, view, topics));
-    const paths = [...(congress === current ? [''] : []), ...(['bills', 'hearings', 'votes'] as const).map((kind) => listPath(site, kind)), ...(congress === current ? ['topics/'] : []), ...topics.map((t) => topicPath(site, t.topic.slug)), ...bills.map((b) => b[0]), ...hearings.map((h) => h[0])];
+    const paths = [...(congress === current ? ['', 'how-we-know/'] : []), ...(['bills', 'hearings', 'votes'] as const).map((kind) => listPath(site, kind)), ...(congress === current ? ['topics/'] : []), ...topics.map((t) => topicPath(site, t.topic.slug)), ...bills.map((b) => b[0]), ...hearings.map((h) => h[0])];
     this.#put(`sitemap-${congress}.txt`, paths.map((p) => `${origin}${base}${p}`).join('\n') + '\n');
+    this.#coverage.push(coverageOf(view));
     if (congress === current) {
+      this.#put('how-we-know/index.html', howPage(site, [...this.#coverage].sort((a, b) => b.congress - a.congress)));
       this.#put('index.html', homePage(site, view, [...this.#totals].sort((a, b) => b.congress - a.congress)));
       this.#put('search/index.html', searchPage(site));
       this.#put('llms.txt', llmsText(site));

@@ -226,7 +226,7 @@ export function hearingsFrom(t: HearingTables, congress: number, today: string):
     const recordings = new Map<string, { url: string; name: string }>();
     for (const key of videos.get(id) ?? []) {
       const url = key.startsWith('youtube:') ? `https://www.youtube.com/watch?v=${key.slice(8)}` : stated.find((v) => v.key === key)?.url;
-      if (url) recordings.set(url, { url, name: key.startsWith('youtube:') ? 'Recording, YouTube' : 'Recording, committee site' });
+      if (url) recordings.set(url, { url, name: key.startsWith('youtube:') ? 'Recording, YouTube' : /\bsenate\.gov\//.test(url) ? 'Recording, Senate website' : 'Recording' });
     }
     for (const v of stated) if (v.url && v.key && !recordings.has(v.url)) recordings.set(v.url, { url: v.url, name: 'Recording' });
     const kind = text(m.congress_gov_meeting_type) || text(m.meeting_type);
