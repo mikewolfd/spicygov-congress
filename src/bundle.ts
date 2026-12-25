@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 /** Room for the most linked pages, within the 16 MB a shared page may have. */
 const LIMIT = 9_000_000;
-const ALWAYS = ['', 'bills/', 'hearings/', 'votes/', 'search/', 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/119522/', 'hearings/119565/', 'hearings/338963/'];
+const ALWAYS = ['', 'bills/', 'hearings/', 'votes/', 'findings/', 'search/', 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/119522/', 'hearings/119565/', 'hearings/338963/'];
 
 /** Runs in the page: shows one saved page at a time, and stands in for the server. */
 const RUNTIME = `
@@ -45,7 +45,7 @@ export function bundle(root: string): string {
     if (path in pages || !existsSync(join(root, path, 'index.html'))) continue;
     const body = pages[path] = bodyOf(`${path}index.html`);
     size += body.length;
-    for (const [, next] of body.matchAll(/href="\/((?:bills|hearings)\/[^"#?]+\/)/g)) queue.push(next!);
+    for (const [, next] of body.matchAll(/href="\/((?:findings|bills|hearings)\/[^"#?]+\/)/g)) queue.push(next!);
   }
   const [css, js] = ['css', 'js'].map((ext) => readdirSync(join(root, 'assets')).find((f) => f.endsWith(`.${ext}`))!);
   const styles = read(`assets/${css}`).replace(/url\(fonts\/([^)]+)\)/g, (_, name) => `url(data:font/woff2;base64,${readFileSync(join(root, 'assets/fonts', name)).toString('base64')})`);

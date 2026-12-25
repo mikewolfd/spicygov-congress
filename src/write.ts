@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { billPath, hearingPath } from './facts.ts';
 import type { Records } from './model.ts';
 import { billPage } from './pages/bill.ts';
+import { findingPage, findingsPage } from './pages/finding.ts';
 import { hearingPage } from './pages/hearing.ts';
 import { homePage, totalsOf, type Totals } from './pages/home.ts';
 import { listPath, type Site } from './pages/layout.ts';
@@ -92,7 +93,7 @@ export class SiteWriter {
     const { base, origin, current } = site;
     const view = viewOf(records);
     const [bills, hearings] = [billIndex(view), hearingIndex(view)];
-    const lists = { bills: billsPage(site, bills), hearings: hearingsPage(site, hearings), votes: votesPage(site, view) };
+    const lists = { bills: billsPage(site, bills), hearings: hearingsPage(site, hearings), votes: votesPage(site, view), findings: findingsPage(site, view) };
     for (const [kind, text] of Object.entries(lists)) {
       // The numbered address also works for the newest Congress, so links to it last.
       this.#put(`${kind}/${congress}/index.html`, text);
@@ -102,7 +103,8 @@ export class SiteWriter {
     this.#put(`data/${congress}/hearings.json`, JSON.stringify(hearings));
     for (const bill of records.bills) this.#put(`${billPath(bill)}index.html`, billPage(site, view, bill));
     for (const hearing of records.hearings) this.#put(`${hearingPath(hearing)}index.html`, hearingPage(site, view, hearing));
-    const paths = [...(congress === current ? [''] : []), ...(['bills', 'hearings', 'votes'] as const).map((kind) => listPath(site, kind)), ...bills.map((b) => b[0]), ...hearings.map((h) => h[0])];
+    for (const finding of view.findings) this.#put(`${finding.path}index.html`, findingPage(site, view, finding));
+    const paths = [...(congress === current ? [''] : []), ...(['bills', 'hearings', 'votes', 'findings'] as const).map((kind) => listPath(site, kind)), ...bills.map((b) => b[0]), ...hearings.map((h) => h[0]), ...view.findings.map((f) => f.path)];
     this.#put(`sitemap-${congress}.txt`, paths.map((p) => `${origin}${base}${p}`).join('\n') + '\n');
     if (congress === current) {
       this.#put('index.html', homePage(site, view, [...this.#totals].sort((a, b) => b.congress - a.congress)));

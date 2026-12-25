@@ -1,0 +1,129 @@
+/** One page for each finding, and the list of them. */
+import { billLabel, billPath, congressGovUrl, hearingPath, longDate, opening, ordinal, outcome, shortDate, tieBroken, voteQuestion } from '../facts.ts';
+import { brokeAway, checksOf, KINDS, nomineeOf, partySplit, switchesToFlip, type Check, type Finding, type FindingKind } from '../findings.ts';
+import { html, type Html } from '../html.ts';
+import type { Ballot, Bill, Vote } from '../model.ts';
+import type { View } from '../view.ts';
+import { memberText, PARTY_PLURAL, timeline } from './bill.ts';
+import { BAR_KEY, bar, congressLinks, crumb, folded, listPath, out, page, plural, rows, type Site } from './layout.ts';
+
+const VERDICT: Record<Check['verdict'], string> = { agrees: 'Agrees', differs: 'Differs', none: 'No data' };
+const partyName = (party: string): string => PARTY_PLURAL[party] ?? 'No party on record';
+const voteName = (v: Vote): string => `${v.chamber} vote ${v.number}`;
+
+function voteSection(v: Vote, ballots: readonly Ballot[], several: boolean): Html {
+  const away = brokeAway(ballots);
+  return html`<section><h2>${several ? `How the ${v.chamber} voted` : 'How they voted'}</h2><p class="lead">${longDate(v.date)}. The question: ${voteQuestion(v).toLowerCase().replace('senate', 'Senate').replace('house', 'House')}. ${outcome(v)}, ${v.yes} to ${v.no}.</p>
+${bar(v)}${ballots.length > 0 && html`<table class="stk"><thead><tr><th>Party</th><th>Yes</th><th>No</th><th>Did not vote yes or no</th></tr></thead><tbody>${partySplit(ballots).map((p) => html`<tr><td><span class="t">${partyName(p.party)}</span></td><td>${p.yes}<span class="only"> yes</span></td><td>${p.no}<span class="only"> no</span></td><td>${p.absent}<span class="only"> did not vote yes or no</span></td></tr>`)}</tbody></table>
+${away.length > 0 && html`<h3 class="after">${away.length === 1 ? 'One member' : `${away.length} members`} voted against most of their own party</h3>${folded(away, 12, `Show all ${away.length}`, (items) => html`<ul class="names after">${items.map((b) => html`<li>${memberText(b.member)}: ${b.cast}</li>`)}</ul>`)}`}`}
+<p class="acts">${out(v.url, `Official record, ${voteName(v)}`)}</p></section>`;
+}
+
+function certainty(view: View, f: Finding, bill?: Bill): Html {
+  const checks = f.votes.flatMap((v) => checksOf(v, view.records.ballots.get(v.id) ?? [], bill).map((c) => ({ ...c, source: f.votes.length > 1 ? `${v.chamber}. ${c.source}` : c.source })));
+  const standing = bill && view.standings.get(bill.id);
+  if (f.kind === 'veto' && standing) checks.push(standing.law
+    ? { source: 'The law itself', verdict: 'agrees', text: `It is on record as ${standing.law}.` }
+    : { source: 'The law itself', verdict: 'none', text: 'No law number is on record yet.' });
+  const n = (verdict: Check['verdict']): number => checks.filter((c) => c.verdict === verdict).length;
+  const [agree, differ, none] = [n('agrees'), n('differs'), n('none')];
+  return html`<section><h2>How sure are we?</h2><p class="lead">One record can hold a mistake, so we check it against others. ${agree} of ${checks.length} checks agree.${differ ? ` ${differ} ${differ === 1 ? 'differs' : 'differ'}, so open the official record before you cite this.` : ''}${none ? ` For ${none}, we have nothing to compare.` : ''}</p>
+<ul class="checks">${checks.map((c) => html`<li><b class="v ${c.verdict}">${VERDICT[c.verdict]}</b><div><h3>${c.source}</h3><p class="soft">${c.text}</p></div></li>`)}</ul></section>`;
+}
+
+/** What the records can't settle. Each line names a real gap for this finding. */
+function unknowns(view: View, f: Finding, bill?: Bill): string[] {
+  const last = f.votes.at(-1)!;
+  const ballots = view.records.ballots.get(last.id) ?? [];
+  const absent = ballots.filter((b) => b.cast === 'absent').length;
+  const flip = switchesToFlip(last);
+  return [
+    'Why anyone voted the way they did. A vote shows what a member did, not the reason.',
+    f.kind === 'short' && 'Whether it would pass under a rule that needs only a majority. Members can vote differently when the rule changes.',
+    f.kind === 'rejected' && 'What senators were told in private about the nominee.',
+    f.kind === 'close' && flip !== undefined && absent >= flip && `Whether the ${plural(absent, 'member')} who didn’t vote yes or no would have changed the result.`,
+    bill && !bill.summary && 'What the bill does, in an official plain summary. None is on record.',
+    !ballots.length && 'How each member voted. Our tables don’t list it for this vote.',
+  ].filter((t) => typeof t === 'string');
+}
+
+/** Later votes on the same nominee. The Senate can vote again. */
+const laterVotes = (view: View, f: Finding): Vote[] => {
+  const name = nomineeOf(f.votes[0]!);
+  return f.kind === 'rejected' && name ? view.records.votes.filter((v) => /nomination/i.test(v.question) && nomineeOf(v) === name && v.id !== f.votes[0]!.id && (v.date > f.date || (v.date === f.date && v.number > f.votes[0]!.number)))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.number - b.number) : [];
+};
+
+function since(view: View, f: Finding, bill?: Bill): Html {
+  if (!bill) {
+    const later = laterVotes(view, f);
+    return html`<section><h2>What happened next</h2>${later.length
+      ? html`<ol class="tl">${later.map((v) => html`<li><span class="s">${shortDate(v.date)}</span><div><h3>${voteQuestion(v)}</h3><p class="soft">${outcome(v)}. ${out(v.url, 'Vote record', 's')}</p></div><span class="v">${v.yes} to ${v.no}</span></li>`)}</ol>`
+      : html`<p class="lead">No later vote ${f.kind === 'rejected' ? 'on this nominee ' : ''}is on record. ${f.kind === 'rejected' && 'The Senate can vote again, and the president can name someone else.'}</p>`}</section>`;
+  }
+  const actions = timeline(bill.actions).filter((a) => a.date > f.date).reverse();
+  return html`<section><h2>What happened next</h2><p class="lead">${view.standings.get(bill.id)!.sentence}</p>${actions.length
+    ? folded(actions, 6, `Show all ${actions.length} later steps`, (items) => html`<ol class="tl">${items.map((a) => html`<li><span class="s">${shortDate(a.date)}</span><p class="soft">${a.text}</p></li>`)}</ol>`)
+    : html`<p class="s after">No later step is on record.</p>`}</section>`;
+}
+
+function rarity(view: View, f: Finding): string {
+  const all = view.findings.filter((x) => x.kind === f.kind).length;
+  const span = view.records.ended ? `In the ${ordinal(view.records.congress)} Congress` : 'So far in this Congress';
+  const say: Record<FindingKind, [string, string]> = {
+    veto: ['one veto was', 'vetoes were'], rejected: ['the Senate voted down one nominee', 'nominees'],
+    short: ['one measure', 'measures'], close: ['one vote', 'votes'],
+  };
+  if (f.kind === 'veto') return `${span}, ${all === 1 ? say.veto[0] : `${all} ${say.veto[1]}`} overridden.`;
+  if (f.kind === 'rejected') return `${span}, the Senate voted down a nominee ${all === 1 ? 'once' : `${all} times`}.`;
+  if (f.kind === 'short') return `${span}, ${all === 1 ? 'one vote' : `${all} votes`} failed with a majority in favor.`;
+  return `${span}, ${all === 1 ? 'one vote' : `${all} votes`} on passing a bill came this close.`;
+}
+
+export function findingPage(site: Site, view: View, f: Finding): string {
+  const bill = f.billId ? view.bills.get(f.billId) : undefined;
+  const last = f.votes.at(-1)!;
+  const hearings = [...(bill ? view.hearingsOf.get(bill.id) ?? [] : [])].sort((a, b) => b.date.localeCompare(a.date));
+  const others = view.findings.filter((x) => x !== f && (x.kind === f.kind || (bill && x.billId === bill.id))).slice(0, 4);
+  const lead = html`${f.text} ${f.kind === 'rejected' ? '' : html`<span class="nw">${f.figure}</span>`}`;
+
+  const body = html`<div class="k ph w">${crumb(site, 'Findings', listPath(site, 'findings'), shortDate(f.date))}
+<p class="num">${KINDS[f.kind].name}, ${longDate(f.date)}</p><h1>${f.title}</h1>
+${rows(
+    [f.kind === 'rejected' ? 'The nominee' : 'What happened', lead],
+    bill && ['The bill', html`<a href="${site.base}${billPath(bill)}">${bill.title}, ${billLabel(bill)}</a>`],
+    bill?.summary && ['What it does', html`${opening(bill.summary.text, 300)} <span class="s">Official summary.</span>`],
+    ['How unusual it is', rarity(view, f)],
+  )}
+<p class="acts">${bill && html`<a class="btn" href="${site.base}${billPath(bill)}">Open the full bill page</a>`}${out(last.url, 'Official vote record')}</p></div>
+<div class="rule"><div class="k pg"><div>
+${f.votes.map((v) => voteSection(v, view.records.ballots.get(v.id) ?? [], f.votes.length > 1))}
+${f.votes.some((v) => !tieBroken(v)) && BAR_KEY}
+${certainty(view, f, bill)}
+${since(view, f, bill)}
+${hearings.length > 0 && html`<section><h2>Who Congress heard from first</h2><p class="lead">${plural(hearings.length, 'committee meeting', 'committee meetings')} had this bill on the agenda.</p><ul class="hr">${hearings.slice(0, 3).map((h) => html`<li><span class="s">${shortDate(h.date)}</span><div><b><a href="${site.base}${hearingPath(h)}">${h.title}</a></b><span class="s">${h.committees.join(' and ')}</span></div></li>`)}</ul></section>`}
+</div><aside class="side">
+<div class="box d"><h2>What we don’t know</h2><ul>${unknowns(view, f, bill).map((t) => html`<li>${t}</li>`)}</ul></div>
+<div class="box"><h2>Why this has a page</h2><p>${KINDS[f.kind].rule} Every vote that fits gets a page, whichever party it helps.</p></div>
+<div class="box"><h2>Where to go next</h2><ul>${bill && html`<li><a href="${site.base}${billPath(bill)}">Everything on ${billLabel(bill)}</a></li>`}${others.map((x) => html`<li><a href="${site.base}${x.path}">${x.title}</a>, ${shortDate(x.date)}</li>`)}<li><a href="${site.base}${listPath(site, 'findings')}">All findings</a></li></ul></div>
+<div class="box"><h2>Go to the source</h2><p>${f.votes.map((v) => out(v.url, voteName(v)))}${bill && out(congressGovUrl(bill), 'Bill record, Congress.gov')}</p></div>
+</aside></div></div>`;
+  return page(site, { title: `${f.title} (${longDate(f.date)})`, description: `${longDate(f.date)}. ${f.text} ${f.figure}`, path: f.path, body });
+}
+
+/** The finding a vote belongs to, for links from other pages. */
+export const findingRows = (site: Site, view: View, items: readonly Finding[], heading: 'h2' | 'h3' = 'h3'): Html => html`<ol class="fl">${items.map((f) => {
+  const bill = f.billId ? view.bills.get(f.billId) : undefined;
+  const link = html`<a href="${site.base}${f.path}">${f.title}</a>`;
+  return html`<li><div><p class="s">${KINDS[f.kind].name}, ${shortDate(f.date)}</p>${heading === 'h2' ? html`<h2>${link}</h2>` : html`<h3>${link}</h3>`}</div><div><p class="soft">${f.text}</p>${bill && html`<a class="lk" href="${site.base}${billPath(bill)}">Open ${billLabel(bill)}</a>`}</div><p class="fn">${f.figure}</p></li>`;
+})}</ol>`;
+
+export function findingsPage(site: Site, view: View): string {
+  const where = site.congress === site.current ? 'this Congress' : `the ${ordinal(site.congress)} Congress`;
+  const found = view.findings;
+  const lead = 'Votes that stood out, picked by fixed rules. The rules look only at the count, so no one chooses what goes here.';
+  const body = html`<div class="k band"><h1>What stood out in ${where}</h1><p class="lead">${lead}</p>${congressLinks(site, 'findings')}
+${rows(...(Object.keys(KINDS) as FindingKind[]).map((k): [string, string] => [KINDS[k].name, `${KINDS[k].rule} ${found.filter((f) => f.kind === k).length.toLocaleString('en-US')} on record.`]))}
+${found.length ? folded(found, 30, `Show all ${found.length}`, (items) => findingRows(site, view, items, 'h2')) : html`<p class="lead">No vote has fit the rules yet.</p>`}</div>`;
+  return page(site, { title: `What stood out in ${where} | SpicyGov Congress`, description: lead, path: listPath(site, 'findings'), body });
+}

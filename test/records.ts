@@ -1,5 +1,5 @@
 /** Real records, trimmed, for tests that must not depend on the network. */
-import type { Bill, Hearing, Records, Vote } from '../src/model.ts';
+import type { Ballot, Bill, Hearing, Records, Vote } from '../src/model.ts';
 
 const bill = (b: Partial<Bill> & Pick<Bill, 'type' | 'number' | 'title'>): Bill => ({
   id: `119-${b.type}-${b.number}`, congress: 119, introduced: '', otherTitles: [], actions: [], cosponsors: [], versions: [], lobbying: { groups: 0, list: [] }, costEstimates: [], ...b,
@@ -52,6 +52,9 @@ export const votes: Vote[] = [
   vote({ chamber: 'House', number: 366, date: '2026-12-16', question: 'On Motion to Suspend the Rules and Pass, as Amended', result: 'Failed', yes: 205, no: 216, required: '2/3', billId: defense.id }),
   vote({ chamber: 'Senate', number: 334, date: '2026-12-20', question: 'On the Nomination', subject: 'Christopher Mufarrige, of Virginia, to be a Federal Trade Commissioner', result: 'Nomination Rejected', yes: 47, no: 51, required: '1/2' }),
 ];
+/** Ninety-eight senators, one of them voting against most of the party. */
+const senate: Ballot[] = Array.from({ length: 98 }, (_, i) => ({ member: { id: `S${i}`, name: `Senator ${i}`, party: i < 48 ? 'R' : 'D', state: 'OH' }, cast: i < 47 ? 'yes' : 'no' }));
+export const ballots: ReadonlyMap<string, Ballot[]> = new Map([['senate-2-334', senate]]);
 export const hearing: Hearing = {
   id: '119522', title: 'Strengthening the American Economy: Promoting Growth, Opportunity, and Prosperity', date: '2026-09-02', chamber: 'House', type: 'Hearing', status: 'Scheduled',
   start: '10:00 a.m.', place: '2128 Rayburn House Office Building', committees: ['House Financial Services Committee'], billIds: [lending.id],
@@ -64,12 +67,12 @@ export const hearing: Hearing = {
 };
 export const records: Records = {
   congress: 119, ended: false, asOf: '2026-12-23', releases: [{ catalog: 'SpicyGov', id: 'abcdef0123456789' }], bills: [lending, files, nasa, defense], votes, hearings: [hearing],
-  senators: { voteIds: ['senate-2-316'], states: { FL: [{ name: 'Rick Scott', votes: ['Yea'] }, { name: 'Ashley Moody', votes: ['Yea'] }] } },
+  senators: { voteIds: ['senate-2-316'], states: { FL: [{ name: 'Rick Scott', votes: ['Yea'] }, { name: 'Ashley Moody', votes: ['Yea'] }] } }, ballots,
 };
 
 /** The same bill as it would look had its Congress ended with it waiting for a vote. */
 const old = bill({ ...lending, id: '118-hr-7866', congress: 118, title: 'An Earlier Lending Act', introduced: '2023-03-09', actions: lending.actions.map((a) => ({ ...a, date: a.date.replace('2026', '2023') })), versions: [], lobbying: { groups: 0, list: [] } });
 export const earlier: Records = {
   congress: 118, ended: true, asOf: '2024-12-20', releases: records.releases, bills: [old, { ...old, id: '118-s-1', type: 's', number: 1, actions: [] }], votes: [],
-  hearings: [{ ...hearing, id: '115522', date: '2023-09-02', billIds: [old.id] }], senators: { voteIds: [], states: {} },
+  hearings: [{ ...hearing, id: '115522', date: '2023-09-02', billIds: [old.id] }], senators: { voteIds: [], states: {} }, ballots: new Map(),
 };

@@ -13,7 +13,7 @@ const server = await serve(root, 0);
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 const problems: string[] = [];
-const PAGES = ['', 'bills/', 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/', 'hearings/119522/', 'votes/', 'search/?q=kraninger', 'bills/118/', 'bills/118/hr1/', 'hearings/118/', 'votes/118/'];
+const PAGES = ['', 'bills/', 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/', 'hearings/119522/', 'votes/', 'search/?q=kraninger', 'bills/118/', 'bills/118/hr1/', 'hearings/118/', 'votes/118/', 'findings/', 'findings/119/veto-hr185/', 'findings/118/'];
 try {
   for (const width of [1440, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });

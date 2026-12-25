@@ -22,7 +22,7 @@ export interface Site {
 }
 
 /** The Congress the site opens on has the short address. */
-export const listPath = (site: Site, kind: 'bills' | 'hearings' | 'votes', congress = site.congress): string => (congress === site.current ? `${kind}/` : `${kind}/${congress}/`);
+export const listPath = (site: Site, kind: 'bills' | 'hearings' | 'votes' | 'findings', congress = site.congress): string => (congress === site.current ? `${kind}/` : `${kind}/${congress}/`);
 
 export type NavName = 'Home' | 'Bills' | 'Hearings' | 'Votes';
 
@@ -96,5 +96,5 @@ export function folded<T>(items: readonly T[], shown: number, label: string, wra
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 
 /** Links to the same list for each Congress. */
-export const congressLinks = (site: Site, kind: 'bills' | 'hearings' | 'votes'): Html | false =>
+export const congressLinks = (site: Site, kind: 'bills' | 'hearings' | 'votes' | 'findings'): Html | false =>
   site.congresses.length > 1 && html`<nav class="pills congs" aria-label="Congress">${site.congresses.map((c) => html`<a href="${site.base}${listPath(site, kind, c)}"${c === site.congress ? raw(' aria-current="page"') : ''}>${ordinal(c)}, ${yearsOf(c)}</a>`)}</nav>`;
