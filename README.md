@@ -1,0 +1,51 @@
+# SpicyGov Congress
+
+The code for <https://congress.spicygov.ai>: every bill, recorded vote and committee meeting of this
+Congress, in plain language, with a link to each official record.
+
+It is a static site. A build reads the live tables and writes every page as a plain file.
+
+| Records | Catalog |
+| --- | --- |
+| Bills, actions, votes, lobbying | [SpicyGov](https://ddk.spicygov.ai) |
+| Meetings, witnesses, documents, recordings | [Congressional Tech](https://github.com/civictechdc/congressional-tech) archive |
+
+## Work on it
+
+Needs the Node version in `.node-version`.
+
+```sh
+npm ci
+npm test                # the rules, on a few trimmed real records
+npm run build           # reads about 1 GB the first time, then only what changed
+npm run preview         # serves dist/ on this computer
+npm run test:browser    # opens the built pages at a computer and a phone size
+npm run bundle          # part of the site in one file, to pass to a reviewer
+```
+
+| Where | What |
+| --- | --- |
+| `src/ddk.ts` | Finds a catalog's current release and reads its tables, checking each file |
+| `src/load.ts`, `src/lobbying.ts` | Turn the tables into the one shape in `src/model.ts` |
+| `src/facts.ts` | What the pages say about a record, such as where a bill stands |
+| `src/pages/` | The pages. `src/client.js` adds search, filters and pickers |
+
+## Publishing
+
+`.github/workflows/site.yml` builds and checks the site every day and after each merge. It publishes
+to GitHub Pages only when Pages is on: **Settings > Pages**, source **GitHub Actions**, custom domain
+`congress.spicygov.ai`. A failed check, or a release that looks half empty, leaves the site as it was.
+
+GitHub pauses daily runs after 60 days without a commit. The **Actions** tab has the button to turn
+them back on.
+
+## Things the records get wrong
+
+- `testified = false` does not mean that a witness didn't speak. The site never says so.
+- `signed_date` is the day a bill became law, even over a veto.
+- Lobbying filings name bills in free text, and bill numbers start again with each Congress.
+- The House does not state the majority a vote needed. The site works out two-thirds from the question.
+- A meeting's "Scheduled" status is often never updated after it happens.
+
+A new Congress starts on January 3, 2027. Raise `CONGRESS` in `src/build.ts`, and keep the old pages'
+addresses working.
