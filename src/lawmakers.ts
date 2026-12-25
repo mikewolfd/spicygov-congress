@@ -56,14 +56,20 @@ export interface Chapter {
   ballots: Ballots;
   /** Votes they could take part in, those they missed, and those where they went against most of their party. */
   could: number; missed: number; split: number;
-  /** Votes the House held while they had a seat in it. Far more than `could` for a Speaker, whom the roll leaves out. */
-  held: number;
+  /** Votes the House held while they had a seat in it. Set only for a Speaker, whom the roll leaves out of most of them. */
+  held?: number;
   /** The newest few on passing bills, or of any kind for someone who can't vote on those. */
   latest: Cast[];
 }
 
 const FURTHEST: Standing['group'][] = ['law', 'president', 'both', 'one', 'floor', 'stopped', 'committee'];
 export const LATEST = 10;
+
+/** Missing from over a tenth of the roll between their first vote and their last. Someone sworn in late is not: their gap comes before. */
+const leftOut = (letters = ''): boolean => {
+  const own = letters.trim();
+  return own.replaceAll(' ', '').length < own.length * 0.9;
+};
 
 /** Every lawmaker's part in one Congress. */
 export function chaptersOf(view: View, votes: Record<Chamber, Vote[]>): Map<string, Chapter> {
@@ -76,7 +82,7 @@ export function chaptersOf(view: View, votes: Record<Chamber, Vote[]>): Map<stri
     chapters.set(m.id, {
       congress: records.congress, ended: records.ended, term, parties: parties.length ? parties : [term.party], bills: [], signedOn: 0, ballots,
       could: cast.length, missed: cast.filter((c) => c.ballot === 'M').length, split: cast.filter((c) => isSplit(c.ballot)).length,
-      held: votes.House.filter((v) => m.terms.some((t) => t.chamber === 'House' && t.start <= v.date && v.date <= t.end)).length,
+      ...(leftOut(ballots.House) ? { held: votes.House.filter((v) => m.terms.some((t) => t.chamber === 'House' && t.start <= v.date && v.date <= t.end)).length } : {}),
       latest: (cast.some((c) => onBill(c.vote)) ? cast.filter((c) => onBill(c.vote)) : cast).sort((a, b) => b.vote.date.localeCompare(a.vote.date)).slice(0, LATEST),
     });
   }

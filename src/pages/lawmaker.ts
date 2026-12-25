@@ -29,7 +29,7 @@ export function voting(c: Chapter): string {
   const missed = c.missed ? `Missed ${count(c.missed)} of ${plural(c.could, 'recorded vote')}.` : `Took part in ${c.could === 1 ? 'the one recorded vote' : `all ${count(c.could)} recorded votes`}.`;
   const party = ownParty(c.parties);
   if (isDelegate(c.term)) return `${missed.replace(/\.$/, '')} that were open to them. Lawmakers from this place can’t vote on passing bills.`;
-  const often = c.could < c.held * 0.9 ? `On the roll for ${count(c.could)} of the House’s ${count(c.held)} recorded votes${c.missed ? `, and missed ${count(c.missed)} of those` : ''}. The roll leaves out a Speaker of the House who sits a vote out.` : missed;
+  const often = c.held ? `On the roll for ${count(c.could)} of the House’s ${count(c.held)} recorded votes${c.missed ? `, and missed ${count(c.missed)} of those` : ''}. The roll leaves out a Speaker of the House who sits a vote out.` : missed;
   return `${often}${!party ? '' : c.split ? ` Voted against most ${party} ${times(c.split)}.` : ` Never voted against most ${party}.`}`;
 }
 
