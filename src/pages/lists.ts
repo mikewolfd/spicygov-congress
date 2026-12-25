@@ -1,9 +1,9 @@
 /** The pages that list every bill, meeting and vote. The first rows are in the page, and the script loads the rest. */
-import { billLabel, billPath, hearingPath, ordinal, shortDate, wasHeld, yearsOf, type Standing } from '../facts.ts';
+import { billLabel, billPath, hearingPath, ordinal, outcome, shortDate, wasHeld, yearsOf, type Standing } from '../facts.ts';
 import { html, type Html } from '../html.ts';
 import type { View } from '../view.ts';
 import { congressLinks, listPath, page, plural, type Site } from './layout.ts';
-import { VOTE_HEAD, voteRows } from './home.ts';
+import { VOTE_HEAD, voteRows, voteTitle } from './home.ts';
 
 /** One line of the search index: path, title, detail, date, group, extra words to match. */
 export type IndexRow = [path: string, title: string, detail: string, date: string, group: string, words: string];
@@ -17,7 +17,7 @@ export function billIndex(view: View): IndexRow[] {
   return view.records.bills
     .map((b): IndexRow => {
       const s = view.standings.get(b.id)!;
-      return [billPath(b), b.title, `${s.label}. ${billLabel(b)}`, s.since, s.group, [`${b.type}${b.number}`, b.sponsor?.name, b.policyArea].filter(Boolean).join(' ')];
+      return [billPath(b), b.title, `${s.label}. ${billLabel(b)}`, s.since, s.group, [`${b.type}${b.number}`, b.sponsor?.name, b.policyArea, ...(b.shortTitles ?? []).filter((t) => t !== b.title)].filter(Boolean).join(' ')];
     })
     .sort((a, b) => b[3].localeCompare(a[3]) || a[0].localeCompare(b[0]));
 }
@@ -26,6 +26,16 @@ export function hearingIndex(view: View): IndexRow[] {
   return view.records.hearings
     .map((h): IndexRow => [hearingPath(h), h.title, [wasHeld(h) ? '' : h.status, h.committees.join(' and '), h.witnesses.length ? plural(h.witnesses.length, 'witness', 'witnesses') : ''].filter(Boolean).join('. '), h.date, h.type, h.witnesses.map((w) => [w.name, w.organization].filter(Boolean).join(', ')).join(' | ')])
     .sort((a, b) => b[3].localeCompare(a[3]) || a[0].localeCompare(b[0]));
+}
+
+/** A vote on a bill opens the bill's page. Any other vote opens its row in the list. */
+export function voteIndex(site: Site, view: View): IndexRow[] {
+  return [...view.records.votes]
+    .sort((a, b) => b.date.localeCompare(a.date) || a.chamber.localeCompare(b.chamber) || b.number - a.number)
+    .map((v): IndexRow => {
+      const bill = v.billId ? view.bills.get(v.billId) : undefined;
+      return [`${bill ? billPath(bill) : listPath(site, 'votes')}#vote-${v.id}`, voteTitle(view, v), `${v.chamber} vote, ${v.yes} to ${v.no}. ${outcome(v)}`, v.date, v.chamber, `${v.question} ${v.chamber} vote ${v.number}`];
+    });
 }
 
 const FIRST = 50;
@@ -57,14 +67,15 @@ export function hearingsPage(site: Site, index: IndexRow[]): string {
 
 export function votesPage(site: Site, view: View): string {
   const votes = [...view.records.votes].sort((a, b) => b.date.localeCompare(a.date) || a.chamber.localeCompare(b.chamber) || b.number - a.number);
-  const body = html`<div class="k band"><div class="top"><div><h1>Every recorded vote in ${named(site)}</h1><p class="lead">Some bills pass without a recorded vote, so they aren’t in this list. Attendance calls and the election of the Speaker aren’t either.</p>${congressLinks(site, 'votes')}</div><div class="pills" role="group" aria-label="Show" data-filter="allvotes">${['All', 'House', 'Senate', 'Failed'].map((k, i) => html`<button type="button" aria-pressed="${i ? 'false' : 'true'}" data-show="${k}">${k}</button>`)}</div></div>
-<table class="stk votes" id="allvotes" data-page="50">${VOTE_HEAD}<tbody>${voteRows(site, view, votes)}</tbody></table><button type="button" class="btn o after" data-more="allvotes" hidden>Show more votes</button></div>`;
+  const body = html`<div class="k band"><div class="top"><div><h1>Every recorded vote in ${named(site)}</h1><p class="lead">Some bills pass without a recorded vote, so they aren’t in this list. Attendance calls and the election of the Speaker aren’t either.</p>${congressLinks(site, 'votes')}
+<form class="filters"><div><label for="find">Bill, nominee or question</label><input id="find" type="search" autocomplete="off" data-find="allvotes"></div></form><p class="s" data-found aria-live="polite"></p></div><div class="pills" role="group" aria-label="Show" data-filter="allvotes">${['All', 'House', 'Senate', 'Failed'].map((k, i) => html`<button type="button" aria-pressed="${i ? 'false' : 'true'}" data-show="${k}">${k}</button>`)}</div></div>
+<table class="stk votes" id="allvotes" data-page="50">${VOTE_HEAD}<tbody>${voteRows(site, view, votes, true)}</tbody></table><button type="button" class="btn o after" data-more="allvotes" hidden>Show more votes</button></div>`;
   return page(site, { title: `Every recorded vote in ${named(site)} | SpicyGov Congress`, description: `House and Senate votes in ${named(site)}, with the count and a link to each official record.`, path: listPath(site, 'votes'), nav: 'Votes', body });
 }
 
 export function searchPage(site: Site): string {
-  const body = html`<div class="k band"><h1>Search</h1><form role="search" class="srch" action="${site.base}search/" data-search="all" data-congress="${site.current}"><label class="hide" for="q">Search bills, hearings and witnesses</label><input id="q" name="q" type="search" autocomplete="off" placeholder="Bill, witness, committee or topic"><button type="submit" class="btn">Search</button>${site.congresses.length > 1 && html`<p class="scope"><label for="in">Look in</label> <select id="in" name="in">${site.congresses.map((c) => html`<option value="${c}">${ordinal(c)} Congress, ${yearsOf(c)}</option>`)}<option value="all">All of them, since ${yearsOf(site.congresses.at(-1)!).slice(0, 4)}</option></select></p>`}</form><div data-hits></div><noscript><p class="lead">Search needs JavaScript. The bill and hearing lists work without it.</p></noscript></div>`;
-  return page(site, { title: 'Search | SpicyGov Congress', description: 'Search bills, hearings and witnesses.', path: 'search/', body });
+  const body = html`<div class="k band"><h1>Search</h1><form role="search" class="srch" action="${site.base}search/" data-search="all" data-congress="${site.current}"><label class="hide" for="q">Search bills, hearings, witnesses and votes</label><input id="q" name="q" type="search" autocomplete="off" placeholder="Bill, person, committee or topic"><button type="submit" class="btn">Search</button>${site.congresses.length > 1 && html`<p class="scope"><label for="in">Look in</label> <select id="in" name="in">${site.congresses.map((c) => html`<option value="${c}">${ordinal(c)} Congress, ${yearsOf(c)}</option>`)}<option value="all">All of them, since ${yearsOf(site.congresses.at(-1)!).slice(0, 4)}</option></select></p>`}</form><div data-hits></div><noscript><p class="lead">Search needs JavaScript. The bill, hearing and vote lists work without it.</p></noscript></div>`;
+  return page(site, { title: 'Search | SpicyGov Congress', description: 'Search bills, hearings, witnesses and votes.', path: 'search/', body });
 }
 
 export function notFoundPage(site: Site): string {

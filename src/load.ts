@@ -52,7 +52,9 @@ export function billsFrom(t: Tables, congress: number, today: string): Bill[] {
       id, congress, type: text(row.bill_type).toLowerCase(), number: Number(row.bill_number), ...titlesOf(row), introduced: introduced ?? '',
       ...(row.sponsor_bioguide_id ? { sponsor: memberFrom(text(row.sponsor_bioguide_id), text(row.sponsor_full_name), official) } : {}),
       ...(some(row.policy_area) ? { policyArea: text(row.policy_area) } : {}),
-      otherTitles: list(row.title_history).map((t) => text(t.title)).filter(Boolean), actions: [], cosponsors: [], versions: [], lobbying: { groups: 0, list: [] }, costEstimates: [],
+      otherTitles: list(row.title_history).map((t) => text(t.title)).filter(Boolean),
+      shortTitles: [...new Set(list(row.title_history).filter((t) => /short title/i.test(text(t.title_type)) && !/portion/i.test(text(t.title_type))).map((t) => text(t.title)).filter(Boolean))],
+      actions: [], cosponsors: [], versions: [], lobbying: { groups: 0, list: [] }, costEstimates: [],
     });
   }
   const order = new Map<Action, number>();

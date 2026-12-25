@@ -45,11 +45,11 @@ export const voteTitle = (view: View, v: Vote): string => {
   return bill ? `${asked}: ${bill}` : v.subject && v.subject !== v.question ? `${asked}: ${v.subject}` : asked;
 };
 
-export function voteRows(site: Site, view: View, votes: readonly Vote[]): Html {
+export function voteRows(site: Site, view: View, votes: readonly Vote[], linked = false): Html {
   return html`${votes.map((v) => {
     const bill = v.billId ? view.bills.get(v.billId) : undefined;
     const passed = didPass(v);
-    return html`<tr data-kind="${v.chamber}${passed ? '' : ' Failed'}"><td class="nw">${shortDate(v.date)}</td><td>${v.chamber}</td><td>${bill ? html`<a class="t" href="${site.base}${billPath(bill)}">${nameOf(view, v.billId)}</a>` : html`<span class="t">${v.subject && v.subject !== v.question ? v.subject : voteQuestion(v)}</span>`}${(bill || (v.subject && v.subject !== v.question)) && html`<span class="s ask">${voteQuestion(v)}</span>`}</td><td class="nw">${v.yes} to ${v.no}</td><td><span class="nw"><i class="sq${passed ? ' y' : ''}"></i>${outcome(v)}</span>${tieBroken(v) && ', on a tie the vice president broke'} ${out(v.url, 'Vote record', 's')}</td></tr>`;
+    return html`<tr${linked ? html` id="vote-${v.id}"` : ''} data-kind="${v.chamber}${passed ? '' : ' Failed'}"><td class="nw">${shortDate(v.date)}</td><td>${v.chamber}</td><td>${bill ? html`<a class="t" href="${site.base}${billPath(bill)}">${nameOf(view, v.billId)}</a>` : html`<span class="t">${v.subject && v.subject !== v.question ? v.subject : voteQuestion(v)}</span>`}${(bill || (v.subject && v.subject !== v.question)) && html`<span class="s ask">${voteQuestion(v)}</span>`}</td><td class="nw">${v.yes} to ${v.no}</td><td><span class="nw"><i class="sq${passed ? ' y' : ''}"></i>${outcome(v)}</span>${tieBroken(v) && ', on a tie the vice president broke'} ${out(v.url, 'Vote record', 's')}</td></tr>`;
   })}`;
 }
 
@@ -89,7 +89,7 @@ export function homePage(site: Site, view: View, earlier: readonly Totals[] = []
   const senatorVotes = records.senators.voteIds.map((id) => view.votes.get(id)).filter((v) => v !== undefined);
 
   const body = html`<section class="k hero"><h1>What Congress did, and who it heard from</h1><p class="lead">Follow a bill to the hearings behind it, or a hearing to the bill that came next. Every record links to its source.</p>
-<form role="search" class="srch" action="${site.base}search/" data-search data-congress="${site.current}"${earlier.length ? raw(' data-earlier') : ''}><label class="hide" for="q">Search bills, hearings and witnesses</label><input id="q" name="q" type="search" autocomplete="off" placeholder="Bill, witness, committee or topic"><button type="submit" class="btn">Search</button></form>
+<form role="search" class="srch" action="${site.base}search/" data-search data-congress="${site.current}"${earlier.length ? raw(' data-earlier') : ''}><label class="hide" for="q">Search bills, hearings, witnesses and votes</label><input id="q" name="q" type="search" autocomplete="off" placeholder="Bill, person, committee or topic"><button type="submit" class="btn">Search</button></form>
 <div data-hits></div>
 <div class="doors"><div><h2>Start with a bill</h2><p class="soft">See what it does, where it stands and who spoke about it.</p><dl>${figure('passed the House', passed('House'))}${figure('passed the Senate', passed('Senate'))}${figure('became law', laws)}</dl><a class="lk" href="${site.base}bills/">All ${count(records.bills.length)} bills</a></div>
 <div><h2>Start with a hearing</h2><p class="soft">See who the witnesses were, who they spoke for and what they handed in.</p><dl>${figure('committee meetings', held.length)}${figure('had witnesses', held.filter((h) => h.witnesses.length).length)}${figure('witness appearances', held.reduce((n, h) => n + h.witnesses.length, 0))}</dl><a class="lk" href="${site.base}hearings/">All hearings and meetings</a></div></div>

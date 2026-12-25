@@ -23,6 +23,8 @@ export interface Bill {
   replaced?: boolean;
   /** Every title the bill has had, to check that a filing means this bill. */
   otherTitles: string[];
+  /** The short names for the whole bill, which people search for. */
+  shortTitles?: string[];
   introduced: string;
   sponsor?: Member;
   policyArea?: string;

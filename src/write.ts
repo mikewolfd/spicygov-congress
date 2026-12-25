@@ -10,7 +10,7 @@ import { billPage } from './pages/bill.ts';
 import { hearingPage } from './pages/hearing.ts';
 import { homePage, totalsOf, type Totals } from './pages/home.ts';
 import { listPath, type Site } from './pages/layout.ts';
-import { billIndex, billsPage, hearingIndex, hearingsPage, notFoundPage, searchPage, votesPage } from './pages/lists.ts';
+import { billIndex, billsPage, hearingIndex, hearingsPage, notFoundPage, searchPage, voteIndex, votesPage } from './pages/lists.ts';
 import { viewOf } from './view.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -61,7 +61,7 @@ export class SiteWriter {
       base, origin, current: newestFirst[0]!, congresses: newestFirst,
       assets: {
         css: this.#asset('site', 'css', `${fontCss(out)}\n${readFileSync(join(here, 'site.css'), 'utf8')}`),
-        js: this.#asset('client', 'js', readFileSync(join(here, 'client.js'), 'utf8')),
+        js: this.#asset('client', 'js', `${readFileSync(join(here, 'search.js'), 'utf8').replace(/^export /gm, '')}\n${readFileSync(join(here, 'client.js'), 'utf8')}`),
       },
     };
     this.#put('robots.txt', `User-agent: *\nAllow: /\n${newestFirst.map((c) => `Sitemap: ${origin}${base}sitemap-${c}.txt\n`).join('')}`);
@@ -100,6 +100,7 @@ export class SiteWriter {
     }
     this.#put(`data/${congress}/bills.json`, JSON.stringify(bills));
     this.#put(`data/${congress}/hearings.json`, JSON.stringify(hearings));
+    this.#put(`data/${congress}/votes.json`, JSON.stringify(voteIndex(site, view)));
     for (const bill of records.bills) this.#put(`${billPath(bill)}index.html`, billPage(site, view, bill));
     for (const hearing of records.hearings) this.#put(`${hearingPath(hearing)}index.html`, hearingPage(site, view, hearing));
     const paths = [...(congress === current ? [''] : []), ...(['bills', 'hearings', 'votes'] as const).map((kind) => listPath(site, kind)), ...bills.map((b) => b[0]), ...hearings.map((h) => h[0])];

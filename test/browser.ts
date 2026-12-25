@@ -46,6 +46,20 @@ try {
     await page.waitForURL(/bills\/118\/\?group=law$/);
     await page.goto(`${base}search/?q=H.R.+1&in=all`);
     await page.waitForSelector('.hits a[href$="bills/116/hr1/"]');
+    // A misspelled word, a nickname and a nominee all find something.
+    await page.goto(`${base}search/?q=lendng`);
+    await page.waitForSelector('[data-hits] .hits a');
+    assert.match(await page.locator('[data-hits] p').first().innerText(), /Nothing matches “lendng”\. Showing “lending” instead/);
+    await page.goto(`${base}search/?q=AOC&in=119`);
+    await page.waitForSelector('.hits a[href*="bills/119/"]');
+    await page.goto(`${base}search/?q=mufarrige`);
+    await page.locator('.hits a[href*="votes/#vote-"]').first().click();
+    await page.waitForURL(/votes\/#vote-/);
+    assert.equal(await page.locator('tr:target:visible').count(), 1);
+    const began = Date.now();
+    await page.goto(`${base}search/?q=lending&in=all`);
+    await page.waitForSelector('.hits a[href*="bills/116/"]');
+    console.log(`${width}: a search of every Congress took ${Date.now() - began} ms`);
     await page.close();
   }
 } finally {

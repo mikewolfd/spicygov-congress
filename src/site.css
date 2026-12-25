@@ -263,3 +263,5 @@ a.s{white-space:nowrap}
 .scope{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:4px 0 0}
 .scope label{font-size:14px;font-weight:600}
 .scope select{width:auto;max-width:100%;min-height:44px;margin:0}
+[data-hits] h2{margin-top:32px}
+tr:target{background:#E6F0E8}
