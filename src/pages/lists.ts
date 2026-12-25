@@ -50,7 +50,7 @@ export const billsPage = (site: Site, index: IndexRow[]): string => listPage(sit
 export function hearingsPage(site: Site, index: IndexRow[]): string {
   const types = [...new Set(index.map((r) => r[4]).filter(Boolean))].sort();
   return listPage(site, {
-    kind: 'hearings', nav: 'Hearings', title: `Every committee meeting in ${named(site)}`, lead: 'Search by title, committee, witness or the group they spoke for. Meetings that were postponed or called off are included and marked.',
+    kind: 'hearings', nav: 'Hearings', title: `Every committee meeting in ${named(site)}`, lead: `Search by title, committee, witness or the group they spoke for. Meetings that were postponed or called off are included and marked.${site.congress === 116 ? ' Senate meetings are on record from June 2019.' : ''}`,
     label: 'Title, committee, witness or group', groupLabel: 'Kind of meeting', groups: types.map((t) => [t, t]), index,
   });
 }
