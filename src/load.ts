@@ -263,6 +263,9 @@ export function senatorsFrom(rows: Row[], members: Row[], voteIds: string[]): Se
   return { voteIds, states };
 }
 
+/** "119-hr-1" and "118-hr-1" share the part that filings cite. */
+const withoutCongress = (id: string): string => id.slice(id.indexOf('-') + 1);
+
 export interface Catalogs { gov: Catalog; archive: Catalog; }
 /** Opened once per build, so every Congress is read from the same releases. */
 export async function openCatalogs(cache: string): Promise<Catalogs> {
@@ -309,7 +312,11 @@ export async function loadRecords({ gov, archive, congress, today, cache, log = 
   log(`${hearings.length} meetings, ${hearings.reduce((n, h) => n + h.witnesses.length, 0)} witnesses, ${hearings.reduce((n, h) => n + h.documents.length, 0)} documents`);
 
   const year = Number(congressYears(congress).start.slice(0, 4));
-  const lobbying = await lobbyingByBill(gov, congress, [year, year + 1], new Map(bills.map((b) => [b.id, { introduced: b.introduced, titles: [b.title, b.officialTitle, ...b.otherTitles].filter((t) => t !== undefined) }])), cache);
+  const older = new Map<string, string[]>();
+  for (const row of await gov.rows('congress_bills', ['bill_id', 'congress', 'title', 'title_history'], { congress: { $in: [String(congress - 1), String(congress - 2)] } })) {
+    for (const title of [text(row.title), ...list(row.title_history).map((t) => text(t.title))]) if (title) push(older, withoutCongress(text(row.bill_id)), title);
+  }
+  const lobbying = await lobbyingByBill(gov, congress, [year, year + 1], new Map(bills.map((b) => [b.id, { introduced: b.introduced, titles: [b.title, b.officialTitle, ...b.otherTitles].filter((t) => t !== undefined), earlier: older.get(withoutCongress(b.id)) ?? [] }])), cache);
   for (const bill of bills) bill.lobbying = lobbying[bill.id] ?? bill.lobbying;
   log(`${Object.keys(lobbying).length} bills with lobbying`);
 
