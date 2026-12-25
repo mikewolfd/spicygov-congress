@@ -59,3 +59,12 @@ test('a misspelling in the record itself does not stop a correction, and a name 
   assert.equal(search([[...many, record('Goverment Act', '')]], 'goverment').found[0]!.length, 120);
   assert.deepEqual(search([[record('Archie Cavanaugh Act', '')]], 'kavanaugh').changed, []);
 });
+test('a common word is not read as the start of a lawmaker’s name', () => {
+  const people = [record('Maxine Waters', 'W000187 CA', { kind: 'lawmakers' }), record('Tim Kaine', 'K000384 VA', { kind: 'lawmakers' })];
+  const bills = Array.from({ length: 5 }, (_, i) => record(`Clean Water Act ${i}`, 'Department of Veterans Affairs', { kind: 'bills' }));
+  const count = (text: string) => search([people, bills], text).found.map((f) => f.length);
+  assert.deepEqual(count('water'), [0, 5]);
+  assert.deepEqual(count('waters')[0], 1);
+  assert.deepEqual(count('va'), [0, 5]);
+  assert.deepEqual(count('kain')[0], 1);
+});

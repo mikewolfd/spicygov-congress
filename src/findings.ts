@@ -60,7 +60,7 @@ const cut = (text: string, limit: number): string => (text.length <= limit ? tex
 export function plainName(title: string): string {
   const t = title.replace(/,? and for other purposes$/i, '').trim();
   const rule = /disapprov(?:al|ing)\b.*?\brule (?:submitted|issued) by (?:the )?(.+?),? relating to (?:the )?(.+)$/i.exec(t);
-  if (rule) return `a resolution canceling a rule from the ${rule[1]!.replace(/\bUnited States /g, '')} on “${cut(rule[2]!.replace(/["“”]/g, ''), 70)}”`;
+  if (rule) return `a resolution canceling a rule from the ${rule[1]!.replace(/\bUnited States /g, '')} on “${cut(rule[2]!.replace(/["“”]/g, '').replace(/; Notice of Decision$/i, ''), 95)}”`;
   const local = /disapproving the action of the District of Columbia Council in approving (?:the )?(.+)$/i.exec(t);
   if (local) return `a resolution blocking the ${/^D\.C\./.test(local[1]!) ? '' : 'District of Columbia’s '}${cut(local[1]!, 120)}`;
   const emergency = /terminating the national emergency (.+)$/i.exec(t);

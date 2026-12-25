@@ -129,7 +129,9 @@ export function votesFrom(rows: Row[], congress: number, today: string): Vote[] 
 const MEETING_TYPE: Record<string, string> = { HHRG: 'Hearing', HMKP: 'Markup', HMTG: 'Business meeting', Meeting: 'Business meeting' };
 /** The Senate's own records call most hearings only a "Meeting", and say what they were in the title. */
 export const meetingType = (kind: string, title: string): string =>
-  kind === 'Meeting' && /^(?:(?:open|closed|oversight) )*hearings?\b/i.test(title) ? 'Hearing' : MEETING_TYPE[kind] ?? (titleCase(kind) || 'Meeting');
+  kind === 'Meeting' && /^(?:(?:open|closed|oversight) )*hearings?\b/i.test(title) ? 'Hearing'
+    // "Open Hearing" and "Closed Markup Session" are the same kinds under longer names. Only "closed" tells the reader more.
+    : MEETING_TYPE[kind] ?? (titleCase(kind.toLowerCase().replace(/\bopen /, '').replace(/ session$/, '')) || 'Meeting');
 const DOCUMENT_KIND: Record<string, string> = {
   'witness-statement': 'Written statement', testimony: 'Written statement', 'witness-biography': 'Biography', 'testimony-disclosure': 'Disclosure form',
 };

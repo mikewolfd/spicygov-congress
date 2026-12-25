@@ -186,10 +186,25 @@ export function search(groups, text) {
     if (words.every((w) => inText(r.title, w))) return 2;
     return r.all.includes(` ${typed} `) ? 3 : 4;
   };
+  // "Water" is not a search for Maxine Waters, nor "VA" for everyone from Virginia.
+  const common = new Map();
+  const isCommon = (w) => {
+    if (!common.has(w)) {
+      let n = 0;
+      common.set(w, groups.some((group) => group.some((r) => r.kind !== 'lawmakers' && r.title.includes(` ${w.typed} `) && (n += 1) > 3)));
+    }
+    return common.get(w);
+  };
+  const fits = (r) => {
+    if (r.kind !== 'lawmakers') return true;
+    if (NICKNAMES[typed]) return words.every((w) => inText(r.title, w));
+    // The start of a name counts only when the word isn't one that titles use by itself.
+    return words.every((w) => !inText(r.title, w) || [`${w.typed} `, ...w.any.slice(1)].some((n) => r.all.includes(` ${n}`)) || !isCommon(w));
+  };
   const found = groups.map((group) => {
     // The whole title, the words side by side in a title, anywhere in a title, side by side in the record, then anywhere.
     const parts = [[], [], [], [], []];
-    for (const r of group) if (words.every((w) => has(r, w))) parts[place(r)].push(r);
+    for (const r of group) if (words.every((w) => has(r, w)) && fits(r)) parts[place(r)].push(r);
     // Then the bills that got furthest.
     return parts.flatMap((part) => mixed(part.sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0))));
   });

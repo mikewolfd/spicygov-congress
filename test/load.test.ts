@@ -76,4 +76,6 @@ test('a Senate hearing filed only as a meeting is still a hearing', () => {
   assert.equal(meetingType('Meeting', 'Hearings to examine the state of community banks.'), 'Hearing');
   assert.equal(meetingType('Meeting', 'Business meeting to consider pending nominations.'), 'Business meeting');
   assert.equal(meetingType('HMKP', 'Hearing room markup'), 'Markup');
+  assert.equal(meetingType('Open Hearing', 'Nominations'), 'Hearing');
+  assert.equal(meetingType('Closed Markup Session', 'Intelligence Authorization Act'), 'Closed markup');
 });

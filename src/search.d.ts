@@ -1,4 +1,4 @@
-export interface SearchRecord { title: string; all: string; initials: string; number?: string; congress?: string; id?: string; rank?: number; }
+export interface SearchRecord { title: string; all: string; initials: string; number?: string; congress?: string; id?: string; rank?: number; kind?: string; }
 export interface Word { typed: string; any: string[]; }
 export function normalize(text: string): string;
 export function record(title: string, rest: string, extra?: Partial<SearchRecord>): SearchRecord;
