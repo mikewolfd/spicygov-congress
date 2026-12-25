@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chaptersOf, ownParty, seatOf, service, tenure, votesIn } from '../src/lawmakers.ts';
 import { BallotBox, careersFrom, namesIn, servingIn } from '../src/load.ts';
+import { voting as votingText } from '../src/pages/lawmaker.ts';
 import { viewOf } from '../src/view.ts';
 import { records, votes } from './records.ts';
 
@@ -54,12 +55,21 @@ test('the Senate roll says who left and who stayed when the member list is behin
   const box = new BallotBox(many);
   const senator = (id: string, end: string) => ({ id, name: id, lastName: id, terms: [{ chamber: 'Senate' as const, state: 'FL', party: 'Republican', start: '2025-01-21', end }] });
   for (const v of many) box.add([cast(v.id, 'stayed', 'R', 'yea'), ...(v.number ? [] : [cast(v.id, 'left', 'R', 'yea'), cast(v.id, 'later', 'R', 'yea')])]);
-  const ends = box.refresh([senator('stayed', '2026-11-03'), senator('left', '2027-01-03'), senator('later', '2026-11-03')], 119).map((m) => service(m, '2026-12-24').until);
-  assert.deepEqual(ends, [undefined, '2026-12-10', '2026-12-10']);
+  box.add(many.slice(3, 4).map((v) => cast(v.id, 'absent', 'R', 'not_voting')));
+  const ends = box.refresh([senator('absent', '2026-12-05'), senator('stayed', '2026-11-03'), senator('left', '2027-01-03'), senator('later', '2026-11-03')], 119).map((m) => service(m, '2026-12-24').until);
+  assert.deepEqual(ends, ['2026-12-05', undefined, '2026-12-10', '2026-12-10']);
 });
 test('a lawmaker’s part in a Congress counts missed votes, votes against the party and bills', () => {
   const chapter = chaptersOf(viewOf(records), { House: votesIn(records.votes, 'House'), Senate: votesIn(records.votes, 'Senate') }).get('D000626')!;
   assert.deepEqual([chapter.could, chapter.missed, chapter.split, chapter.bills.length], [3, 1, 1, 1]);
+});
+test('only a Speaker’s page says the roll leaves them out', () => {
+  const lists = { House: votesIn(records.votes, 'House'), Senate: votesIn(records.votes, 'Senate') };
+  const [speaker, senator] = ['B001282', 'S001217'];
+  const voting = new Map([...records.voting, [speaker, { ballots: { House: '  Y' }, parties: ['Republican'] }]] as const);
+  const chapters = chaptersOf(viewOf({ ...records, voting }), lists);
+  assert.match(votingText(chapters.get(speaker!)!), /^On the roll for 1 of the House’s 3 recorded votes/);
+  assert.match(votingText(chapters.get(senator!)!), /^Took part in all 2 recorded votes/);
 });
 test('seats and parties read as people say them', () => {
   const seat = { chamber: 'House', state: 'AK', district: 0, party: 'Republican', start: '', end: '' } as const;

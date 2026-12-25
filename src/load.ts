@@ -357,11 +357,11 @@ export class BallotBox {
   idOf(row: Row): string { return text(row.bioguide_id) || (this.#matched.get(text(row.member_key)) ?? ''); }
 
   /** The newest and oldest day someone is on the roll of a chamber, even if they missed the vote. */
-  #span(id: string, chamber: Chamber): { first: string; last: string; since: number } | undefined {
+  #span(id: string, chamber: Chamber): { first: string; last: string; lastCast: string; since: number } | undefined {
     const letters = this.#seen.get(id)?.cast[chamber];
     const at = letters?.findIndex((l) => l !== ' ') ?? -1;
     if (at < 0) return undefined;
-    return { last: this.#votes[chamber][at]!.date, first: this.#votes[chamber][letters!.findLastIndex((l) => l !== ' ')]!.date, since: at };
+    return { last: this.#votes[chamber][at]!.date, lastCast: this.#votes[chamber][letters!.findIndex((l) => !' M'.includes(l))]?.date ?? '', first: this.#votes[chamber][letters!.findLastIndex((l) => l !== ' ')]!.date, since: at };
   }
 
   /**
@@ -375,7 +375,8 @@ export class BallotBox {
       const [term, ...older] = m.terms;
       const seen = this.#span(m.id, term!.chamber);
       if (!seen) return m;
-      if (seen.last > term!.end) return { ...m, terms: [seen.since > 0 ? { ...term!, end: seen.last, fromVotes: 'end' } : { ...term!, end }, ...older] };
+      // The roll can list someone as missing a vote just after they left.
+      if (seen.lastCast > term!.end) return { ...m, terms: [seen.since > 0 ? { ...term!, end: seen.last, fromVotes: 'end' } : { ...term!, end }, ...older] };
       if (seen.since >= LEFT_AFTER && term!.chamber === 'Senate' && term!.end >= end) return { ...m, terms: [{ ...term!, end: seen.last, fromVotes: 'end' }, ...older] };
       return m;
     });

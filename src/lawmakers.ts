@@ -56,7 +56,7 @@ export interface Chapter {
   ballots: Ballots;
   /** Votes they could take part in, those they missed, and those where they went against most of their party. */
   could: number; missed: number; split: number;
-  /** Votes their chamber held from their first one until they left. More than `could` for a Speaker, whom the roll leaves out. */
+  /** Votes the House held while they had a seat in it. Far more than `could` for a Speaker, whom the roll leaves out. */
   held: number;
   /** The newest few on passing bills, or of any kind for someone who can't vote on those. */
   latest: Cast[];
@@ -76,11 +76,7 @@ export function chaptersOf(view: View, votes: Record<Chamber, Vote[]>): Map<stri
     chapters.set(m.id, {
       congress: records.congress, ended: records.ended, term, parties: parties.length ? parties : [term.party], bills: [], signedOn: 0, ballots,
       could: cast.length, missed: cast.filter((c) => c.ballot === 'M').length, split: cast.filter((c) => isSplit(c.ballot)).length,
-      held: (['House', 'Senate'] as const).reduce((n, chamber) => {
-        const first = votes[chamber].findLastIndex((_, i) => (ballots[chamber]?.[i] ?? ' ') !== ' ');
-        const until = m.terms.find((t) => t.chamber === chamber && spans(t, records.congress))?.end ?? '';
-        return n + votes[chamber].filter((v, i) => i <= first && v.date <= until).length;
-      }, 0),
+      held: votes.House.filter((v) => m.terms.some((t) => t.chamber === 'House' && t.start <= v.date && v.date <= t.end)).length,
       latest: (cast.some((c) => onBill(c.vote)) ? cast.filter((c) => onBill(c.vote)) : cast).sort((a, b) => b.vote.date.localeCompare(a.vote.date)).slice(0, LATEST),
     });
   }
