@@ -46,7 +46,7 @@ them back on.
 - `signed_date` is the day a bill became law, even over a veto.
 - Lobbying filings name bills in free text, and bill numbers start again with each Congress.
 - The House does not state the majority a vote needed. The site works out two-thirds from the question.
-- A bill has one topic at most, and new bills often have none yet. Meetings and votes have none of their own, so a topic page finds them through its bills.
+- A bill has one topic at most. Meetings and votes have none of their own, so a topic page finds them through its bills.
 - A meeting's "Scheduled" status is often never updated after it happens.
 
 ## Which Congresses it covers
