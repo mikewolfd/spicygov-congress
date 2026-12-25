@@ -195,7 +195,7 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = fals
         .sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number)[0];
       const settled = first(SETTLED[c]);
       if (settled && settled.date > (own?.date ?? got.date)) {
-        return { name: c, state: 'done', text: `${/^conference/i.test(settled.text) ? 'Agreed to the final version' : `Accepted the ${other(c)}’s changes`}${counted(settled.text)}`, detail: longDate(settled.date) };
+        return { name: c, state: 'done', text: `${/^conference/i.test(settled.text) ? 'Agreed to the final version' : `Accepted the ${other(c)}’s changes${/\bwith (?:an )?amendments?\b/i.test(settled.text) ? ', with more changes' : ''}`}${counted(settled.text)}`, detail: longDate(settled.date) };
       }
       return {
         name: c, state: 'done',

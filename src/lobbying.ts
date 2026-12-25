@@ -47,6 +47,9 @@ export function namesAnother(description: string, bill: string, titles: readonly
   return other;
 }
 
+/** The same bill’s number in the other chamber, as in "H.R. 7428/S. 3806 - SECURES Act" or "SECURES Act (S. 3806/H.R. 7428)". */
+const TWIN_AFTER = /^\s*(?:\/|&|and\b)\s*(?:H\.?\s?R\.?|S\.?)\s*\d{1,5}\b(?!\s*\))/i;
+const TWIN_BEFORE = /\(\s*(?:H\.?\s?R\.?|S\.?)\s*\d{1,5}\s*(?:\/|&|and)\s*$/i;
 const NEXT_BILL = /[;\n]|\b(?:H\.?\s?R\.?|S\.)\s*\d/i;
 /** Filings go on citing a famous bill for years, by a number the next Congress has given to another one. */
 export function whichCongress(description: string, bill: string, titles: readonly string[], earlier: readonly string[]): 'this' | 'earlier' | 'unsaid' {
@@ -56,8 +59,8 @@ export function whichCongress(description: string, bill: string, titles: readonl
   for (const m of description.matchAll(BILL)) {
     if (m[1]!.toLowerCase().replace(/[^a-z]/g, '') !== type || String(Number(m[2])) !== number) continue;
     const end = m.index + m[0].length;
-    const after = description.slice(end, end + 110).split(NEXT_BILL)[0]!;
-    const before = description.slice(Math.max(0, m.index - 80), m.index).split(/[;\n]|\d{3,5}/).at(-1)!;
+    const after = description.slice(end, end + 130).replace(TWIN_AFTER, '').slice(0, 110).split(NEXT_BILL)[0]!;
+    const before = description.slice(Math.max(0, m.index - 100), m.index).replace(TWIN_BEFORE, '').slice(-80).split(/[;\n]|\d{3,5}/).at(-1)!;
     const law = /\b(?:P\.?\s?L\.?|public law)\s*(?:no\.?\s*)?(1[01]\d)-\d/i.exec(after);
     if (law && law[1] !== congress) enacted = true;
     for (const w of wordsOf(`${before} ${after}`)) near.add(w);
@@ -77,7 +80,7 @@ export type LobbyingByBill = Record<string, { groups: number; list: Lobbying[] }
 /** The most filings first. A page lists this many groups and states the total. */
 export const GROUPS_LISTED = 60;
 /** Raise this when the rules above change, so saved results are worked out again. */
-const RULES = 5;
+const RULES = 7;
 
 const text = (v: unknown): string => String(v ?? '').trim();
 /** Filings give most client names in capitals. They are shown as filed. */

@@ -35,6 +35,8 @@ test('a filing about an older bill is not about the new one with its number', ()
   assert.equal(which('Implementation of the Inflation Reduction Act (H.R. 5376)'), 'earlier');
   assert.equal(which('H.R. 5376, Public Law 117-169'), 'earlier');
   assert.equal(which('H.R. 5376, Share the Savings with Seniors Act'), 'this');
+  assert.equal(which('H.R. 5376/S. 2700 - Share the Savings with Seniors Act'), 'this');
+  assert.equal(which('Inflation Reduction Act (S. 2700/H.R. 5376)'), 'earlier');
   assert.equal(which('H.R. 5375, H.R. 5376'), 'unsaid');
   assert.deepEqual(billsNamed('H.R. 1 of 2017 - The Tax Cuts and Jobs Act', 118), []);
 });

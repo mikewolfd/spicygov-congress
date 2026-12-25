@@ -74,8 +74,8 @@ export class SiteWriter {
     const file = join(this.#out, path);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, text);
-    // As GitHub Pages receives it: a tar file gives each file a header and fills up its last block.
-    this.bytes += 512 + Math.ceil(Buffer.byteLength(text) / 512) * 512;
+    // As GitHub Pages receives it: a tar file gives each file and folder a header and fills up its last block.
+    this.bytes += 512 + Math.ceil(Buffer.byteLength(text) / 512) * 512 + (path.endsWith('/index.html') ? 512 : 0);
     if (path.endsWith('.html')) this.pages += 1;
   }
 
