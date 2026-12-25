@@ -32,16 +32,23 @@ export const congressYears = (congress: number): { start: string; end: string } 
   const year = 1789 + (congress - 1) * 2;
   return { start: `${year}-01-03`, end: `${year + 2}-01-03` };
 };
+const daysAfter = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+/** The Congress the site opens on. It changes a week in, when the new one has records to show. */
+export const congressOn = (today: string): number => Math.floor((Number(daysAfter(today, -9).slice(0, 4)) - 1789) / 2) + 1;
+/** "2023 to 2024", the two years a Congress works in. */
+export const yearsOf = (congress: number): string => `${1787 + congress * 2} to ${1788 + congress * 2}`;
+/** The president can sign a bill, and offices can add to its record, for some weeks after a Congress ends. */
+export const SIGNING_DAYS = 45;
 
 export const STATES: Record<string, string> = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming' };
 
 const DAY = /^\d{4}-\d{2}-\d{2}/;
-/** A day inside this Congress and not after `today`, or nothing. Some records state years like 2066. */
-export function dayWithin(value: unknown, congress: number, today: string): string | undefined {
+/** A day inside this Congress, or up to `extra` days later, and not after `today`. Some records state years like 2066. */
+export function dayWithin(value: unknown, congress: number, today: string, extra = 0): string | undefined {
   const text = value instanceof Date ? value.toISOString() : String(value ?? '');
   const day = DAY.exec(text)?.[0];
   const { start, end } = congressYears(congress);
-  return day && day >= start && day <= end && day <= today ? day : undefined;
+  return day && day >= start && day <= (extra ? daysAfter(end, extra) : end) && day <= today ? day : undefined;
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -83,7 +90,7 @@ const FAILED: Record<Chamber, RegExp> = {
   House: /^failed of passage\/not agreed to in house\b|^on (?:passage|motion to suspend the rules and (?:pass|agree)).*\bfailed\b/i,
   Senate: /^failed of passage\/not agreed to in senate\b/i,
 };
-const REPORTED = /^(?:reported\b|committee on .*\breported by\b|the committee on .* reported|committee on .*\. (?:original measure )?reported\b)/i;
+const REPORTED = /^(?:reported\b|(?:select |special )committee on .*\. original measure reported\b|committee on .*\breported by\b|the committee on .* reported|committee on .*\. (?:original measure )?reported\b)/i;
 const ORDERED = /^(?:ordered to be reported|committee on .*\bordered to be reported)\b/i;
 const CALENDAR = /\bplaced on (?:the )?(?:union|house|senate legislative) calendar(?! under read the first time)/i;
 const SENT_BACK = /^(?:referred sequentially|re-?referred|recommitted)\b/i;
@@ -98,6 +105,18 @@ const LAW = /^became (public|private) law no:?\s*([\d-]+)/i;
 const CLEARED = /^(?:message on senate action sent|resolving differences|cleared for white house)/i;
 const AGREED_AMENDMENT = /\b(house|senate) (?:agreed to|concurred in) (?:the )?(?:senate|house) amendments?\b|on motion (?:to|that the) (?:concur|house (?:suspend the rules and )?(?:agree|concur)).*\bagreed to\b/i;
 
+/** A chamber's last agreement with the other one, after both had passed the bill. */
+const SETTLED: Record<Chamber, RegExp> = {
+  House: /^(?:resolving differences -- house actions:(?!.*\b(?:disagree|failed|instruct|close portions)\b).*\bagreed\b|conference report agreed to in house\b)/i,
+  Senate: /^(?:resolving differences -- senate actions:(?!.*\b(?:disagree|failed|to the title by)\b).*\b(?:agreed|concurred)\b|conference report agreed to in senate\b)/i,
+};
+/** The count in an official line, such as "by the Yeas and Nays: 219 - 210". */
+const TALLY = /(?:yeas and nays|yea-nay vote|recorded vote)\b(?:[:. ]|\([^)]*\))*(\d+)\s*[-–]\s*(\d+)/i;
+const counted = (line: string): string => {
+  const m = TALLY.exec(line);
+  return m ? `, ${m[1]} to ${m[2]}` : ' without a recorded vote';
+};
+
 /** A committee's own tally, such as "by the Yeas and Nays: 31 - 18". */
 export function committeeTally(actions: readonly Action[]): { yes: number; no: number; date: string } | undefined {
   for (const a of newestFirst(actions)) {
@@ -110,8 +129,8 @@ export function committeeTally(actions: readonly Action[]): { yes: number; no: n
 const originOf = (type: string): Chamber => (type.startsWith('h') ? 'House' : 'Senate');
 const other = (c: Chamber): Chamber => (c === 'House' ? 'Senate' : 'House');
 
-/** How far a bill got, read from its official actions and its recorded votes. */
-export function standingOf(bill: Bill, votes: readonly Vote[] = []): Standing {
+/** How far a bill got, read from its official actions and its recorded votes. A bill left unfinished ends with its Congress. */
+export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = false): Standing {
   const actions = newestFirst(bill.actions);
   const first = (pattern: RegExp): Find => actions.find((a) => pattern.test(a.text));
   const earliest = (pattern: RegExp): Find => [...actions].reverse().find((a) => pattern.test(a.text));
@@ -147,13 +166,15 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = []): Standing {
   const sentBack = first(SENT_BACK);
   const calendar = onCalendar && sentBack && sentBack.date > onCalendar.date ? undefined : onCalendar;
   const ordered = first(ORDERED);
-  const tally = committeeTally(actions);
   const introduced = bill.introduced || actions.at(-1)?.date || '';
   const latest = actions[0]?.date ?? introduced;
 
   const [inOrigin, inSecond] = [passed(origin), passed(second)];
   const steps: Step[] = [];
-  const committeeDone = reported ?? ordered;
+  // The second chamber's committee reports the bill too, after the first one has passed it.
+  const before = inOrigin ? actions.filter((a) => a.date <= inOrigin.date) : actions;
+  const tally = committeeTally(before);
+  const committeeDone = before.find((a) => REPORTED.test(a.text)) ?? before.find((a) => ORDERED.test(a.text));
   const down = committeeDone ? undefined : first(VOTED_DOWN);
   const downTally = down && VOTED_DOWN.exec(down.text);
   const downText = downTally?.[1] ? `Voted down ${downTally[1]} to ${downTally[2]}` : 'Voted down';
@@ -172,9 +193,13 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = []): Standing {
     if (got) {
       const own = votes.filter((v) => v.chamber === c && isPassage(v) && didPass(v))
         .sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number)[0];
+      const settled = first(SETTLED[c]);
+      if (settled && settled.date > (own?.date ?? got.date)) {
+        return { name: c, state: 'done', text: `${/^conference/i.test(settled.text) ? 'Agreed to the final version' : `Accepted the ${other(c)}’s changes${/\bwith (?:an )?amendments?\b/i.test(settled.text) ? ', with more changes' : ''}`}${counted(settled.text)}`, detail: longDate(settled.date) };
+      }
       return {
         name: c, state: 'done',
-        text: own ? `${isOverride(own) ? 'Overrode the veto,' : isConcurrence(own) ? `Accepted the ${other(c)}’s changes,` : 'Passed'} ${own.yes} to ${own.no}` : 'Passed without a recorded vote',
+        text: own ? `${isOverride(own) ? 'Overrode the veto,' : isConcurrence(own) ? `Accepted the ${other(c)}’s changes,` : isFinalText(own) ? 'Agreed to the final version,' : 'Passed'} ${own.yes} to ${own.no}` : `Passed${counted(got.text)}`.replace(',', ''),
         detail: longDate(own?.date ?? got.date), voteId: own?.id,
       };
     }
@@ -195,7 +220,11 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = []): Standing {
   }
   if ((tabled || blocked) && steps[0]!.state === 'waiting') Object.assign(steps[0]!, { state: 'done', text: 'No committee vote on record', detail: 'It went to the full chamber' });
   steps.push(originStep);
-  if (!single) steps.push(chamberStep(second, inSecond, Boolean(inOrigin)));
+  if (!single) {
+    const next = chamberStep(second, inSecond, Boolean(inOrigin));
+    const stuck = second === 'Senate' && next.state === 'waiting' ? first(NOT_INVOKED) : undefined;
+    steps.push(stuck ? { ...next, text: 'Held up', detail: `Not enough votes on ${longDate(stuck.date)}` } : next);
+  }
   if (lawful) {
     steps.push(
       law && vetoed ? { name: 'President', state: 'done', text: 'Vetoed it', detail: `${longDate(vetoed.date)}. Both chambers then voted to make it law` }
@@ -207,10 +236,20 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = []): Standing {
     );
   }
 
+  if (ended) for (const step of steps) {
+    if (step.state !== 'waiting') continue;
+    if (step.text === 'In committee') Object.assign(step, { state: 'stopped', text: 'Never left committee' });
+    if (step.text === 'Held up') step.state = 'stopped';
+    if (step.text === 'Waiting for a vote') Object.assign(step, { state: 'stopped', text: 'No vote on record' });
+  }
+
   const say = (group: Standing['group'], label: string, sentence: string, since: string): Standing => ({ group, label, sentence, since, law, steps });
   if (law) return say('law', vetoed ? 'Law, over a veto' : 'Law', `It became ${law} on ${longDate(lawAction!.date)}${vetoed ? ', after both chambers overrode a veto' : ''}.`, lawAction!.date);
   if (signed) return say('law', 'Signed', `The president signed it on ${longDate(signed.date)}. No law number is on record yet.`, signed.date);
-  if (vetoed) return say('stopped', 'Vetoed', `The president vetoed it on ${longDate(vetoed.date)}.`, vetoed.date);
+  if (vetoed) {
+    const kept = votes.filter((v) => isOverride(v) && !didPass(v)).sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number)[0];
+    return say('stopped', 'Vetoed', `The president vetoed it on ${longDate(vetoed.date)}.${kept ? ` The ${kept.chamber} then voted ${kept.yes} to ${kept.no} to override, short of two-thirds.` : ''}`, vetoed.date);
+  }
   if (presented) return say('president', 'Sent to the president', `It went to the president on ${longDate(presented.date)}. No signature or veto is on record.`, presented.date);
   if (inOrigin && inSecond) {
     const when = inOrigin.date > inSecond.date ? inOrigin.date : inSecond.date;
@@ -221,23 +260,25 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = []): Standing {
       : `The ${refused.chamber} voted down the ${other(refused.chamber)}’s changes, ${refused.yes} to ${refused.no}, on ${longDate(refused.date)}.`}`, refused.date);
     const agreed = first(AGREED_AMENDMENT) ?? first(CLEARED);
     return say('both', 'Passed both chambers', lawful
-      ? agreed ? 'Both chambers passed it. It isn’t on record as sent to the president yet.' : 'Both chambers passed it. If the second one changed the text, the first must agree before it goes to the president.'
+      ? ended ? 'Both chambers passed it. It isn’t on record as sent to the president before this Congress ended.' : agreed ? 'Both chambers passed it. It isn’t on record as sent to the president yet.' : 'Both chambers passed it. If the second one changed the text, the first must agree before it goes to the president.'
       : 'Both chambers agreed to it.', when);
   }
   if (inOrigin) {
     if (single) return say('one', `Agreed to in the ${origin}`, `The ${origin} agreed to it on ${longDate(inOrigin.date)}. It doesn’t go any further.`, inOrigin.date);
     const lost = failed(second);
     if (lost) return say('stopped', `Failed in the ${second}`, `It passed the ${origin}, then failed in the ${second} on ${longDate(lost.date)}.`, lost.date);
-    return say('one', `Passed the ${origin}`, `It passed the ${origin} on ${longDate(inOrigin.date)}. It still needs the ${second}.`, inOrigin.date);
+    return say('one', `Passed the ${origin}`, `It passed the ${origin} on ${longDate(inOrigin.date)}. ${ended ? `This Congress ended before the ${second} passed it.` : `It still needs the ${second}.`}`, inOrigin.date);
   }
   const lost = failed(origin);
   if (lost) return say('stopped', `Failed in the ${origin}`, `It failed in the ${origin} on ${longDate(lost.date)}.`, lost.date);
   if (tabled) return say('stopped', `Set aside in the ${origin}`, `The ${origin} voted to set it aside on ${longDate(tabled.date)}.`, tabled.date);
   if (blocked) return say('floor', 'Held up in the Senate', `The Senate didn’t get the votes it needed to move ahead on ${longDate(blocked.date)}.`, blocked.date);
+  if (calendar && ended) return say('floor', `Never got a ${origin} vote`, `It went on the full ${origin}’s calendar on ${longDate(calendar.date)}. No vote on it is on record before this Congress ended.`, calendar.date);
   if (calendar) return say('floor', `Waiting for a ${origin} vote`, `It is waiting for a vote in the full ${origin}, on the calendar since ${longDate(calendar.date)}.`, calendar.date);
-  if (reported || ordered) return say('floor', 'Approved in committee', `A ${origin} committee approved it on ${longDate((reported ?? ordered)!.date)}.`, (reported ?? ordered)!.date);
+  if (reported || ordered) return say('floor', 'Approved in committee', `A ${origin} committee approved it on ${longDate((reported ?? ordered)!.date)}.${ended ? ' It went no further before this Congress ended.' : ''}`, (reported ?? ordered)!.date);
   if (down) return say('stopped', 'Voted down in committee', `A ${origin} committee voted not to send it to the full ${origin} on ${longDate(down.date)}${downTally?.[1] ? `, ${downTally[1]} to ${downTally[2]}` : ''}.`, down.date);
   if (first(HELD_AT_DESK) && !bill.introduced) return say('one', 'Received', 'It was received by the other chamber.', latest);
+  if (ended) return say('committee', 'Never left committee', introduced ? `It was introduced on ${longDate(introduced)} and was still in committee when this Congress ended.` : 'It was still in committee when this Congress ended.', introduced || latest);
   return say('committee', 'In committee', introduced ? `It was introduced on ${longDate(introduced)} and is still in committee.` : 'It is in committee.', introduced || latest);
 }
 
@@ -245,13 +286,15 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = []): Standing {
 export function isPassage(v: Pick<Vote, 'question'>): boolean {
   const q = v.question;
   if (/recommit|amendment(?!s? to the constitution)|previous question|table|cloture|proceed|rule\b/i.test(q) && !/concur|agree to (?:the )?(?:house|senate) amendment/i.test(q)) return false;
-  return /\bpassage\b|suspend the rules and (?:pass|agree)|on the (?:joint |concurrent )?resolution|agreeing to the (?:joint |concurrent )?resolution|concur|objections of the president|veto/i.test(q);
+  return /\bpassage\b|suspend the rules and (?:pass|agree)|on the (?:joint |concurrent )?resolution|agreeing to the (?:joint |concurrent )?resolution|agreeing to article [ivx]+ of the resolution|on (?:agreeing to )?the conference report|concur|objections of the president|veto/i.test(q);
 }
 const isOverride = (v: Pick<Vote, 'question'>): boolean => /veto|objections of the president/i.test(v.question);
 /** Agreeing to the other chamber’s changes. */
 const isConcurrence = (v: Pick<Vote, 'question'>): boolean => /\bconcur\b/i.test(v.question);
+/** Agreeing to the one text both chambers worked out. */
+const isFinalText = (v: Pick<Vote, 'question'>): boolean => /conference report/i.test(v.question);
 export const didPass = (v: Pick<Vote, 'result'>): boolean =>
-  !/\b(?:failed|rejected|not agreed|not sustained|defeated)\b/i.test(v.result) && /\b(?:passed|agreed|confirmed|adopted|sustained|overridden|well taken)\b/i.test(v.result);
+  !/\b(?:failed|rejected|not agreed|not sustained|veto sustained|defeated)\b/i.test(v.result) && /\b(?:passed|agreed|confirmed|adopted|sustained|overridden|well taken)\b/i.test(v.result);
 
 /** The Senate passes nothing on a level vote unless the vice president votes yes. */
 export const tieBroken = (v: Pick<Vote, 'chamber' | 'result' | 'yes' | 'no'>): boolean => v.chamber === 'Senate' && v.yes > 0 && v.yes === v.no && didPass(v);
@@ -338,6 +381,7 @@ export function opening(text: string, limit = 320): string {
 /** A vote's question in plain words. Anything not listed keeps the chamber's own wording. */
 const PLAIN: [RegExp, string][] = [
   [/objections of the president|overriding the veto|veto/i, 'Override the veto'],
+  [/^on (?:agreeing to )?the conference report|agree to the conference report/i, 'Agree to the final version'],
   [/suspend the rules and concur/i, 'Accept the Senate’s changes, under a faster rule that needs two-thirds'],
   [/concur in the house\b.*\bwith\b/i, 'Accept the House’s changes, with more changes'],
   [/concur in the senate\b.*\bwith\b/i, 'Accept the Senate’s changes, with more changes'],

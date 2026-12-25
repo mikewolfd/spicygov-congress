@@ -14,14 +14,17 @@ const day = (iso) => {
 const count = (n) => n.toLocaleString('en-US');
 
 const loaded = {};
-function load(kind) {
-  loaded[kind] ??= fetch(`${base}data/${kind}.json`).then((r) => {
-    if (!r.ok) throw new Error(`${kind} index: ${r.status}`);
+function load(kind, congress) {
+  const key = `${congress}/${kind}`;
+  loaded[key] ??= fetch(`${base}data/${key}.json`).then((r) => {
+    if (!r.ok) throw new Error(`${key} index: ${r.status}`);
     return r.json();
-  }).then((rows) => rows.map((row) => ({ row, title: row[1].toLowerCase(), all: `${row[1]} ${row[2]} ${row[5]}`.toLowerCase() })))
-    .catch((error) => { delete loaded[kind]; throw error; });
-  return loaded[kind];
+  }).then((rows) => rows.map((row) => ({ row, congress, title: row[1].toLowerCase(), all: `${row[1]} ${row[2]} ${row[5]}`.toLowerCase() })))
+    .catch((error) => { delete loaded[key]; throw error; });
+  return loaded[key];
 }
+const loadAll = async (kind, congresses) => (await Promise.all(congresses.map((c) => load(kind, c)))).flat();
+const ordinal = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 
 /** "H.R. 7866", "hr7866" and "HR 7866" all mean the same bill. */
 const billNumber = (text) => /^\s*(h|s)\W*(r|j\W*res|con\W*res|res)?\W*(\d+)\s*$/i.exec(text)?.slice(1).filter(Boolean).join('').replace(/\W/g, '').toLowerCase();
@@ -51,13 +54,16 @@ for (const form of document.querySelectorAll('[data-search]')) {
   const input = form.querySelector('input');
   const hits = form.parentElement.querySelector('[data-hits]');
   const limit = form.dataset.search === 'all' ? 40 : 6;
+  const scope = form.querySelector('select');
+  const chosen = () => scope?.value ?? form.dataset.congress;
+  const congresses = () => (chosen() === 'all' ? [...scope.options].map((o) => o.value).filter((v) => v !== 'all') : [chosen()]);
   let turn = 0;
   const run = async () => {
     const text = input.value.trim();
     const mine = ++turn;
     if (text.length < 2) { hits.replaceChildren(); return; }
     try {
-      const [bills, hearings] = await Promise.all([load('bills'), load('hearings')]);
+      const [bills, hearings] = await Promise.all([loadAll('bills', congresses()), loadAll('hearings', congresses())]);
       if (mine !== turn) return;
       const [b, h] = [match(bills, text), match(hearings, text)];
       const half = Math.ceil(limit / 2);
@@ -69,22 +75,35 @@ for (const form of document.querySelectorAll('[data-search]')) {
       }));
       const total = b.length + h.length;
       const note = el('p', { className: 's after' }, total ? `Found ${count(b.length)} ${b.length === 1 ? 'bill' : 'bills'} and ${count(h.length)} ${h.length === 1 ? 'hearing' : 'hearings'}.` : 'Nothing matches. Try fewer words, or a bill number such as H.R. 1.');
-      if (total > shown.length) note.append(' ', el('a', { href: `${base}bills/?q=${encodeURIComponent(text)}` }, 'All matching bills'), ' ', el('a', { href: `${base}hearings/?q=${encodeURIComponent(text)}` }, 'All matching hearings'));
+      const query = encodeURIComponent(text);
+      if (total > shown.length) {
+        const many = congresses().length > 1;
+        for (const [kind, rows] of [['bills', b], ['hearings', h]]) {
+          for (const c of congresses()) {
+            const n = rows.filter((r) => r.congress === c).length;
+            if (n) note.append(' ', el('a', { href: `${base}${kind}/${c}/?q=${query}` }, many ? `${ordinal(Number(c))} Congress, ${count(n)} ${kind}` : `All matching ${kind}`));
+          }
+        }
+      }
+      if (!scope && form.dataset.earlier !== undefined) note.append(' ', el('a', { href: `${base}search/?q=${query}&in=all` }, 'Search earlier Congresses too'));
       hits.replaceChildren(...(total ? [list, note] : [note]));
       hits.setAttribute('role', 'status');
     } catch {
       if (mine === turn) hits.replaceChildren(el('p', { className: 's after' }, 'Search could not load. Check your connection and try again.'));
     }
   };
-  input.addEventListener('focus', () => { load('bills').catch(() => {}); load('hearings').catch(() => {}); }, { once: true });
+  input.addEventListener('focus', () => { for (const kind of ['bills', 'hearings']) loadAll(kind, congresses()).catch(() => {}); }, { once: true });
   input.addEventListener('input', run);
   if (form.dataset.search === 'all') {
-    input.value = new URLSearchParams(location.search).get('q') ?? '';
-    form.addEventListener('submit', (event) => {
-      event.preventDefault();
-      history.replaceState(null, '', `?q=${encodeURIComponent(input.value.trim())}`);
+    const params = new URLSearchParams(location.search);
+    input.value = params.get('q') ?? '';
+    if (scope && [...scope.options].some((o) => o.value === params.get('in'))) scope.value = params.get('in');
+    const keep = () => {
+      history.replaceState(null, '', `?${new URLSearchParams({ q: input.value.trim(), ...(scope ? { in: scope.value } : {}) })}`);
       run();
-    });
+    };
+    form.addEventListener('submit', (event) => { event.preventDefault(); keep(); });
+    scope?.addEventListener('change', keep);
     run();
   }
 }
@@ -106,7 +125,7 @@ for (const form of document.querySelectorAll('[data-list]')) {
   const run = async () => {
     const mine = ++turn;
     try {
-      const rows = await load(form.dataset.list);
+      const rows = await load(form.dataset.list, form.dataset.congress);
       if (mine !== turn) return;
       found = match(select.value ? rows.filter((r) => r.row[4] === select.value) : rows, input.value.trim());
       shown = 0;
@@ -124,6 +143,9 @@ for (const form of document.querySelectorAll('[data-list]')) {
   next.addEventListener('click', more);
   run();
 }
+
+// Changing Congress keeps what the reader was looking for.
+for (const link of document.querySelectorAll('.congs a')) link.addEventListener('click', () => { link.search = location.search; });
 
 for (const picker of document.querySelectorAll('[data-picker]')) {
   const buttons = [...picker.querySelectorAll('[data-pick]')];

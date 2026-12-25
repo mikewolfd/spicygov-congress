@@ -63,6 +63,13 @@ export const hearing: Hearing = {
   recordings: [{ url: 'https://www.youtube.com/watch?v=kXMzTThB06o', name: '' }], coverage: { recording: 'present', documents: 'present', witnesses: 'present', transcript: 'unknown' },
 };
 export const records: Records = {
-  congress: 119, asOf: '2026-12-23', releases: [{ catalog: 'SpicyGov', id: 'abcdef0123456789' }], bills: [lending, files, nasa, defense], votes, hearings: [hearing],
+  congress: 119, ended: false, asOf: '2026-12-23', releases: [{ catalog: 'SpicyGov', id: 'abcdef0123456789' }], bills: [lending, files, nasa, defense], votes, hearings: [hearing],
   senators: { voteIds: ['senate-2-316'], states: { FL: [{ name: 'Rick Scott', votes: ['Yea'] }, { name: 'Ashley Moody', votes: ['Yea'] }] } },
+};
+
+/** The same bill as it would look had its Congress ended with it waiting for a vote. */
+const old = bill({ ...lending, id: '118-hr-7866', congress: 118, title: 'An Earlier Lending Act', introduced: '2023-03-09', actions: lending.actions.map((a) => ({ ...a, date: a.date.replace('2026', '2023') })), versions: [], lobbying: { groups: 0, list: [] } });
+export const earlier: Records = {
+  congress: 118, ended: true, asOf: '2024-12-20', releases: records.releases, bills: [old, { ...old, id: '118-s-1', type: 's', number: 1, actions: [] }], votes: [],
+  hearings: [{ ...hearing, id: '115522', date: '2023-09-02', billIds: [old.id] }], senators: { voteIds: [], states: {} },
 };

@@ -1,6 +1,6 @@
 /** Reads the live tables into the one shape the pages use. */
 import { Catalog, type Row } from './ddk.ts';
-import { canBeLaw, congressYears, dayWithin, decode, isPassage, STATES } from './facts.ts';
+import { canBeLaw, congressYears, dayWithin, decode, isPassage, SIGNING_DAYS, STATES } from './facts.ts';
 import { lobbyingByBill } from './lobbying.ts';
 import type { Action, Bill, Chamber, Hearing, HearingDocument, Member, Records, SenatorVotes, TextVersion, Vote, Witness } from './model.ts';
 
@@ -40,7 +40,7 @@ export function titlesOf(row: Row): { title: string; officialTitle?: string; rep
 }
 
 export function billsFrom(t: Tables, congress: number, today: string): Bill[] {
-  const day = (v: unknown): string | undefined => dayWithin(v, congress, today);
+  const day = (v: unknown): string | undefined => dayWithin(v, congress, today, SIGNING_DAYS);
   const official = new Map(t.members.map((m) => [text(m.bioguide_id), text(m.name_official_full)] as const).filter(([, name]) => name));
   const bills = new Map<string, Bill>();
   for (const row of t.bills) {
@@ -263,11 +263,19 @@ export function senatorsFrom(rows: Row[], members: Row[], voteIds: string[]): Se
   return { voteIds, states };
 }
 
-export interface LoadOptions { congress: number; today: string; cache: string; log?: (line: string) => void; }
+/** "119-hr-1" and "118-hr-1" share the part that filings cite. */
+const withoutCongress = (id: string): string => id.slice(id.indexOf('-') + 1);
 
-export async function loadRecords({ congress, today, cache, log = () => {} }: LoadOptions): Promise<Records> {
+export interface Catalogs { gov: Catalog; archive: Catalog; }
+/** Opened once per build, so every Congress is read from the same releases. */
+export async function openCatalogs(cache: string): Promise<Catalogs> {
   const [gov, archive] = await Promise.all([Catalog.open('SpicyGov', cache), Catalog.open('Congressional Tech', cache)]);
-  log(`SpicyGov ${gov.releaseId.slice(0, 12)}, Congressional Tech ${archive.releaseId.slice(0, 12)}`);
+  return { gov, archive };
+}
+
+export interface LoadOptions extends Catalogs { congress: number; today: string; cache: string; log?: (line: string) => void; }
+
+export async function loadRecords({ gov, archive, congress, today, cache, log = () => {} }: LoadOptions): Promise<Records> {
   const ofCongress = { congress: { $eq: String(congress) } };
   // "." is the character after "-", so this keeps every id that starts with "119-".
   const byBill = { bill_id: { $gte: `${congress}-`, $lt: `${congress}.` } };
@@ -304,12 +312,16 @@ export async function loadRecords({ congress, today, cache, log = () => {} }: Lo
   log(`${hearings.length} meetings, ${hearings.reduce((n, h) => n + h.witnesses.length, 0)} witnesses, ${hearings.reduce((n, h) => n + h.documents.length, 0)} documents`);
 
   const year = Number(congressYears(congress).start.slice(0, 4));
-  const lobbying = await lobbyingByBill(gov, congress, [year, year + 1], new Map(bills.map((b) => [b.id, { introduced: b.introduced, titles: [b.title, b.officialTitle, ...b.otherTitles].filter((t) => t !== undefined) }])), cache);
+  const older = new Map<string, string[]>();
+  for (const row of await gov.rows('congress_bills', ['bill_id', 'congress', 'title', 'title_history'], { congress: { $in: [String(congress - 1), String(congress - 2)] } })) {
+    for (const title of [text(row.title), ...list(row.title_history).map((t) => text(t.title))]) if (title) push(older, withoutCongress(text(row.bill_id)), title);
+  }
+  const lobbying = await lobbyingByBill(gov, congress, [year, year + 1], new Map(bills.map((b) => [b.id, { introduced: b.introduced, titles: [b.title, b.officialTitle, ...b.otherTitles].filter((t) => t !== undefined), earlier: older.get(withoutCongress(b.id)) ?? [] }])), cache);
   for (const bill of bills) bill.lobbying = lobbying[bill.id] ?? bill.lobbying;
   log(`${Object.keys(lobbying).length} bills with lobbying`);
 
   const asOf = [...votes.map((v) => v.date), ...bills.flatMap((b) => (b.actions[0] ? [b.actions[0].date] : []))].reduce((max, d) => (d > max ? d : max), '');
-  return { congress, asOf, releases: [gov, archive].map((c) => ({ catalog: c.name, id: c.releaseId })), bills, votes, hearings, senators };
+  return { congress, ended: today >= congressYears(congress).end, asOf, releases: [gov, archive].map((c) => ({ catalog: c.name, id: c.releaseId })), bills, votes, hearings, senators };
 }
 
 /** Senate votes on passing a bill, the newest first. */

@@ -1,8 +1,8 @@
-import { billLabel, committeeTally, congressGovUrl, hearingPath, longDate, opening, ordinal, shortDate, outcome, STATES, voteQuestion, type Standing } from '../facts.ts';
+import { billLabel, canBeLaw, committeeTally, congressGovUrl, hearingPath, longDate, opening, ordinal, shortDate, outcome, STATES, voteQuestion, type Standing } from '../facts.ts';
 import { html, safeUrl, type Html } from '../html.ts';
 import type { Action, Bill, Member } from '../model.ts';
 import type { View } from '../view.ts';
-import { BAR_KEY, bar, crumb, folded, out, page, plural, rows, steps, type Site } from './layout.ts';
+import { BAR_KEY, bar, crumb, folded, listPath, out, page, plural, rows, steps, type Site } from './layout.ts';
 
 const PARTY: Record<string, string> = { R: 'Republican', D: 'Democrat', I: 'Independent' };
 const PARTY_PLURAL: Record<string, string> = { R: 'Republicans', D: 'Democrats', I: 'Independents' };
@@ -42,13 +42,13 @@ function introducedText(bill: Bill): Html {
 }
 
 /** What the tables don't hold for this bill. "Not on record" never means it doesn't exist. */
-export function missing(bill: Bill, standing: Standing, hearings: number): string[] {
+export function missing(bill: Bill, standing: Standing, hearings: number, ended = false): string[] {
   const list: string[] = [];
   if (!bill.summary) list.push('An official plain summary.');
   if (!bill.costEstimates.length && !['committee', 'stopped'].includes(standing.group)) list.push('A cost estimate from the budget office.');
   if (!hearings) list.push('A hearing linked to this bill.');
   if (!bill.lobbying.groups) list.push('A lobbying filing that names this bill.');
-  if (standing.group === 'floor') list.push('A date for a vote.');
+  if (standing.group === 'floor' && !ended) list.push('A date for a vote.');
   return list;
 }
 
@@ -64,18 +64,20 @@ export function billPage(site: Site, view: View, bill: Bill): string {
   const tally = committeeTally(bill.actions);
   const source = congressGovUrl(bill);
   const stepRow = steps(standing, view.votes);
-  const absent = missing(bill, standing, hearings.length);
+  const absent = missing(bill, standing, hearings.length, view.records.ended);
 
   const does = bill.summary
     ? html`${opening(bill.summary.text, 700)} <span class="s">From Congress’s research service, for the version “${bill.summary.version || 'on record'}”${bill.summary.date && ` of ${longDate(bill.summary.date)}`}.${bill.replaced ? ' The other chamber has since replaced this text, so the summary may describe a different bill.' : bill.versions.some((v) => bill.summary!.date && v.date > bill.summary!.date && !SAME_TEXT.test(v.name)) ? ' A later version of the text exists.' : ''}</span>`
-    : html`No official summary is on record yet. ${out(`${source}/text`, 'Read the text', '')}`;
+    : html`No official summary is on record${!view.records.ended && ' yet'}. ${out(`${source}/text`, 'Read the text', '')}`;
 
   const lawNumber = /^Public Law (\d+)-(\d+)$/.exec(standing.law ?? '');
   const lawText = lawNumber ? `https://www.congress.gov/${lawNumber[1]}/plaws/publ${lawNumber[2]}/PLAW-${lawNumber[1]}publ${lawNumber[2]}.pdf` : undefined;
 
-  const body = html`<div class="k ph">${crumb(site, 'Bills', 'bills/', label)}
+  const body = html`<div class="k ph">${crumb(site, 'Bills', listPath(site, 'bills'), label)}
 <p class="num">${label}, ${ordinal(bill.congress)} Congress</p><h1>${bill.title}</h1>
-${rows(['What it does', does], ['Where it stands', standing.sentence], bill.officialTitle ? ['Official title', bill.officialTitle] : false, ['Who introduced it', introducedText(bill)], bill.policyArea ? ['Topic', bill.policyArea] : false)}
+${rows(['What it does', does], view.records.ended
+    ? ['How it ended', html`${standing.sentence}${canBeLaw(bill.id) && standing.group !== 'law' && html` <span class="s">A bill that isn’t finished ends with its Congress. Parts of it can still have passed inside another bill.</span>`}`]
+    : ['Where it stands', standing.sentence], bill.officialTitle ? ['Official title', bill.officialTitle] : false, ['Who introduced it', introducedText(bill)], bill.policyArea ? ['Topic', bill.policyArea] : false)}
 ${stepRow}${stepRow.text.includes('class="bar"') && BAR_KEY}</div>
 <div class="rule"><div class="k pg"><div>
 <section><h2>Who Congress heard from</h2>${hearings.length

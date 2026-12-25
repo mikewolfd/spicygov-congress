@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { committeeTally, dayWithin, decode, didPass, findings, isPassage, opening, ordinal, standingOf, tieBroken, voteQuestion, votesNeeded } from '../src/facts.ts';
+import { committeeTally, congressOn, dayWithin, decode, didPass, findings, isPassage, opening, ordinal, standingOf, tieBroken, voteQuestion, votesNeeded, yearsOf } from '../src/facts.ts';
 import { defense, files, lending, nasa, votes } from './records.ts';
 
 const of = (b: typeof lending) => standingOf(b, votes.filter((v) => v.billId === b.id));
@@ -90,4 +90,20 @@ test('the steps agree with the sentence when a chamber sets a measure aside or f
   assert.equal(held.steps[1]!.text, 'Held up');
   const aside = withActions('hres', ['2026-12-09', 'On motion to table Agreed to by the Yeas and Nays: 232 - 149, 44 Present (Roll no. 344).']);
   assert.equal(aside.steps[1]!.state, 'stopped');
+});
+test('a new Congress takes over a week after it starts', () => {
+  assert.deepEqual(['2026-12-25', '2027-01-03', '2027-01-10', '2028-12-31', '2029-01-10'].map(congressOn), [119, 119, 120, 120, 121]);
+  assert.equal(yearsOf(118), '2023 to 2024');
+});
+test('a bill signed days after its Congress ended is still a law', () => {
+  assert.equal(dayWithin('2025-01-05', 118, '2026-12-25'), undefined);
+  assert.equal(dayWithin('2025-01-05', 118, '2026-12-25', 45), '2025-01-05');
+  assert.equal(dayWithin('2025-03-05', 118, '2026-12-25', 45), undefined);
+});
+test('nothing in a Congress that ended is still waiting', () => {
+  for (const b of [lending, nasa, defense, { ...lending, actions: [] }]) {
+    const s = standingOf(b, votes.filter((v) => v.billId === b.id), true);
+    assert.doesNotMatch(`${s.label} ${s.sentence}`, /waiting|still needs|is still|yet/i);
+  }
+  assert.equal(standingOf({ ...lending, actions: [] }, [], true).label, 'Never left committee');
 });

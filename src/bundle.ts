@@ -10,7 +10,7 @@ const ALWAYS = ['', 'bills/', 'hearings/', 'votes/', 'search/', 'bills/119/hr786
 const RUNTIME = `
 const PAGES = JSON.parse(document.getElementById('pages').textContent);
 const DATA = JSON.parse(document.getElementById('records').textContent);
-const PREVIEW = { search: '', note() {}, fetch: async (url) => ({ ok: true, json: async () => DATA[url.split('/').pop()] }) };
+const PREVIEW = { search: '', note() {}, fetch: async (url) => ({ ok: true, json: async () => DATA[url.split('/').slice(-2).join('/')] ?? [] }) };
 function show(href) {
   const url = new URL(href, 'http://preview/');
   const saved = PAGES[url.pathname.slice(1)];
@@ -51,7 +51,9 @@ export function bundle(root: string): string {
   const styles = read(`assets/${css}`).replace(/url\(fonts\/([^)]+)\)/g, (_, name) => `url(data:font/woff2;base64,${readFileSync(join(root, 'assets/fonts', name)).toString('base64')})`);
   const client = read(`assets/${js}`).replaceAll('fetch(', 'PREVIEW.fetch(').replaceAll('location.search', 'PREVIEW.search').replaceAll('history.replaceState(', 'PREVIEW.note(');
   const json = (data: unknown): string => JSON.stringify(data).replace(/</g, '\\u003c');
-  const records = Object.fromEntries(['bills.json', 'hearings.json'].map((f) => [f, JSON.parse(read(`data/${f}`)) as unknown]));
+  // Only the newest Congress fits.
+  const newest = Math.max(...readdirSync(join(root, 'data')).map(Number));
+  const records = Object.fromEntries(['bills.json', 'hearings.json'].map((f) => [`${newest}/${f}`, JSON.parse(read(`data/${newest}/${f}`)) as unknown]));
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SpicyGov Congress preview</title>
 <meta name="claude:search" content="A preview of a site about the U.S. Congress: bills, votes, hearings and lobbying. Holds the home page, search, lists and a few hundred records.">

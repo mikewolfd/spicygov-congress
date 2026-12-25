@@ -94,9 +94,9 @@ button{cursor:pointer}
 .feat .btn:hover{background:#E1EADF}
 .feat :focus-visible{box-shadow:0 0 0 2px var(--night),0 0 0 4px var(--gn)!important}
 .pills{display:flex;flex-wrap:wrap;gap:8px}
-.pills button{min-height:44px;padding:0 16px;background:#FFF;border:1px solid var(--line);border-radius:2px;font-size:15px}
-.pills button:hover{border-color:var(--g)}
-.pills button[aria-pressed=true]{background:var(--g);border-color:var(--g);color:#FFF}
+.pills button,.pills a{min-height:44px;padding:0 16px;background:#FFF;border:1px solid var(--line);border-radius:2px;font-size:15px}
+.pills button:hover,.pills a:hover{border-color:var(--g)}
+.pills button[aria-pressed=true],.pills a[aria-current]{background:var(--g);border-color:var(--g);color:#FFF}
 table{display:table;width:100%;border-collapse:collapse}
 thead{display:table-header-group}
 tbody{display:table-row-group}
@@ -246,7 +246,7 @@ td{overflow-wrap:break-word}
   .votes td{display:inline;padding-right:10px}
   .votes td:nth-child(3){display:block}
   .tl .v{order:-1}
-  .pills button{padding-inline:12px}
+  .pills button,.pills a{padding-inline:12px}
 }
 td a.t{text-decoration-color:var(--line)}
 td a.t:hover{text-decoration-color:currentColor}
@@ -257,3 +257,9 @@ td a.t:hover{text-decoration-color:currentColor}
 .reclist.two-col a{font:400 15px/1.5 'Inter Variable',sans-serif}
 a.s{white-space:nowrap}
 .lead+.reclist{margin-top:20px}
+.pills a{display:inline-flex;align-items:center;color:inherit;text-decoration:none}
+.congs{margin-top:20px}
+.srch:has(.scope){flex-wrap:wrap}
+.scope{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:4px 0 0}
+.scope label{font-size:14px;font-weight:600}
+.scope select{width:auto;max-width:100%;min-height:44px;margin:0}
