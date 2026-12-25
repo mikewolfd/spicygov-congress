@@ -26,9 +26,9 @@ npm run bundle          # part of the site in one file, to pass to a reviewer
 | Where | What |
 | --- | --- |
 | `src/ddk.ts` | Finds a catalog's current release and reads its tables, checking each file |
+| `src/words.ts` | What official terms mean. Pages explain each where it first appears, and `how-we-know/` lists them |
 | `src/load.ts`, `src/lobbying.ts` | Turn the tables into the one shape in `src/model.ts` |
 | `src/facts.ts` | What the pages say about a record, such as where a bill stands |
-| `src/words.ts` | What official terms mean. Pages explain each where it first appears, and `how-we-know/` lists them |
 | `src/pages/` | The pages. `src/client.js` adds search, filters and pickers |
 
 ## Publishing

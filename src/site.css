@@ -193,6 +193,29 @@ ins{background:#CFE3D2}
   .hits a{flex-direction:column;align-items:flex-start;gap:0}
   .hits span{text-align:start}
 }
+/* Official words and their meanings, and the citation button */
+.term,.what,.cite{padding:0;background:none;border:0;font:inherit;color:inherit}
+.term{display:inline;text-align:start;text-decoration:underline dotted var(--g) 1.5px;text-underline-offset:3px}
+.term:hover{background:#E6F0E8}
+.what{width:24px;height:24px;border:1px solid var(--mut);border-radius:50%;font-size:14px;line-height:1;color:var(--soft)}
+.what:hover{border-color:var(--g);color:var(--g)}
+.def{position:absolute;inset:auto;margin:0;width:max-content;max-width:min(340px,calc(100vw - 16px));padding:14px 16px;background:#FFF;border:1px solid var(--ink);border-radius:2px;color:var(--soft);font:400 15px/1.5 'Inter Variable',sans-serif;white-space:normal;text-align:start}
+.def b{display:block;color:var(--ink)}
+.cite{min-height:44px;color:var(--g);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.crumb .cite{margin-inline-start:auto}
+.cited{margin-inline-start:8px;overflow-wrap:anywhere}
+.foot a{display:inline-block;padding-block:4px;margin-inline-end:12px}
+.rows.wide>div{grid-template-columns:minmax(0,300px) minmax(0,1fr)}
+.rows.wide dd{max-width:74ch;color:var(--soft)}
+.rows>div:target{background:#E6F0E8}
+.only{display:none}
+@media(max-width:640px){
+  .rows.wide>div{grid-template-columns:minmax(0,1fr)}
+  .only{display:inline;color:var(--mut)}
+}
+@media print{
+  .cite,.what{display:none}
+}
 /* Pages with long lists */
 .filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 24px;margin:26px 0 20px}
 .filters label{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
@@ -263,26 +286,3 @@ a.s{white-space:nowrap}
 .scope{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:4px 0 0}
 .scope label{font-size:14px;font-weight:600}
 .scope select{width:auto;max-width:100%;min-height:44px;margin:0}
-/* Official words and their meanings, and the citation button */
-.term,.what,.cite{padding:0;background:none;border:0;font:inherit;color:inherit}
-.term{display:inline;text-align:start;text-decoration:underline dotted var(--g) 1.5px;text-underline-offset:3px}
-.term:hover{background:#E6F0E8}
-.what{width:24px;height:24px;border:1px solid var(--mut);border-radius:50%;font-size:14px;line-height:1;color:var(--soft)}
-.what:hover{border-color:var(--g);color:var(--g)}
-.def{position:absolute;inset:auto;margin:0;width:max-content;max-width:min(340px,calc(100vw - 16px));padding:14px 16px;background:#FFF;border:1px solid var(--ink);border-radius:2px;color:var(--soft);font:400 15px/1.5 'Inter Variable',sans-serif;white-space:normal;text-align:start}
-.def b{display:block;color:var(--ink)}
-.cite{min-height:44px;color:var(--g);font-weight:600;text-decoration:underline;text-underline-offset:3px}
-.crumb .cite{margin-inline-start:auto}
-.cited{margin-inline-start:8px;overflow-wrap:anywhere}
-.foot a{display:inline-block;padding-block:4px;margin-inline-end:12px}
-.rows.wide>div{grid-template-columns:minmax(0,300px) minmax(0,1fr)}
-.rows.wide dd{max-width:74ch;color:var(--soft)}
-.rows>div:target{background:#E6F0E8}
-.only{display:none}
-@media(max-width:640px){
-  .rows.wide>div{grid-template-columns:minmax(0,1fr)}
-  .only{display:inline;color:var(--mut)}
-}
-@media print{
-  .cite,.what{display:none}
-}
