@@ -1,7 +1,7 @@
 /** The page for one lawmaker, and the list of all of them. */
 import { billPath, longDate, ordinal, outcome, shortDate, voteQuestion, yearsOf } from '../facts.ts';
 import { html, jsonScript, type Html } from '../html.ts';
-import { BALLOT, isDelegate, lawmakerPath, onBill, partyMembers, PLACES, seatOf, service, tenure, type Cast, type Chapter, type SponsoredBill } from '../lawmakers.ts';
+import { BALLOT, isDelegate, isSplit, lawmakerPath, onBill, ownParty, PLACES, seatOf, service, tenure, type Cast, type Chapter, type SponsoredBill } from '../lawmakers.ts';
 import type { Lawmaker, Vote } from '../model.ts';
 import type { View } from '../view.ts';
 import { crumb, folded, listPath, out, page, plural, rows, type Site } from './layout.ts';
@@ -27,8 +27,8 @@ const introduced = (c: Chapter): string => (c.bills.length ? `${plural(c.bills.l
 export function voting(c: Chapter): string {
   if (!c.could) return isDelegate(c.term) ? 'Lawmakers from this place can’t vote on passing bills, so no votes are on record.' : 'No recorded votes.';
   const missed = c.missed ? `Missed ${count(c.missed)} of ${plural(c.could, 'recorded vote')}.` : `Took part in ${c.could === 1 ? 'the one recorded vote' : `all ${count(c.could)} recorded votes`}.`;
-  const party = partyMembers(c.term.party);
-  return `${missed}${party.includes(' members') ? '' : c.split ? ` Voted against most ${party} ${times(c.split)}.` : ` Never voted against most ${party}.`}`;
+  const party = ownParty(c.parties);
+  return `${missed}${!party ? '' : c.split ? ` Voted against most ${party} ${times(c.split)}.` : ` Never voted against most ${party}.`}`;
 }
 
 /** What the script needs to show any vote: the same for everyone who voted. */
@@ -45,9 +45,10 @@ export const voteIndex = (view: View, votes: readonly Vote[]): VoteRow[] => vote
 });
 
 /** Rows of a chapter's table, written while the bills are at hand. */
-export const castRows = (site: Pick<Site, 'base'>, view: View, casts: readonly Cast[]): Html => html`${casts.map(({ vote, ballot, split }) => {
+export const castRows = (site: Pick<Site, 'base'>, view: View, casts: readonly Cast[]): Html => html`${casts.map(({ vote, ballot }) => {
+  const said = ballot.toUpperCase();
   const { title, path, question } = titleOf(view, vote);
-  return html`<tr><td class="nw">${shortDate(vote.date)}</td><td>${path ? html`<a class="t" href="${site.base}${path}">${title}</a>` : html`<span class="t">${title}</span>`}${question && html`<span class="s ask">${question}</span>`}</td><td><span class="nw"><i class="sq${ballot === 'Y' ? ' y' : ballot === 'N' ? '' : ' a'}"></i>${BALLOT[ballot]}</span>${split && html`<span class="s ask">Against most of the party</span>`}</td><td><span class="nw">${outcome(vote)}, ${vote.yes} to ${vote.no}</span> ${out(vote.url, 'Vote record', 's')}</td></tr>`;
+  return html`<tr><td class="nw">${shortDate(vote.date)}</td><td>${path ? html`<a class="t" href="${site.base}${path}">${title}</a>` : html`<span class="t">${title}</span>`}${question && html`<span class="s ask">${question}</span>`}</td><td><span class="nw"><i class="sq${'YG'.includes(said) ? ' y' : 'NQ'.includes(said) ? '' : ' a'}"></i>${BALLOT[said]}</span>${isSplit(ballot) && html`<span class="s ask">Against most of the party</span>`}</td><td><span class="nw">${outcome(vote)}, ${vote.yes} to ${vote.no}</span> ${out(vote.url, 'Vote record', 's')}</td></tr>`;
 })}`;
 
 const billRows = (site: Site, bills: readonly SponsoredBill[]): Html => folded(bills, 8, `Show all ${count(bills.length)}`, (items) =>
@@ -73,12 +74,12 @@ ${rows(['Time in office', tenure(m, site.asOf)], [`Introduced ${when}`, introduc
 <div class="rule"><div class="k pg"><div>
 <section id="votes"><h2>How they voted</h2>${shown
     ? html`<p class="lead">${shown.latest.length ? `The latest votes on passing bills${shown === now && !shown.ended ? '' : ` in the ${ordinal(shown.congress)} Congress`}.` : 'Choose “Every vote” to see the full record.'} A vote shows what a lawmaker did, not why.</p>
-<div data-ballots hidden><div class="ballots">${voted.length > 1 ? html`<div><label for="in">Congress</label><select id="in">${voted.map((c) => html`<option value="${c.congress}">${ordinal(c.congress)}, ${yearsOf(c.congress)}</option>`)}</select></div>` : ''}<div class="pills" role="group" aria-label="Show">${[['bills', 'On passing bills'], ['all', 'Every vote'], ['split', 'Against most of the party'], ['missed', 'Missed']].map(([k, t], i) => html`<button type="button" aria-pressed="${i ? 'false' : 'true'}" data-show="${k}">${t}</button>`)}</div></div><p class="s" data-found aria-live="polite"></p></div>
+<div data-ballots hidden><div class="ballots">${voted.length > 1 ? html`<div><label for="in">Congress</label><select id="in">${voted.map((c) => html`<option value="${c.congress}">${ordinal(c.congress)}, ${yearsOf(c.congress)}</option>`)}</select></div>` : ''}<div class="pills" role="group" aria-label="Show">${[['bills', 'On passing bills'], ['all', 'Every vote'], ...(voted.some((c) => ownParty(c.parties)) ? [['split', 'Against most of the party']] : []), ['missed', 'Missed']].map(([k, t], i) => html`<button type="button" aria-pressed="${i ? 'false' : 'true'}" data-show="${k}">${t}</button>`)}</div></div><p class="s" data-found aria-live="polite"></p></div>
 <table class="stk"><thead><tr><th>Date</th><th>What they voted on</th><th>Their vote</th><th>Result</th></tr></thead><tbody data-cast>${shown.castRows}</tbody></table><button type="button" class="btn o after" data-older hidden>Show more votes</button><noscript><p class="s after">The full record needs JavaScript. <a href="${site.base}${listPath(site, 'votes', shown.congress)}">Every recorded vote</a> links to its official page, which lists how each lawmaker voted.</p></noscript>`
     : html`<p class="lead">${voting(now!)}</p>`}</section>
 <section id="bills"><h2>What they introduced</h2><p class="lead">The ones that got furthest come first. A bill can also become law as part of another bill, which this list doesn’t show.</p>
 ${chapters.map((c) => html`${chapters.length > 1 && html`<h3 class="cong">${ordinal(c.congress)} Congress, ${yearsOf(c.congress)}</h3>`}${c.bills.length ? billRows(site, c.bills) : html`<p class="s after">None on record.</p>`}`)}</section>
-${before.length > 0 && html`<section><h2>One Congress at a time</h2><table class="stk"><thead><tr><th>Congress</th><th>Seat</th><th>Introduced</th><th>Votes</th></tr></thead><tbody>${chapters.map((c) => html`<tr><td class="nw"><span class="t">${ordinal(c.congress)}</span> <span class="s">${yearsOf(c.congress)}</span></td><td>${seatOf(c.term)}, ${c.term.party}</td><td>${introduced(c)}</td><td>${voting(c)}</td></tr>`)}</tbody></table></section>`}
+${before.length > 0 && html`<section><h2>One Congress at a time</h2><table class="stk"><thead><tr><th>Congress</th><th>Seat</th><th>Introduced</th><th>Votes</th></tr></thead><tbody>${chapters.map((c) => html`<tr><td class="nw"><span class="t">${ordinal(c.congress)}</span> <span class="s">${yearsOf(c.congress)}</span></td><td>${seatOf(c.term)}, ${c.parties.join(', then ')}</td><td>${introduced(c)}</td><td>${voting(c)}</td></tr>`)}</tbody></table></section>`}
 </div><aside class="side">
 <div class="box"><h2>Reading a voting record</h2><p>A yes isn’t always a yes to the bill. On a motion to set a bill aside, yes means stop it.</p><p class="after">The record doesn’t say why a vote was missed. The Speaker of the House by custom votes only now and then.</p><p class="after">“Against most of the party” counts votes where most of their party who voted yes or no went the other way.</p></div>
 ${started < `${1789 + (first - 1) * 2}-01-03` && html`<div class="box d"><h2>Not in our records</h2><p>Votes and bills from before ${yearsOf(first).slice(0, 4)}, where this site starts. ${out(`https://www.congress.gov/member/${m.id}`, 'Congress.gov has them', '')}.</p></div>`}

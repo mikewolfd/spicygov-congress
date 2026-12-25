@@ -2,8 +2,8 @@
 import { Catalog, type Row } from './ddk.ts';
 import { canBeLaw, congressYears, dayWithin, decode, isPassage, SIGNING_DAYS, STATES } from './facts.ts';
 import { lobbyingByBill } from './lobbying.ts';
-import { ballotOf, seatIn, votesIn } from './lawmakers.ts';
-import type { Action, Ballots, Bill, Chamber, Hearing, HearingDocument, Lawmaker, Member, Records, SenatorVotes, Term, TextVersion, Vote, Witness } from './model.ts';
+import { ballotOf, hasSides, PARTY_NAME, seatIn, votesIn } from './lawmakers.ts';
+import type { Action, Ballots, Bill, Chamber, Hearing, HearingDocument, Lawmaker, Member, Records, SenatorVotes, Term, TextVersion, Vote, VotingRecord, Witness } from './model.ts';
 
 type Struct = Record<string, unknown>;
 const text = (v: unknown): string => decode(String(v ?? '')).replace(/\s+/g, ' ').replace(/,(?:\s*,)+/g, ',').trim();
@@ -241,6 +241,7 @@ export function hearingsFrom(t: HearingTables, congress: number, today: string):
       billIds,
       witnesses: people.map((w): Witness => ({
         key: text(w.witness_key), name: text(w.display_name || w.name),
+        ...(text(w.witness_type) === 'member_appearance' && some(w.matched_bioguide_id) ? { lawmaker: text(w.matched_bioguide_id) } : {}),
         ...(some(w.position) ? { position: text(w.position) } : {}),
         ...(some(w.organization) ? { organization: text(w.organization) } : text(w.witness_type) === 'member_appearance' ? { organization: 'Member of Congress' } : {}),
         documents: (byWitness.get(text(w.witness_key)) ?? []).filter((d, i, all) => all.findIndex((x) => x.kind === d.kind) === i),
@@ -285,33 +286,102 @@ export function lawmakersFrom(members: Row[], terms: Row[], congress: number): L
   });
 }
 
+interface Seen { cast: Partial<Record<Chamber, string[]>>; party: Partial<Record<Chamber, string[]>>; days: Map<string, string>; }
+/** A senator the tables could not match to a person. */
+interface Unmatched { lastName: string; state: string; party: string; first: string; }
+
 /** Turns one row per person and vote into one line of letters per person. */
 export class BallotBox {
-  readonly #place = new Map<string, [Chamber, number]>();
-  readonly #length: Record<Chamber, number>;
-  readonly #cast = new Map<string, Partial<Record<Chamber, string[]>>>();
+  readonly #votes: Record<Chamber, Vote[]>;
+  readonly #place = new Map<string, number>();
+  readonly #seen = new Map<string, Seen>();
+  /** Rows without a person's id, under the chamber's own key. */
+  readonly #unmatched = new Map<string, Unmatched>();
+  readonly #matched = new Map<string, string>();
 
   constructor(votes: readonly Vote[]) {
-    const [house, senate] = [votesIn(votes, 'House'), votesIn(votes, 'Senate')];
-    this.#length = { House: house.length, Senate: senate.length };
-    for (const list of [house, senate]) list.forEach((v, i) => this.#place.set(v.id, [v.chamber, i]));
+    this.#votes = { House: votesIn(votes, 'House'), Senate: votesIn(votes, 'Senate') };
+    for (const list of Object.values(this.#votes)) list.forEach((v, i) => this.#place.set(v.id, i));
   }
 
   add(rows: Iterable<Row>): void {
     for (const row of rows) {
-      const place = this.#place.get(text(row.vote_id));
-      const id = text(row.bioguide_id);
-      if (!place || !id) continue;
-      const [chamber, at] = place;
-      let own = this.#cast.get(id);
-      if (!own) this.#cast.set(id, own = {});
-      (own[chamber] ??= new Array<string>(this.#length[chamber]).fill(' '))[at] = ballotOf(text(row.position_normalized));
+      const id = text(row.bioguide_id) || text(row.member_key);
+      const at = this.#place.get(text(row.vote_id));
+      if (at === undefined || !id) continue;
+      const chamber: Chamber = text(row.chamber).toLowerCase() === 'senate' ? 'Senate' : 'House';
+      const day = this.#votes[chamber][at]!.date;
+      const party = PARTY_NAME[text(row.party)] ?? text(row.party);
+      let seen = this.#seen.get(id);
+      if (!seen) this.#seen.set(id, seen = { cast: {}, party: {}, days: new Map() });
+      const size = this.#votes[chamber].length;
+      (seen.cast[chamber] ??= new Array<string>(size).fill(' '))[at] = ballotOf(text(row.position_normalized), text(row.position));
+      (seen.party[chamber] ??= new Array<string>(size).fill(''))[at] = party;
+      if (party && day < (seen.days.get(party) ?? '9999')) seen.days.set(party, day);
+      if (!text(row.bioguide_id)) {
+        const known = this.#unmatched.get(id);
+        if (!known || day < known.first) this.#unmatched.set(id, { lastName: text(row.member_name).replace(/\s*\(.*$/, ''), state: text(row.state), party, first: day });
+      }
     }
   }
 
-  ballots(): Map<string, Ballots> {
-    return new Map([...this.#cast].map(([id, own]) => [id, Object.fromEntries(Object.entries(own).map(([chamber, letters]) => [chamber, letters.join('')]))]));
+  /**
+   * The member list can lag behind someone who moves from the House to the Senate. When only one member of that
+   * state has the name, the votes are theirs, and their House term ends with the first one in the Senate.
+   */
+  settle(lawmakers: readonly Lawmaker[], congress: number): Lawmaker[] {
+    const moved = new Map<string, Unmatched>();
+    for (const [key, who] of this.#unmatched) {
+      const same = lawmakers.filter((m) => m.lastName === who.lastName && m.terms[0]!.state === who.state && m.terms[0]!.chamber === 'House');
+      if (same.length !== 1) continue;
+      const [from, to] = [this.#seen.get(key)!, this.#seen.get(same[0]!.id)];
+      this.#seen.delete(key);
+      this.#seen.set(same[0]!.id, { cast: { ...from.cast, ...to?.cast }, party: { ...from.party, ...to?.party }, days: new Map([...from.days, ...(to?.days ?? [])]) });
+      moved.set(same[0]!.id, who);
+      this.#matched.set(key, same[0]!.id);
+    }
+    return lawmakers.map((m) => {
+      const who = moved.get(m.id);
+      if (!who) return m;
+      const [last, ...older] = m.terms;
+      return { ...m, terms: [{ chamber: 'Senate', state: who.state, party: who.party, start: who.first, end: congressYears(congress).end, fromVotes: true }, { ...last!, end: who.first }, ...older] };
+    });
   }
+
+  /** Whose vote a row holds, once `settle` has run. */
+  idOf(row: Row): string { return text(row.bioguide_id) || (this.#matched.get(text(row.member_key)) ?? ''); }
+
+  /** People who voted but are on no member list, with the day of their first vote. */
+  missing(lawmakers: readonly Lawmaker[]): Map<string, string> {
+    const known = new Set(lawmakers.map((m) => m.id));
+    return new Map([...this.#seen].filter(([id]) => /^[A-Z]\d{6}$/.test(id) && !known.has(id)).map(([id, s]) => [id, [...s.days.values()].sort()[0] ?? '']));
+  }
+
+  records(): Map<string, VotingRecord> {
+    const out = new Map([...this.#seen].map(([id, s]): [string, VotingRecord] => [id, { ballots: {}, parties: [...s.days].sort((a, b) => a[1].localeCompare(b[1])).map(([party]) => party) }]));
+    for (const chamber of ['House', 'Senate'] as const) {
+      const sides = this.#votes[chamber].map((): Record<string, number> => ({}));
+      for (const { cast, party } of this.#seen.values()) cast[chamber]?.forEach((letter, i) => {
+        const own = party[chamber]![i]!;
+        if (hasSides(own)) sides[i]![own] = (sides[i]![own] ?? 0) + yesOrNo(letter);
+      });
+      for (const [id, { cast, party }] of this.#seen) {
+        // An evenly split party has no side to go against.
+        const letters = cast[chamber]?.map((letter, i) => (yesOrNo(letter) * (sides[i]![party[chamber]![i]!] ?? 0) < 0 ? letter.toLowerCase() : letter));
+        if (letters) out.get(id)!.ballots[chamber] = letters.join('');
+      }
+    }
+    return out;
+  }
+}
+const yesOrNo = (letter: string): number => ('YG'.includes(letter) ? 1 : 'NQ'.includes(letter) ? -1 : 0);
+
+/** "Rep. Tedford, Mark [R-OK-1]" says enough to give a new member a page before the member list has them. */
+export function newcomer(id: string, fullName: string, firstVote: string, congress: number): Lawmaker | undefined {
+  const m = /^(Rep|Sen)\. ([^,[]+), ([^[]+?) \[([RDI])-([A-Z]{2})(?:-(\d+|At Large))?\]$/.exec(fullName);
+  if (!m || !firstVote) return undefined;
+  const [, title, lastName, given, party, state, district] = m;
+  return { id, name: `${given} ${lastName}`, lastName: lastName!, terms: [{ chamber: title === 'Sen' ? 'Senate' : 'House', state: state!, party: PARTY_NAME[party!]!, start: firstVote, end: congressYears(congress).end, fromVotes: true, ...(title === 'Rep' ? { district: Number(district) || 0 } : {}) }] };
 }
 
 /** "119-hr-1" and "118-hr-1" share the part that filings cite. */
@@ -332,8 +402,8 @@ export async function loadRecords({ gov, archive, congress, today, cache, log = 
   const byBill = { bill_id: { $gte: `${congress}-`, $lt: `${congress}.` } };
 
   const members = await gov.rows('members', ['bioguide_id', 'name_official_full', 'name_first', 'name_last']);
-  const lawmakers = lawmakersFrom(members, await gov.rows('member_terms', ['bioguide_id', 'term_type', 'term_start', 'term_end', 'term_state', 'term_district', 'term_party']), congress);
-  const bills = billsFrom({
+  const listed = lawmakersFrom(members, await gov.rows('member_terms', ['bioguide_id', 'term_type', 'term_start', 'term_end', 'term_state', 'term_district', 'term_party']), congress);
+  const tables: Tables = {
     members,
     bills: await gov.rows('congress_bills', ['bill_id', 'congress', 'bill_type', 'bill_number', 'title', 'introduced_date', 'title_history', 'latest_action_text', 'policy_area', 'sponsor_bioguide_id', 'sponsor_full_name'], ofCongress),
     actions: await gov.rows('bill_actions', ['bill_id', 'action_index', 'action_date', 'action_text'], byBill),
@@ -341,20 +411,27 @@ export async function loadRecords({ gov, archive, congress, today, cache, log = 
     versions: await gov.rows('bill_versions', ['bill_id', 'version_code', 'label', 'version_date', 'package_id'], byBill),
     summaries: await gov.rows('bill_publisher_summaries', ['bill_id', 'action_date', 'action_desc', 'summary_html'], byBill),
     estimates: await gov.rows('cbo_cost_estimates', ['bill_id', 'publication_id', 'pub_date', 'title'], byBill),
-  }, congress, today);
+  };
+  const bills = billsFrom(tables, congress, today);
   log(`${bills.length} bills`);
 
   const votes = votesFrom(await gov.rows('roll_call_votes', ['vote_id', 'congress', 'chamber', 'roll_number', 'vote_day', 'question', 'result', 'yea', 'nay', 'bill_id', 'vote_desc', 'vote_title', 'majority_requirement', 'documents', 'source_url'], ofCongress), congress, today);
   const passage = senatePassage(votes);
   const shown = new Set(passage.map((v) => v.id));
   const [box, senateRows]: [BallotBox, Row[]] = [new BallotBox(votes), []];
-  for await (const batch of gov.batches('member_votes', ['vote_id', 'bioguide_id', 'member_name', 'state', 'position_normalized'], { vote_id: { $gte: `${congress}-`, $lt: `${congress}.` } })) {
+  for await (const batch of gov.batches('member_votes', ['vote_id', 'chamber', 'member_key', 'bioguide_id', 'member_name', 'party', 'state', 'position', 'position_normalized'], { vote_id: { $gte: `${congress}-`, $lt: `${congress}.` } })) {
     box.add(batch);
     for (const row of batch) if (shown.has(text(row.vote_id))) senateRows.push(row);
   }
-  const ballots = box.ballots();
-  const senators = senatorsFrom(senateRows, members, [...shown]);
-  log(`${votes.length} votes by ${ballots.size} of ${lawmakers.length} lawmakers`);
+  const lawmakers = box.settle(listed, congress);
+  for (const [id, firstVote] of box.missing(lawmakers)) {
+    const row = tables.cosponsors.find((r) => r.bioguide_id === id) ?? tables.bills.find((r) => r.sponsor_bioguide_id === id);
+    const person = newcomer(id, text(row?.full_name ?? row?.sponsor_full_name), firstVote, congress);
+    if (person) lawmakers.push(person); else log(`No page for ${id}, who voted but is on no member list`);
+  }
+  const voting = box.records();
+  const senators = senatorsFrom(senateRows.map((row) => ({ ...row, bioguide_id: box.idOf(row) })), members, [...shown]);
+  log(`${votes.length} votes by ${voting.size} people, ${lawmakers.length} lawmakers`);
 
   const meetings = await archive.rows('meetings', ['event_id', 'chamber', 'title', 'meeting_date', 'meeting_type', 'status', 'publisher_status', 'sittings', 'committees', 'subject_keys', 'videos', 'congress', 'congress_gov_meeting_type', 'not_held', 'document_references'], { congress: { $eq: congress } });
   const ids = new Set(meetings.map((m) => text(m.event_id)));
@@ -363,7 +440,7 @@ export async function loadRecords({ gov, archive, congress, today, cache, log = 
   const hearings = hearingsFrom({
     meetings, documents,
     coverage: (await archive.rows('meeting_coverage', ['event_id', 'aspect', 'state'])).filter((r) => ids.has(text(r.event_id))),
-    witnesses: (await archive.rows('witnesses', ['witness_key', 'event_id', 'name', 'display_name', 'position', 'organization', 'panel_order', 'display_order', 'witness_type', 'superseded_by'])).filter((r) => ids.has(text(r.event_id))),
+    witnesses: (await archive.rows('witnesses', ['witness_key', 'event_id', 'name', 'display_name', 'position', 'organization', 'panel_order', 'display_order', 'witness_type', 'superseded_by', 'matched_bioguide_id'])).filter((r) => ids.has(text(r.event_id))),
     committees: await archive.rows('committees', ['system_code', 'name', 'chamber', 'parent_system_code']),
     recordings: await archive.rows('recordings', ['video_key', 'event_ids']),
     sources: (await archive.rows('sources', ['list_row', 'url', 'member_path', 'is_saved', 'link_text'])).filter((r) => wanted.has(Number(r.list_row))),
@@ -380,7 +457,7 @@ export async function loadRecords({ gov, archive, congress, today, cache, log = 
   log(`${Object.keys(lobbying).length} bills with lobbying`);
 
   const asOf = [...votes.map((v) => v.date), ...bills.flatMap((b) => (b.actions[0] ? [b.actions[0].date] : []))].reduce((max, d) => (d > max ? d : max), '');
-  return { congress, ended: today >= congressYears(congress).end, asOf, releases: [gov, archive].map((c) => ({ catalog: c.name, id: c.releaseId })), bills, votes, hearings, senators, lawmakers, ballots };
+  return { congress, ended: today >= congressYears(congress).end, asOf, releases: [gov, archive].map((c) => ({ catalog: c.name, id: c.releaseId })), bills, votes, hearings, senators, lawmakers, voting };
 }
 
 /** Senate votes on passing a bill, the newest first. */

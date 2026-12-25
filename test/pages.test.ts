@@ -59,6 +59,7 @@ test('a lawmaker’s page covers every Congress they served in, and names link t
   assert.match(page, /href="\/x\/bills\/119\/hr7866\/"[\s\S]*href="\/x\/bills\/118\/hr7866\/"/);
   for (const bill of ['119/hr7866', '118/hr7866']) assert.match(read(`bills/${bill}/index.html`), /href="\/x\/lawmakers\/D000626\/">Warren Davidson<\/a>/);
 });
+test('a member of Congress on a witness list links to their page', () => assert.match(read('hearings/119522/index.html'), /href="\/x\/lawmakers\/B001282\/">Andy Barr<\/a>/));
 test('someone who left is never shown as in office, and a delegate’s empty record is explained', () => {
   assert.match(read('lawmakers/L000564/index.html'), /Former representative for California’s 1st District[\s\S]*and left on January 6, 2026/);
   assert.match(read('lawmakers/N000147/index.html'), /Delegate for the District of Columbia[\s\S]*can’t vote on passing bills/);

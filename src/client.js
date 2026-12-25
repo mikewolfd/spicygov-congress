@@ -193,7 +193,7 @@ if (select) {
     const pair = states[select.value] ?? [];
     if (!pair.length) { box.replaceChildren(el('p', { className: 's' }, 'No votes are on record for this state’s senators.')); return; }
     box.replaceChildren(el('table', {},
-      el('thead', {}, el('tr', {}, el('th', {}, 'Vote'), ...pair.map((p) => el('th', {}, el('a', { href: `${base}lawmakers/${p.id}/` }, p.name))))),
+      el('thead', {}, el('tr', {}, el('th', {}, 'Vote'), ...pair.map((p) => el('th', {}, p.id ? el('a', { href: `${base}lawmakers/${p.id}/` }, p.name) : p.name)))),
       el('tbody', {}, ...votes.map((v, i) => el('tr', {}, el('td', {}, v.url ? el('a', { className: 't', href: v.url }, v.title) : v.title), ...pair.map((p) => {
         const [className, text] = mark[p.votes[i]] ?? ['sq a', p.votes[i] ? 'Did not vote' : 'Not in office'];
         return el('td', {}, el('span', { className: 'nw' }, el('i', { className }), text));
@@ -243,7 +243,7 @@ if (record) {
   const [body, older, found] = ['[data-cast]', '[data-older]', '[data-found]'].map((s) => document.querySelector(s));
   const congress = record.querySelector('select');
   const buttons = [...record.querySelectorAll('[data-show]')];
-  const WORD = { Y: ['sq y', 'Yes'], N: ['sq', 'No'], P: ['sq a', 'Present'], M: ['sq a', 'Did not vote'], O: ['sq a', 'Other'] };
+  const WORD = { Y: ['sq y', 'Yes'], N: ['sq', 'No'], G: ['sq y', 'Guilty'], Q: ['sq', 'Not guilty'], P: ['sq a', 'Present'], M: ['sq a', 'Did not vote'], O: ['sq a', 'Other'] };
   const files = {};
   const votesOf = (c) => files[c] ??= Promise.all(Object.entries(cast[c]).map(async ([chamber, letters]) => {
     const response = await fetch(`${base}data/${c}/${chamber.toLowerCase()}-votes.json`);
@@ -252,7 +252,7 @@ if (record) {
   })).then((parts) => parts.flat().sort((a, b) => b.vote[0].localeCompare(a.vote[0]))).catch((error) => { delete files[c]; throw error; });
   const SHOW = {
     bills: ({ vote }) => vote[8] === 1, all: () => true, missed: ({ letter }) => letter === 'M',
-    split: ({ letter }) => letter === 'y' || letter === 'n',
+    split: ({ letter }) => letter !== letter.toUpperCase(),
   };
   const line = ({ vote: [date, title, path, question, result, yes, no, url], letter }) => {
     const [className, word] = WORD[letter.toUpperCase()];

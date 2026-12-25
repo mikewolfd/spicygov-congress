@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { billPath, hearingPath } from './facts.ts';
-import { chaptersOf, lawmakerPath, partySides, votesIn } from './lawmakers.ts';
+import { chaptersOf, lawmakerPath, votesIn } from './lawmakers.ts';
 import type { Lawmaker, Records } from './model.ts';
 import { billPage } from './pages/bill.ts';
 import { hearingPage } from './pages/hearing.ts';
@@ -92,8 +92,7 @@ export class SiteWriter {
   #keepLawmakers(site: Site, view: View): void {
     const { records } = view;
     const votes = { House: votesIn(records.votes, 'House'), Senate: votesIn(records.votes, 'Senate') };
-    const sides = { House: partySides(records, votes.House, 'House'), Senate: partySides(records, votes.Senate, 'Senate') };
-    for (const [id, chapter] of chaptersOf(view, sides, votes)) {
+    for (const [id, chapter] of chaptersOf(view, votes)) {
       const chapters = this.#lawmakers.get(id)?.chapters ?? [];
       chapters.push({ ...chapter, castRows: castRows(site, view, chapter.latest) });
       this.#lawmakers.set(id, { person: view.lawmakers.get(id)!, chapters });

@@ -54,6 +54,8 @@ export interface Vote {
 export interface Witness {
   key: string;
   name: string;
+  /** The id of the lawmaker this is, when a member of Congress spoke. */
+  lawmaker?: string;
   position?: string;
   organization?: string;
   documents: { kind: string; url: string }[];
@@ -81,13 +83,17 @@ export interface Hearing {
 
 export interface SenatorVotes { states: Record<string, { id: string; name: string; votes: string[] }[]>; voteIds: string[]; }
 
-export interface Term { chamber: Chamber; state: string; /** Nothing for a senator, and 0 for a state's only seat. */ district?: number; party: string; start: string; end: string; }
+export interface Term { chamber: Chamber; state: string; /** Nothing for a senator, and 0 for a state's only seat. */ district?: number; party: string; start: string; end: string; /** Set when the member list lags behind and the start is the first recorded vote. */ fromVotes?: boolean; }
 
 /** Someone who held a seat in this Congress, with every term they have served, newest first. */
 export interface Lawmaker { id: string; name: string; lastName: string; terms: Term[]; }
 
-/** One letter for each vote of a chamber, in the order of `votesIn`: Y yes, N no, P present, M missed, O anything else, and a space when they had no part in it. */
+/**
+ * One letter for each vote of a chamber, in the order of `votesIn`: Y yes, N no, G guilty, Q not guilty, P present, M missed,
+ * O anything else, and a space when they had no part in it. A small letter went against most of their party that day.
+ */
 export type Ballots = Partial<Record<Chamber, string>>;
+export interface VotingRecord { ballots: Ballots; /** As the votes state it, the earliest first. */ parties: string[]; }
 
 export interface Records {
   congress: number;
@@ -102,5 +108,5 @@ export interface Records {
   senators: SenatorVotes;
   lawmakers: Lawmaker[];
   /** By the lawmaker's id. */
-  ballots: ReadonlyMap<string, Ballots>;
+  voting: ReadonlyMap<string, VotingRecord>;
 }
