@@ -2,7 +2,7 @@ import { billLabel, billPath, hearingPath, longDate, ordinal, shortDate, wasHeld
 import { html, safeUrl, type Html } from '../html.ts';
 import type { Hearing } from '../model.ts';
 import { roleOf, type View } from '../view.ts';
-import { crumb, folded, listPath, out, page, plural, rows, type Site } from './layout.ts';
+import { askButton, crumb, folded, listPath, out, page, plural, rows, type Site } from './layout.ts';
 
 const isHearing = (h: Hearing): boolean => /hearing/i.test(h.type);
 
@@ -46,7 +46,7 @@ ${rows(
     ['When and where', `${longDate(h.date)}${place ? `, ${place}` : ''}`],
     !wasHeld(h) && ['Status', `Listed as ${h.status.toLowerCase()}.`],
   )}
-<p class="acts">${watch[0] ? out(watch[0].url, 'Watch the recording', 'btn') : ''}${out(official, 'Official record')}</p></div>
+<p class="acts">${watch[0] ? out(watch[0].url, 'Watch the recording', 'btn') : ''}${askButton(site, isHearing(h) ? 'hearing' : 'meeting')}${out(official, 'Official record')}</p></div>
 <div class="rule"><div class="k pg"><div>
 ${tallies.length > 0 && html`<section><h2>How the committee voted</h2><p class="lead">In the committee’s own words. Each links to the official vote sheet.</p>${folded(tallies, 6, `Show all ${tallies.length} votes`, (items) => html`<ul class="reclist two-col">${items.map((d) => html`<li>${out(d.url, d.title, 't')}</li>`)}</ul>`)}</section>`}
 ${(isHearing(h) || h.witnesses.length > 0) && html`<section><h2>Witnesses</h2>${h.witnesses.length

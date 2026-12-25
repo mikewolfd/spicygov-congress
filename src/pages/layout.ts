@@ -58,6 +58,10 @@ ${info.scripts ?? ''}
 </html>`.text}\n`;
 }
 
+/** Opens the window from src/ask.js. The script shows it, since it can't work without one. */
+export const askButton = (site: Site, kind: 'bill' | 'hearing' | 'meeting'): Html =>
+  html`<button type="button" class="btn o" data-ask="${kind}" data-up-to="${longDate(site.asOf)}" hidden>Ask AI about this ${kind}</button>`;
+
 /** A link to an outside record, or nothing when the record holds no usable address. */
 export function out(url: string | undefined, label: string, className = 'lk'): Html | undefined {
   const safe = safeUrl(url);
@@ -83,7 +87,7 @@ export function steps(standing: Standing, voteById: ReadonlyMap<string, Vote>): 
     return html`<li class="${STEP_CLASS[s.state]}"><small>${s.name}</small><b>${s.text}</b>${s.detail && html`<small>${s.detail}</small>`}${vote && bar(vote)}</li>`;
   })}</ol>`;
 }
-export const BAR_KEY = html`<p class="s">In each bar, green is yes, gray is no, and the gold line marks the votes needed.</p>`;
+export const BAR_KEY = html`<p class="s key">In each bar, green is yes, gray is no, and the gold line marks the votes needed.</p>`;
 
 export const crumb = (site: Site, section: string, path: string, here: string): Html =>
   html`<nav class="crumb" aria-label="Where you are"><a href="${site.base}">Home</a><span>/</span><a href="${site.base}${path}">${section}</a><span>/</span><span>${here}</span></nav>`;

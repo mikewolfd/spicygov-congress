@@ -263,3 +263,19 @@ a.s{white-space:nowrap}
 .scope{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:4px 0 0}
 .scope label{font-size:14px;font-weight:600}
 .scope select{width:auto;max-width:100%;min-height:44px;margin:0}
+/* The window that writes a message for an AI app */
+.askbox{width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:26px 28px;background:var(--bg);color:var(--ink);border:1px solid var(--ink);border-radius:2px;overflow:auto}
+.askbox::backdrop{background:rgb(26 33 29/.6)}
+.askbox .pbh{flex-wrap:nowrap;margin-bottom:10px}
+.askbox h2{font-size:26px}
+.askbox label:not(.hide){display:block;font-weight:600;margin-top:18px}
+.askbox textarea{display:block;width:100%;margin:6px 0 10px;padding:12px 14px;font:inherit;background:#FFF;border:1px solid var(--ink);border-radius:2px;resize:vertical}
+.askbox .more>summary{margin-top:8px}
+.askbox .more textarea{font-size:14px;margin:0}
+.askbox .pills{margin-top:8px}
+.askbox .pills button{padding-block:9px;line-height:1.35;text-align:start}
+.askbox [role=status]:not(:empty){margin-top:10px;color:var(--ink);font-weight:600}
+.askbox .apps{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;margin-top:10px}
+.askbox .apps .lk{margin:0}
+.askbox .more+.s{margin-top:16px}
+@media(max-width:640px){.askbox{padding:18px 16px}}

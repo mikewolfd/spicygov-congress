@@ -2,7 +2,7 @@ import { billLabel, canBeLaw, committeeTally, congressGovUrl, hearingPath, longD
 import { html, safeUrl, type Html } from '../html.ts';
 import type { Action, Bill, Member } from '../model.ts';
 import type { View } from '../view.ts';
-import { BAR_KEY, bar, crumb, folded, listPath, out, page, plural, rows, steps, type Site } from './layout.ts';
+import { askButton, BAR_KEY, bar, crumb, folded, listPath, out, page, plural, rows, steps, type Site } from './layout.ts';
 
 const PARTY: Record<string, string> = { R: 'Republican', D: 'Democrat', I: 'Independent' };
 const PARTY_PLURAL: Record<string, string> = { R: 'Republicans', D: 'Democrats', I: 'Independents' };
@@ -78,7 +78,8 @@ export function billPage(site: Site, view: View, bill: Bill): string {
 ${rows(['What it does', does], view.records.ended
     ? ['How it ended', html`${standing.sentence}${canBeLaw(bill.id) && standing.group !== 'law' && html` <span class="s">A bill that isn’t finished ends with its Congress. Parts of it can still have passed inside another bill.</span>`}`]
     : ['Where it stands', standing.sentence], bill.officialTitle ? ['Official title', bill.officialTitle] : false, ['Who introduced it', introducedText(bill)], bill.policyArea ? ['Topic', bill.policyArea] : false)}
-${stepRow}${stepRow.text.includes('class="bar"') && BAR_KEY}</div>
+${stepRow}${stepRow.text.includes('class="bar"') && BAR_KEY}
+<p class="acts">${askButton(site, 'bill')}</p></div>
 <div class="rule"><div class="k pg"><div>
 <section><h2>Who Congress heard from</h2>${hearings.length
     ? html`<p class="lead">${plural(hearings.length, 'committee meeting', 'committee meetings')} had this bill on the agenda. A bill can be on the agenda without anyone speaking about it.</p>

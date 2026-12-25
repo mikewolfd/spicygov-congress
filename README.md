@@ -29,6 +29,8 @@ npm run bundle          # part of the site in one file, to pass to a reviewer
 | `src/load.ts`, `src/lobbying.ts` | Turn the tables into the one shape in `src/model.ts` |
 | `src/facts.ts` | What the pages say about a record, such as where a bill stands |
 | `src/pages/` | The pages. `src/client.js` adds search, filters and pickers |
+| `src/ask.js` | “Ask AI about this bill”: writes a message from the facts on the page, to paste into an AI app |
+| `src/pages/ai.ts` | `llms.txt`, the guide for AI tools, and the CSV tables in `data/` |
 
 ## Publishing
 
