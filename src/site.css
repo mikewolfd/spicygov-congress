@@ -331,6 +331,7 @@ tr:target{background:#E6F0E8}
 }
 /* Lawmakers */
 .yours{width:100%;margin:18px 0 8px}
+.yours input{width:min(200px,100%);min-height:48px;margin:6px 0 12px;padding:0 14px;background:#FFF;border:1px solid var(--ink);border-radius:2px;display:block}
 .yours label,.ballots label{display:block;font-size:14px;font-weight:600}
 .ballots{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 24px;margin-top:20px}
 .ballots select{width:auto;min-height:44px;margin:6px 0 0}

@@ -46,6 +46,18 @@ function because({ row, kind }, words) {
   const names = row[5].split(' | ');
   return names.find((name) => mentions(name, words, true)) ?? names.find((name) => mentions(name, words)) ?? '';
 }
+/** The five digits when the text is a ZIP code, with or without the four extra digits. */
+const zipIn = (text) => /^\s*(\d{5})(?:[-\s]?\d{4})?\s*$/.exec(text)?.[1];
+const zipGroups = {};
+/** The districts that a ZIP code reaches, or nothing for one we don't know. */
+const lookUp = (zip) => {
+  const prefix = zip.slice(0, 3);
+  zipGroups[prefix] ??= fetch(`${base}data/zips/${prefix}.json`).then((r) => {
+    if (!r.ok && r.status !== 404) throw new Error(`ZIP codes: ${r.status}`);
+    return r.ok ? r.json() : {};
+  }).catch((error) => { delete zipGroups[prefix]; throw error; });
+  return zipGroups[prefix].then((group) => group[zip]);
+};
 const correction = (changed) => (changed.length ? `Showing results for ${changed.map(([typed, used]) => `“${used}” instead of “${typed}”`).join(' and ')}. ` : '');
 const KINDS = [['lawmakers', 'lawmaker', 'Lawmakers'], ['bills', 'bill', 'Bills'], ['hearings', 'hearing', 'Hearings and meetings'], ['votes', 'vote', 'Recorded votes']];
 
@@ -83,7 +95,8 @@ for (const form of document.querySelectorAll('[data-search]')) {
           return n ? [' ', el('a', { href: `${base}${kind}/${c}/?q=${query}` }, congresses().length > 1 ? `${ordinal(Number(c))} Congress, ${count(n)}` : `All ${count(n)} matching ${kind}`)] : [];
         });
       };
-      const note = el('p', { className: 's after' }, correction(changed), total ? `Found ${found.map(counted).filter((_, i) => found[i].length).join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : 'Nothing matches. Try fewer words, or a bill number such as H.R. 1.');
+      const note = el('p', { className: 's after' }, correction(changed), total ? `Found ${found.map(counted).filter((_, i) => found[i].length).join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : zipIn(text) ? '' : 'Nothing matches. Try fewer words, or a bill number such as H.R. 1.');
+      if (zipIn(text)) note.append(' ', el('a', { href: `${base}lawmakers/?q=${zipIn(text)}` }, `See who represents ZIP code ${zipIn(text)}`));
       if (!scope && form.dataset.earlier !== undefined) note.append(' ', el('a', { href: `${base}search/?q=${query}&in=all` }, 'Search earlier Congresses too'));
       if (scope && !total && scope.value !== 'all') note.append(' ', el('a', { href: `?q=${query}&in=all` }, 'Search every Congress'));
       if (form.dataset.search === 'all') {
@@ -241,7 +254,7 @@ if (select) {
   draw();
 }
 
-// Finds a lawmaker by name, place or chamber. A link from the home page can choose the place.
+// Finds a lawmaker by ZIP code, name, place or chamber. A link from the home page can bring the ZIP code.
 const finder = document.querySelector('[data-lawmakers]');
 if (finder) {
   const [input, state, chamber] = ['find', 'state', 'chamber'].map((id) => document.getElementById(id));
@@ -251,27 +264,78 @@ if (finder) {
   const names = people.map((li) => record(li.querySelector('a').textContent, `${li.textContent} ${li.dataset.also ?? ''}`, { li }));
   const all = note.textContent;
   const everyone = document.querySelector('[data-everyone]');
+  const placeNames = Object.fromEntries([...state.options].map((o) => [o.value, o.textContent.replace(/^(?=District|Northern|U\.S\.)/, 'the ')]));
   let open = false;
+  let turn = 0;
   const params = new URLSearchParams(location.search);
   if ([...state.options].some((o) => o.value === params.get('state'))) state.value = params.get('state');
   input.value = params.get('q') ?? '';
+  const show = (wanted) => {
+    for (const li of people) li.hidden = !(wanted(li) && (!state.value || li.dataset.place === state.value) && (!chamber.value || li.dataset.chamber === chamber.value));
+    return people.filter((li) => !li.hidden);
+  };
+  const serving = people.filter((li) => !gone?.contains(li));
+  let moved = false;
+
+  const seat = ([place, district]) => (district ? `${placeNames[place]}’s ${ordinal(district)} District` : placeNames[place]);
+  const holds = (li, [place, district]) => li.dataset.chamber === 'House' && li.dataset.place === place && (district === 0 || li.dataset.district === String(district));
+  const list = (items) => items.join(', ').replace(/, ([^,]*)$/, ' and $1');
+  const house = (text) => el('a', { href: finder.dataset.house }, text);
+  const drawZip = async (zip) => {
+    const mine = ++turn;
+    let found;
+    try { found = await lookUp(zip); } catch {
+      if (mine === turn) { show(() => false); note.textContent = 'The ZIP code list could not load. Check your connection and try again, or choose your state.'; }
+      return;
+    }
+    if (mine !== turn) return;
+    everyone.hidden = true;
+    if (gone) gone.hidden = true;
+    const parts = (found?.now ?? []).filter(([place]) => placeNames[place]);
+    const speaksFor = (li) => serving.includes(li) && parts.some((part) => (li.dataset.chamber === 'Senate' ? li.dataset.place === part[0] : holds(li, part)));
+    show(speaksFor);
+    // The representative of the largest part comes first, after the senators.
+    serving[0]?.parentElement.prepend(...serving.filter((li) => speaksFor(li) && li.dataset.chamber === 'Senate'), ...parts.flatMap((part) => serving.filter((li) => holds(li, part))));
+    moved = true;
+    if (!parts.length) {
+      note.replaceChildren(found ? `ZIP code ${zip} is outside the places that send someone to Congress.` : `We don’t have ZIP code ${zip}. Check the number, or choose your state.`);
+      return;
+    }
+    const [[place, district]] = parts;
+    const say = [`ZIP code ${zip} `];
+    if (district === null) say.push(`is in ${placeNames[place]}, but we can’t tell which district it’s in. That’s common when it has only post office boxes. To find your representative, `, house('look up your street address'), '.');
+    else if (parts.length === 1) say.push(district ? `is in ${seat(parts[0])}.` : `is in ${placeNames[place]}, which has one seat in the House.`);
+    else say.push(`is split. ${list(parts.map((part) => `${part[2] < 1 ? 'less than 1%' : `about ${Math.min(part[2], 99)}%`} is in ${seat(part)}`)).replace(/^./, (c) => c.toUpperCase())}. To see which is yours, `, house('look up your street address'), '.');
+    const empty = parts.filter((part) => part[1] !== null && !serving.some((li) => holds(li, part)));
+    if (empty.length) say.push(` We have nobody listed for ${list(empty.map(seat))}. The seat is empty, or its new holder isn’t in our records yet.`);
+    if (found.next) say.push(` New district lines take effect in January ${finder.dataset.next}, when ${found.next.length > 1 ? 'most of this ZIP code' : 'this ZIP code'} will be in ${seat(found.next[0])}.`);
+    note.replaceChildren(...say);
+  };
+
   const draw = () => {
-    const { found: [named], changed, words } = search([names], input.value.trim());
+    const text = input.value.trim();
+    if (zipIn(text)) { state.value = ''; drawZip(zipIn(text)); return; }
+    turn += 1;
+    if (moved) serving[0].parentElement.append(...serving);
+    moved = false;
+    const half = /^\d{1,4}$/.test(text);
+    const { found: [named], changed, words } = search([names], half ? '' : text);
     const wanted = new Set(named.map((r) => r.li));
-    for (const li of people) li.hidden = !(wanted.has(li) && (!state.value || li.dataset.place === state.value) && (!chamber.value || li.dataset.chamber === chamber.value));
-    const left = people.filter((li) => !li.hidden);
+    const left = show((li) => wanted.has(li));
     const former = left.filter((li) => gone?.contains(li)).length;
     const filtered = words.length || state.value || chamber.value;
     // Hundreds of names are a long way to scroll, so the full list opens on request.
     everyone.hidden = Boolean(filtered) || open;
     if (!everyone.hidden) for (const li of left.slice(50)) li.hidden = true;
     if (gone) gone.hidden = !former || !everyone.hidden;
-    note.textContent = correction(changed) + (!filtered ? all : left.length ? `${count(left.length - former)} in office${former ? `, and ${count(former)} no longer in Congress` : ''}.` : 'Nobody matches. Try a last name alone, or another place.');
+    note.textContent = half ? 'Type all five digits of the ZIP code.' : correction(changed) + (!filtered ? all : left.length ? `${count(left.length - former)} in office${former ? `, and ${count(former)} no longer in Congress` : ''}.` : 'Nobody matches. Try a last name alone, or another place.');
   };
-  const change = () => {
+  const change = (event) => {
+    // Choosing a state replaces the ZIP code.
+    if (event.target === state && zipIn(input.value)) input.value = '';
+    draw();
     const now = new URLSearchParams([['q', input.value.trim()], ['state', state.value]].filter(([, v]) => v));
     history.replaceState(null, '', now.size ? `?${now}` : location.pathname);
-    draw();
   };
   everyone.addEventListener('click', () => { open = true; draw(); });
   finder.hidden = false;
