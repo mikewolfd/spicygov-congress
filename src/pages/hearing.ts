@@ -46,7 +46,8 @@ export function hearingPage(site: Site, view: View, h: Hearing): string {
   const body = html`<div class="k ph w">${crumb(site, 'Hearings', listPath(site, 'hearings'), shortDate(h.date))}
 <p class="num">${committee}</p><h1>${h.title}</h1>
 ${rows(
-    !isHearing(h) && ['What it was', /markup/i.test(h.type) ? 'A markup, where a committee debates, changes and votes on bills.' : 'A business meeting, where a committee votes and handles its own work.'],
+    !isHearing(h) && ['What it was', /markup/i.test(h.type) ? 'A markup, where a committee debates, changes and votes on bills.' : /briefing/i.test(h.type) ? 'A briefing, where a committee is told about a subject.'
+      : /business/i.test(h.type) ? 'A business meeting, where a committee votes and handles its own work.' : 'A committee meeting. The record doesn’t say what kind.'],
     (isHearing(h) || h.witnesses.length > 0) && ['Witnesses', h.witnesses.length ? `${plural(h.witnesses.length, 'person', 'people')} on the committee’s list.` : 'No witnesses are on record.'],
     known.length > 0 && [known.length === 1 ? 'The bill' : 'The bills', billRow(site, view, h)],
     ['When and where', `${longDate(h.date)}${place ? `, ${place}` : ''}`],

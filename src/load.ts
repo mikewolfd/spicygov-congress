@@ -126,12 +126,19 @@ export function votesFrom(rows: Row[], congress: number, today: string): Vote[] 
   });
 }
 
-const MEETING_TYPE: Record<string, string> = { HHRG: 'Hearing', HMKP: 'Markup', HMTG: 'Business meeting', Meeting: 'Business meeting' };
-/** The Senate's own records call most hearings only a "Meeting", and say what they were in the title. */
-export const meetingType = (kind: string, title: string): string =>
-  kind === 'Meeting' && /^(?:(?:open|closed|oversight) )*hearings?\b/i.test(title) ? 'Hearing'
-    // "Open Hearing" and "Closed Markup Session" are the same kinds under longer names. Only "closed" tells the reader more.
-    : MEETING_TYPE[kind] ?? (titleCase(kind.toLowerCase().replace(/\bopen /, '').replace(/ session$/, '')) || 'Meeting');
+const MEETING_TYPE: Record<string, string> = { HHRG: 'Hearing', HMKP: 'Markup', HMTG: 'Meeting' };
+/** Until April 2026 the Senate's schedule gave no type, so Congress.gov calls all its hearings a "Meeting". Only the title says what they were. */
+const TITLED: [RegExp, string][] = [
+  [/^(?:(?:an?|to|open|closed|joint|oversight|legislative|field|and) )*hearings?\b/i, 'Hearing'],
+  [/^to receive an? (?:\w+ )?briefing\b/i, 'Briefing'],
+  [/^(?:\w+ ){0,3}business meeting\b/i, 'Business meeting'],
+];
+export const meetingType = (kind: string, title: string): string => {
+  const known = MEETING_TYPE[kind] ?? kind;
+  if (known === 'Meeting') return TITLED.find(([says]) => says.test(title))?.[1] ?? 'Meeting';
+  // "Open Hearing" and "Closed Markup Session" are the same kinds under longer names. Only "closed" tells the reader more.
+  return known === kind ? titleCase(kind.toLowerCase().replace(/\bopen /, '').replace(/ session$/, '')) || 'Meeting' : known;
+};
 const DOCUMENT_KIND: Record<string, string> = {
   'witness-statement': 'Written statement', testimony: 'Written statement', 'witness-biography': 'Biography', 'testimony-disclosure': 'Disclosure form',
 };
@@ -213,7 +220,8 @@ export function hearingsFrom(t: HearingTables, congress: number, today: string):
     if (own || people.length === 1) for (const key of people) push(byWitness, key, { kind, url });
     const person = people.map((k) => names.get(k)).find(Boolean);
     const stated = [text(row.title), ...known.map((s) => listed.get(s.url)), ...known.map((s) => s.label)].find((t) => t && !isFileName(t));
-    const title = person && own ? `${kind}, ${person}` : stated ?? `${kind}${person ? `, ${person}` : ` (${text(row.filename)})`}`;
+    // The list shows the kind beside each title, so the name alone is enough.
+    const title = person && own ? person : stated ?? `${kind}${person ? `, ${person}` : ` (${text(row.filename)})`}`;
     for (const event of strings(row.meeting_keys)) push(byMeeting, event, { title, kind, url });
   });
   const coverage = new Map<string, Record<string, string>>();

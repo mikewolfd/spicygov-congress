@@ -48,7 +48,7 @@ test('documents join by position, replaced witness rows are dropped, and times a
   }, 119, TODAY);
   assert.deepEqual(hearing!.witnesses.map((w) => w.name), ['Heath Tarbert', 'Darrick Hamilton']);
   assert.deepEqual(hearing!.witnesses[1]!.documents, [{ kind: 'Written statement', url: 'https://docs.house.gov/x.pdf' }]);
-  assert.equal(hearing!.documents[0]!.title, 'Written statement, Darrick Hamilton');
+  assert.equal(hearing!.documents[0]!.title, 'Darrick Hamilton');
   assert.deepEqual([hearing!.start, hearing!.committees, hearing!.billIds], ['10:00 a.m.', ['House Financial Services Committee'], ['119-hr-7866']]);
   assert.equal(bestSource([]), undefined);
 });
@@ -75,6 +75,11 @@ test('a stray year left from a split title is dropped', () => {
 test('a Senate hearing filed only as a meeting is still a hearing', () => {
   assert.equal(meetingType('Meeting', 'Hearings to examine the state of community banks.'), 'Hearing');
   assert.equal(meetingType('Meeting', 'Business meeting to consider pending nominations.'), 'Business meeting');
+  assert.equal(meetingType('Meeting', 'An oversight hearing to examine the Federal Communications Commission.'), 'Hearing');
+  assert.equal(meetingType('Meeting', 'To receive a closed briefing on Iran.'), 'Briefing');
+  // Nothing says what these were, so the page must not either.
+  assert.equal(meetingType('HMTG', 'Organizational meeting'), 'Meeting');
+  assert.equal(meetingType('Meeting', 'The future of rural hearing care'), 'Meeting');
   assert.equal(meetingType('HMKP', 'Hearing room markup'), 'Markup');
   assert.equal(meetingType('Open Hearing', 'Nominations'), 'Hearing');
   assert.equal(meetingType('Closed Markup Session', 'Intelligence Authorization Act'), 'Closed markup');
