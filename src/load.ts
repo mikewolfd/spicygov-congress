@@ -252,7 +252,7 @@ export function hearingsFrom(t: HearingTables, congress: number, today: string):
     const called = text(m.publisher_status || m.status);
     const people = (witnesses.get(id) ?? []).sort((a, b) => Number(a.panel_order ?? 99) - Number(b.panel_order ?? 99) || Number(a.display_order ?? 99) - Number(b.display_order ?? 99));
     return [{
-      id, title: meetingTitle(text(m.title), billIds.length), date, type: meetingType(kind, text(m.title)),
+      id, title: meetingTitle(withoutMarks(text(m.title)), billIds.length), date, type: meetingType(kind, text(m.title)),
       status: m.not_held === true && !/cancel|postpone/i.test(called) ? 'Not held' : called,
       ...(some(m.chamber) ? { chamber: titleCase(text(m.chamber)) } : {}),
       ...(timeOf(sitting?.start) ? { start: timeOf(sitting?.start)! } : {}), ...(some(sitting?.place) ? { place: text(sitting?.place).replace(/^(?=\d)/, 'Room ') } : {}),

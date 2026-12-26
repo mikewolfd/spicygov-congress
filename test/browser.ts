@@ -53,11 +53,19 @@ try {
     // Changing Congress keeps the filter, and a search can reach every Congress.
     await page.click('.congs a[href$="bills/118/"]');
     await page.waitForURL(/bills\/118\/\?group=law$/);
-    // From the home page to a state's lawmakers, then to one lawmaker's full record.
+    // From the home page to a ZIP code's lawmakers, then to one lawmaker's full record.
     await page.goto(base);
-    await page.selectOption('#yours', 'OH');
+    await page.fill('#yours', '99501');
     await page.click('.yours button');
-    await page.waitForURL(/lawmakers\/\?state=OH$/);
+    await page.waitForURL(/lawmakers\/\?q=99501$/);
+    await page.waitForFunction('/99501 is in Alaska/.test(document.querySelector("[data-count]").textContent)');
+    assert.equal(await page.locator('[data-people] li:visible').count(), 3);
+    // A split ZIP code shows each of its districts, and choosing a state replaces it.
+    await page.fill('#find', '02138-1234');
+    await page.waitForFunction('/02138 is split/.test(document.querySelector("[data-count]").textContent)');
+    assert.ok(await page.locator('[data-people] li[data-chamber="House"]:visible').count() > 1);
+    await page.selectOption('#state', 'OH');
+    assert.equal(await page.inputValue('#find'), '');
     assert.equal(await page.locator('[data-people] li:visible:not([data-place="OH"])').count(), 0);
     await page.fill('#find', 'davidson');
     await page.click('[data-people] li:visible a');

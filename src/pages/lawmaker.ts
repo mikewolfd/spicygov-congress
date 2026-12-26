@@ -1,5 +1,5 @@
 /** The page for one lawmaker, and the list of all of them. */
-import { billPath, longDate, ordinal, outcome, shortDate, voteQuestion, yearsOf } from '../facts.ts';
+import { billPath, congressYears, longDate, ordinal, outcome, shortDate, voteQuestion, yearsOf } from '../facts.ts';
 import { html, jsonScript, type Html } from '../html.ts';
 import { BALLOT, isDelegate, isSplit, lawmakerPath, onBill, ownParty, PLACES, seatOf, service, tenure, type Cast, type Chapter, type SponsoredBill } from '../lawmakers.ts';
 import type { Lawmaker, Vote } from '../model.ts';
@@ -98,6 +98,7 @@ ${started < `${1789 + (first - 1) * 2}-01-03` && html`<div class="box d"><h2>Not
 }
 
 const place = (state: string): string => PLACES[state] ?? state;
+const FIND_YOURS = 'https://www.house.gov/representatives/find-your-representative';
 /** Those serving now, then the rest, each by place, chamber and district. */
 export function inOrder(all: readonly Lawmaker[], asOf: string): { serving: Lawmaker[]; former: Lawmaker[] } {
   const key = ({ terms: [t], lastName }: Lawmaker): string => `${place(t!.state)}|${t!.chamber === 'Senate' ? 0 : 1}|${String(t!.district ?? 0).padStart(2, '0')}|${lastName}`;
@@ -117,10 +118,10 @@ export function lawmakersPage(site: Site, all: readonly Lawmaker[]): string {
   const states = [...new Set(all.map((m) => m.terms[0]!.state))].sort((a, b) => place(a).localeCompare(place(b)));
   const list = (items: readonly Lawmaker[]): Html => html`<ul class="reclist people" data-people>${items.map((m) => {
     const { term, until } = service(m, site.asOf);
-    return html`<li data-place="${term.state}" data-chamber="${term.chamber}"${m.nickname && html` data-also="${m.nickname}"`}><span class="s">${place(term.state)}</span><a href="${site.base}${lawmakerPath(m.id)}">${m.name}</a><span class="s">${seatOf(term).replace(/ for (?:.*’s (.*)|.*)$/, (_, d?: string) => (d ? `, ${d}` : ''))}. ${term.party}${until && `. Until ${shortDate(until)}`}</span></li>`;
+    return html`<li data-place="${term.state}" data-chamber="${term.chamber}"${term.chamber === 'House' && html` data-district="${String(term.district ?? '')}"`}${m.nickname && html` data-also="${m.nickname}"`}><span class="s">${place(term.state)}</span><a href="${site.base}${lawmakerPath(m.id)}">${m.name}</a><span class="s">${seatOf(term).replace(/ for (?:.*’s (.*)|.*)$/, (_, d?: string) => (d ? `, ${d}` : ''))}. ${term.party}${until && `. Until ${shortDate(until)}`}</span></li>`;
   })}</ul>`;
-  const body = html`<div class="k band"><h1>Find your lawmakers</h1><p class="lead">See how they voted and what they introduced. Each state has two senators, and each district has one representative. If you don’t know your district, ${out('https://www.house.gov/representatives/find-your-representative', 'look it up by ZIP code', '')} on the House’s site. A seat with nobody listed was empty, or its new holder isn’t in our records yet.</p>
-<form class="filters" data-lawmakers hidden><div><label for="find">Name</label><input id="find" type="search" autocomplete="off"></div><div><label for="state">State or territory</label><select id="state"><option value="">All</option>${states.map((s) => html`<option value="${s}">${place(s)}</option>`)}</select></div><div><label for="chamber">Chamber</label><select id="chamber"><option value="">Both</option><option>House</option><option>Senate</option></select></div></form>
+  const body = html`<div class="k band"><h1>Find your lawmakers</h1><p class="lead">See how they voted and what they introduced. Each state has two senators, and each district has one representative. Your ZIP code usually tells you which one is yours. If it’s split between districts, ${out(FIND_YOURS, 'look up your street address', '')} on the House’s site. A seat with nobody listed was empty, or its new holder isn’t in our records yet.</p>
+<form class="filters" data-lawmakers data-next="${String(congressYears(site.congress).end.slice(0, 4))}" data-house="${FIND_YOURS}" hidden><div><label for="find">ZIP code or name</label><input id="find" type="search" autocomplete="off"></div><div><label for="state">State or territory</label><select id="state"><option value="">All</option>${states.map((s) => html`<option value="${s}">${place(s)}</option>`)}</select></div><div><label for="chamber">Chamber</label><select id="chamber"><option value="">Both</option><option>House</option><option>Senate</option></select></div></form>
 <p class="s after" data-count aria-live="polite">${plural(serving.length, 'lawmaker')} in office as of ${longDate(site.asOf)}.</p>
 ${list(serving)}
 ${former.length > 0 && html`<section class="gone"><h2>No longer in Congress</h2><p class="lead">They held a seat at some point since ${yearsOf(site.congresses.at(-1)!).slice(0, 4)}.</p>${list(former)}</section>`}<button type="button" class="btn o after" data-everyone hidden>Show all ${count(all.length)}</button></div>`;
@@ -130,6 +131,5 @@ ${former.length > 0 && html`<section class="gone"><h2>No longer in Congress</h2>
 /** The way in from the home page. */
 export const lawmakerDoor = (site: Site, all: readonly Lawmaker[]): Html => {
   const { serving } = inOrder(all, site.asOf);
-  const states = [...new Set(serving.map((m) => m.terms[0]!.state))].sort((a, b) => place(a).localeCompare(place(b)));
-  return html`<div><h2>Start with a lawmaker</h2><p class="soft">See how your senators and representative voted and what they introduced.</p><form class="yours" action="${site.base}lawmakers/"><label for="yours">Your state or territory</label><select id="yours" name="state">${states.map((s) => html`<option value="${s}">${place(s)}</option>`)}</select><button type="submit" class="btn">Find them</button></form><a class="lk" href="${site.base}lawmakers/">All ${plural(serving.length, 'lawmaker')}</a></div>`;
+  return html`<div><h2>Start with your lawmakers</h2><p class="soft">See how your senators and representative voted and what they introduced.</p><form class="yours" action="${site.base}lawmakers/"><label for="yours">Your ZIP code</label><input id="yours" name="q" inputmode="numeric" autocomplete="postal-code" maxlength="10" required><button type="submit" class="btn">Find them</button></form><a class="lk" href="${site.base}lawmakers/">All ${plural(serving.length, 'lawmaker')}</a></div>`;
 };

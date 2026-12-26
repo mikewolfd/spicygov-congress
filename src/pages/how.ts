@@ -38,6 +38,7 @@ const SOURCES: [part: string, from: string, by: string, url: string][] = [
   ['Recorded votes', 'The Clerk of the House and the Senate’s own vote records.', 'House votes', 'https://clerk.house.gov/Votes'],
   ['Hearings, witnesses and documents', 'The committees’ own notices and files, mostly through the House’s document library, Congress.gov and GovInfo. Some come from Senate committees’ own sites.', 'House committee documents', 'https://docs.house.gov/'],
   ['Recordings', 'YouTube and the Senate’s website.', '', ''],
+  ['ZIP codes and districts', 'Lists from the Census Bureau and the housing department, joined by Data and Democracy, a sister site.', 'How it joins them', 'https://github.com/civictechdc/dad_data/blob/main/site/scripts/match_districts.py'],
   ['Lobbying', 'The reports lobbyists must file with Congress every three months.', 'Lobbying filings', 'https://lda.senate.gov/'],
   ['Cost estimates', 'The Congressional Budget Office, which works for Congress and takes no side.', 'CBO', 'https://www.cbo.gov/cost-estimates'],
 ];
@@ -52,6 +53,7 @@ const RULES: [what: string, how: string, wrong: string][] = [
   ['Who lobbied on a bill', 'Filings describe bills in free text, so we look for bill numbers in it. We try to leave out a number when the words around it point to another bill or an earlier Congress.', 'This is our least certain match. On December 25, 2026, we read 200 of the matches, picked at random, and 3 were wrong. In all 3, the filing gave the wrong number for the bill it meant. We have since removed about 650 matches with that kind of mistake or an old bill number, but some remain. We also miss some, such as a filing that uses a nickname. Open the filing before you cite it.'],
   ['Which votes stood out', 'Fixed rules look only at the count and the kind of vote: overridden vetoes, rejected nominees, very close votes, and votes that failed with a majority in favor.', 'A vote can matter a great deal and fit none of the rules, so don’t read the list as the most important votes.'],
   ['A bill’s topic', 'Congress’s research service gives each bill one main topic. A topic page finds meetings, votes and lobbying through its bills.', 'A bill about two things has only one topic, and a hearing with no bill on its agenda has none.'],
+  ['Which lawmakers go with a ZIP code', 'We use the district lines that today’s representatives were elected on. The percentages count the homes in each part of the ZIP code in 2020, or its land where it had no homes.', 'A ZIP code is a mail route, so it can cross district lines, and one with only post office boxes may have no district we can name. Your street address settles it.'],
   ['When a lawmaker went against the party', 'We compare each vote with how most of the lawmaker’s party voted in that chamber.', 'It doesn’t say why, and a party can be evenly split. Those votes aren’t counted as against.'],
   ['What you meant to search for', 'When few or no records have a word, we try the closest common one and tell you. We also know some short names, such as AOC and NDAA.', 'The guess can be wrong. A bill number is the surest search.'],
 ];

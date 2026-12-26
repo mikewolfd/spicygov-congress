@@ -20,6 +20,7 @@ import { indexOfTopic, topicPage, topicsPage } from './pages/topics.ts';
 import { allTopics } from './topics.ts';
 import { viewOf, type View } from './view.ts';
 import { PATTERN, WORDS } from './words.ts';
+import { readZips, zipGroups } from './zips.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -149,6 +150,8 @@ export class SiteWriter {
     if (congress === current) {
       this.#put('how-we-know/index.html', howPage(site, [...this.#coverage].sort((a, b) => b.congress - a.congress)));
       const everyone = people.map(({ person }) => person);
+      const zips = zipGroups(readZips(), current);
+      for (const [prefix, group] of zips) this.#put(`data/zips/${prefix}.json`, JSON.stringify(group));
       this.#put('lawmakers/index.html', lawmakersPage(site, everyone));
       this.#put('data/lawmakers.json', JSON.stringify(lawmakerIndex(everyone, asOf)));
       for (const { person, chapters } of people) this.#put(`${lawmakerPath(person.id)}index.html`, lawmakerPage(site, person, chapters.sort((a, b) => b.congress - a.congress)));
