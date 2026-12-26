@@ -61,8 +61,8 @@ try {
     await page.waitForFunction('/99501 is in Alaska/.test(document.querySelector("[data-count]").textContent)');
     assert.equal(await page.locator('[data-people] li:visible').count(), 3);
     // A split ZIP code shows each of its districts, and choosing a state replaces it.
-    await page.fill('#find', '78701-1234');
-    await page.waitForFunction('/78701 is split/.test(document.querySelector("[data-count]").textContent)');
+    await page.fill('#find', '02138-1234');
+    await page.waitForFunction('/02138 is split/.test(document.querySelector("[data-count]").textContent)');
     assert.ok(await page.locator('[data-people] li[data-chamber="House"]:visible').count() > 1);
     await page.selectOption('#state', 'OH');
     assert.equal(await page.inputValue('#find'), '');
