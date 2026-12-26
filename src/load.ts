@@ -184,6 +184,8 @@ export interface HearingTables {
   sources: Row[];
 }
 
+export const withoutMarks = (name: string): string => name.replace(/^[\s:•!\u200B-\u200F\uFEFF]+/, '');
+
 export function hearingsFrom(t: HearingTables, congress: number, today: string): Hearing[] {
   const committees = new Map(t.committees.map((c) => [text(c.system_code), c]));
   const committeeName = (code: string): string | undefined => {
@@ -204,7 +206,8 @@ export function hearingsFrom(t: HearingTables, congress: number, today: string):
     push(witnesses, text(row.event_id), row);
   }
   const listed = new Map<string, string>();
-  for (const m of t.meetings) for (const d of list(m.document_references)) if (d.url) listed.set(text(d.url), text(d.description) || text(d.name));
+  // The House Rules Committee sets some names apart with "::" or a bullet.
+  for (const m of t.meetings) for (const d of list(m.document_references)) if (d.url) listed.set(text(d.url), withoutMarks(text(d.description) || text(d.name)));
 
   const byMeeting = new Map<string, HearingDocument[]>();
   const byWitness = new Map<string, { kind: string; url: string }[]>();
