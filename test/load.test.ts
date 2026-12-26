@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { around, billsNamed, namesAnother } from '../src/lobbying.ts';
+import { around, billsNamed, misnumbered, namesAnother, plainTitle, slip } from '../src/lobbying.ts';
 import { bestSource, billsFrom, hearingsFrom, memberFrom, titlesOf, votesFrom, withoutTitle, meetingType } from '../src/load.ts';
 
 const TODAY = '2026-12-25';
@@ -83,4 +83,20 @@ test('a Senate hearing filed only as a meeting is still a hearing', () => {
   assert.equal(meetingType('HMKP', 'Hearing room markup'), 'Markup');
   assert.equal(meetingType('Open Hearing', 'Nominations'), 'Hearing');
   assert.equal(meetingType('Closed Markup Session', 'Intelligence Authorization Act'), 'Closed markup');
+});
+test('a filing that gives another bill’s exact title is not matched by its wrong number', () => {
+  const owners = new Map(([
+    ['Marine Energy Research and Development Act of 2019', '116-hr-3203'], ['Protecting Access to Rural Therapy Services Act', '114-s-257'],
+    ['Lower Costs, More Cures Act of 2021', '117-hr-19'], ['Public Land Search and Rescue Act', '118-hr-439'],
+  ] as const).map(([title, id]) => [plainTitle(title), [id]]));
+  const says = (text: string, bill: string, title: string) => misnumbered(text, bill, [title], owners);
+  assert.equal(says('(H.R. 3023 and S. 1821 - Marine Energy Research and Development Act)', '116-hr-3023', 'Secure Our Schools Today Act of 2019'), 'slip');
+  assert.equal(says('S. 257 / H.R. 1611: Protecting Access to Rural Therapy Services Act', '117-s-257', 'BOLIVAR Act'), 'other');
+  // A number that is far off, no title, or the bill's own title nearby is not enough to drop it.
+  assert.equal(says('H.R. 22/S. 2164, the Lower Costs, More Cures Act', '117-hr-22', 'Congressional Budget Justification Transparency Act of 2021'), undefined);
+  assert.equal(says('H.R. 3023, H.R. 3203', '116-hr-3023', 'Secure Our Schools Today Act of 2019'), undefined);
+  assert.equal(says('FY 2024 Appropriations HR 4394, HR 4394, Public Land Search and Rescue Act', '118-hr-4394', 'Energy and Water Development and Related Agencies Appropriations Act, 2024'), undefined);
+  // A bill known only by its long title may have this name too.
+  assert.equal(says('H.R. 3023, Marine Energy Research and Development Act', '116-hr-3023', 'To amend the Energy Policy Act to support research.'), undefined);
+  assert.deepEqual([['1-hr-3023', '1-hr-3203'], ['1-hr-656', '1-hr-6566'], ['1-hr-466', '1-s-466'], ['1-s-3375', '1-s-3325'], ['1-hr-22', '1-hr-19'], ['1-hr-12', '1-s-13']].map(([a, b]) => slip(a!, b!)), [true, true, true, true, false, false]);
 });

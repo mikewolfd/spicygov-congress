@@ -2,7 +2,7 @@
 import { Catalog, type Row } from './ddk.ts';
 import { canBeLaw, congressYears, dayWithin, decode, isPassage, SIGNING_DAYS, STATES } from './facts.ts';
 import { standsOut } from './findings.ts';
-import { lobbyingByBill } from './lobbying.ts';
+import { lobbyingByBill, plainTitle } from './lobbying.ts';
 import { ballotOf, hasSides, PARTY_NAME, seatIn, votesIn } from './lawmakers.ts';
 import type { Action, Ballot, Ballots, Bill, Chamber, Hearing, HearingDocument, Lawmaker, Member, Records, SenatorVotes, Term, TextVersion, Vote, VotingRecord, Witness } from './model.ts';
 
@@ -524,10 +524,16 @@ export async function loadRecords({ gov, archive, congress, today, cache, log = 
 
   const year = Number(congressYears(congress).start.slice(0, 4));
   const older = new Map<string, string[]>();
-  for (const row of await gov.rows('congress_bills', ['bill_id', 'congress', 'title', 'title_history'], { congress: { $in: [String(congress - 1), String(congress - 2)] } })) {
-    for (const title of [text(row.title), ...list(row.title_history).map((t) => text(t.title))]) if (title) push(older, withoutCongress(text(row.bill_id)), title);
+  const owners = new Map<string, string[]>();
+  for (const row of await gov.rows('congress_bills', ['bill_id', 'congress', 'title', 'title_history'], { congress: { $in: [1, 0, -1, -2, -3].map((n) => String(congress + n)) } })) {
+    const id = text(row.bill_id);
+    for (const title of [text(row.title), ...list(row.title_history).map((t) => text(t.title))]) {
+      if (!title) continue;
+      push(owners, plainTitle(title), id);
+      if ([congress - 1, congress - 2].includes(Number(row.congress))) push(older, withoutCongress(id), title);
+    }
   }
-  const lobbying = await lobbyingByBill(gov, congress, [year, year + 1], new Map(bills.map((b) => [b.id, { introduced: b.introduced, titles: [b.title, b.officialTitle, ...b.otherTitles].filter((t) => t !== undefined), earlier: older.get(withoutCongress(b.id)) ?? [] }])), cache);
+  const lobbying = await lobbyingByBill(gov, congress, [year, year + 1], new Map(bills.map((b) => [b.id, { introduced: b.introduced, titles: [b.title, b.officialTitle, ...b.otherTitles].filter((t) => t !== undefined), earlier: older.get(withoutCongress(b.id)) ?? [] }])), owners, cache);
   for (const bill of bills) bill.lobbying = lobbying[bill.id] ?? bill.lobbying;
   log(`${Object.keys(lobbying).length} bills with lobbying`);
 
