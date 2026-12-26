@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { around, billsNamed, misnumbered, namesAnother, plainTitle, slip } from '../src/lobbying.ts';
-import { bestSource, billsFrom, hearingsFrom, memberFrom, titlesOf, votesFrom, withoutTitle, meetingType } from '../src/load.ts';
+import { bestSource, billsFrom, hearingsFrom, memberFrom, titlesOf, votesFrom, withoutTitle, meetingType, withoutMarks } from '../src/load.ts';
 
 const TODAY = '2026-12-25';
 const NONE = { members: [], actions: [], cosponsors: [], versions: [], summaries: [], estimates: [] };
@@ -99,4 +99,9 @@ test('a filing that gives another bill’s exact title is not matched by its wro
   // A bill known only by its long title may have this name too.
   assert.equal(says('H.R. 3023, Marine Energy Research and Development Act', '116-hr-3023', 'To amend the Energy Policy Act to support research.'), undefined);
   assert.deepEqual([['1-hr-3023', '1-hr-3203'], ['1-hr-656', '1-hr-6566'], ['1-hr-466', '1-s-466'], ['1-s-3375', '1-s-3325'], ['1-hr-22', '1-hr-19'], ['1-hr-12', '1-s-13']].map(([a, b]) => slip(a!, b!)), [true, true, true, true, false, false]);
+});
+test('a document name loses the marks before it, and nothing else', () => {
+  assert.equal(withoutMarks(':: H. Rept. 118-886'), 'H. Rept. 118-886');
+  assert.equal(withoutMarks('• Rules Committee Print 118-12'), 'Rules Committee Print 118-12');
+  assert.equal(withoutMarks('[Discussion Draft] H.R. 1'), '[Discussion Draft] H.R. 1');
 });
