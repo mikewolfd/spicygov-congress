@@ -47,6 +47,47 @@ export function namesAnother(description: string, bill: string, titles: readonly
   return other;
 }
 
+const NUMBER = String.raw`(?:H\.?\s?R\.?|S\.?)\s*\d{1,5}\b`;
+const NAME = String.raw`[A-Z0-9][\w'’.&\-]*(?:[ ,]+(?:[A-Z0-9][\w'’.&\-]*|of|the|and|for|to|in|an?|on|our|with|by|from|or|at)){0,14}? Act\b`;
+/** "S. 257 / H.R. 1611: Rural Therapy Act" and "Rural Therapy Act (S. 257/H.R. 1611)". */
+const NAME_AFTER = new RegExp(`^(?:\\s*(?:/|&|and\\b|,)\\s*${NUMBER})*[\\s,:\\-–—("“'.]*(?:the )?(${NAME})`);
+const NAME_BEFORE = new RegExp(`(${NAME})(?: of 20\\d\\d)?\\s*\\((?:${NUMBER}\\s*(?:/|&|and|,)\\s*)*$`);
+/** A title as filings and Congress both write it, without its year or punctuation. */
+export const plainTitle = (title: string): string => title.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim().replace(/^the /, '').replace(/(?: of)? 20\d\d$/, '');
+/** True for the slips people make in copying a number: one digit wrong, missing or added, two swapped, or the other chamber's letters. */
+export function slip(a: string, b: string): boolean {
+  const [, type, m] = a.split('-') as [string, string, string];
+  const [, other, n] = b.split('-') as [string, string, string];
+  if (type !== other || m === n) return type !== other && m === n;
+  if ([...m].sort().join('') === [...n].sort().join('')) return true;
+  const [long, short] = m.length >= n.length ? [m, n] : [n, m];
+  let at = 0;
+  while (at < short.length && long[at] === short[at]) at++;
+  return long.length - short.length < 2 && long.slice(at + 1) === short.slice(long.length === short.length ? at + 1 : at);
+}
+/** When the filing gives this number another bill's exact title: a "slip" in the number, or the same number from an "other" Congress. */
+export function misnumbered(description: string, bill: string, titles: readonly string[], owners: ReadonlyMap<string, readonly string[]>): 'slip' | 'other' | undefined {
+  const flat = description.replace(/\s+/g, ' ');
+  const [congress, type, number] = bill.split('-');
+  // A bill with only a long official title may go by a name we don't have.
+  if (titles.every((t) => /^(?:to|an? (?:bill|act)) /i.test(t))) return undefined;
+  const known = new Set(titles.flatMap(wordsOf).filter((w) => w === 'appropriations' || !COMMON.has(w)));
+  let found: 'slip' | 'other' | undefined;
+  for (const m of flat.matchAll(BILL)) {
+    if (m[1]!.toLowerCase().replace(/[^a-z]/g, '') !== type || String(Number(m[2])) !== number) continue;
+    const end = m.index + m[0].length;
+    const before = flat.slice(Math.max(0, m.index - 160), m.index).split(';').at(-1)!;
+    // Its own title on either side settles it. "FY 2024 Appropriations HR 4394" is how filings name a spending bill.
+    if (wordsOf(`${before.slice(-110)} ${flat.slice(end, end + 160).split(';')[0]!}`).some((w) => known.has(w))) return undefined;
+    const name = NAME_BEFORE.exec(before)?.[1] ?? NAME_AFTER.exec(flat.slice(end, end + 220))?.[1];
+    if (!name) continue;
+    const ids = owners.get(plainTitle(name)) ?? [];
+    if (ids.some((id) => id !== bill && id.endsWith(`-${type}-${number}`))) found = 'other';
+    else if (ids.some((id) => id.startsWith(`${congress}-`) && slip(bill, id))) found ??= 'slip';
+  }
+  return found;
+}
+
 /** The same bill’s number in the other chamber, as in "H.R. 7428/S. 3806 - SECURES Act" or "SECURES Act (S. 3806/H.R. 7428)". */
 const TWIN_AFTER = /^\s*(?:\/|&|and\b)\s*(?:H\.?\s?R\.?|S\.?)\s*\d{1,5}\b(?!\s*\))/i;
 const TWIN_BEFORE = /\(\s*(?:H\.?\s?R\.?|S\.?)\s*\d{1,5}\s*(?:\/|&|and)\s*$/i;
@@ -80,13 +121,13 @@ export type LobbyingByBill = Record<string, { groups: number; list: Lobbying[] }
 /** The most filings first. A page lists this many groups and states the total. */
 export const GROUPS_LISTED = 60;
 /** Raise this when the rules above change, so saved results are worked out again. */
-const RULES = 7;
+const RULES = 9;
 
 const text = (v: unknown): string => String(v ?? '').trim();
 /** Filings give most client names in capitals. They are shown as filed. */
 const clientKey = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\b(?:the|inc|llc|corp|corporation|ltd|co|company)\b/g, '').replace(/\s+/g, ' ').trim();
 
-export async function lobbyingByBill(gov: Catalog, congress: number, years: number[], bills: ReadonlyMap<string, { introduced: string; titles: string[]; earlier: string[] }>, cache: string): Promise<LobbyingByBill> {
+export async function lobbyingByBill(gov: Catalog, congress: number, years: number[], bills: ReadonlyMap<string, { introduced: string; titles: string[]; earlier: string[] }>, owners: ReadonlyMap<string, readonly string[]>, cache: string): Promise<LobbyingByBill> {
   const key = [RULES, congress, gov.version('lobbying_filings').slice(0, 16), gov.version('lobbying_activities').slice(0, 16), gov.version('congress_bills').slice(0, 16)].join('-');
   const saved = join(cache, `lobbying-${key}.json`);
   if (existsSync(saved)) return JSON.parse(readFileSync(saved, 'utf8')) as LobbyingByBill;
@@ -119,7 +160,9 @@ export async function lobbyingByBill(gov: Catalog, congress: number, years: numb
         const known = bills.get(bill);
         // A filing cannot be about a bill that did not exist yet.
         if (!known || filing.posted.slice(0, 10) < known.introduced || namesAnother(description, bill, known.titles)) continue;
-        const which = whichCongress(description, bill, known.titles, known.earlier);
+        const wrong = misnumbered(description, bill, known.titles, owners);
+        if (wrong === 'slip') continue;
+        const which = wrong ? 'earlier' : whichCongress(description, bill, known.titles, known.earlier);
         let tally = told.get(bill);
         if (!tally) told.set(bill, tally = { this: 0, earlier: 0, unsaid: 0, named: new Set() });
         tally[which] += 1;

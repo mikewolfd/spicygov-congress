@@ -2,7 +2,7 @@
 import { Catalog, type Row } from './ddk.ts';
 import { canBeLaw, congressYears, dayWithin, decode, isPassage, SIGNING_DAYS, STATES } from './facts.ts';
 import { standsOut } from './findings.ts';
-import { lobbyingByBill } from './lobbying.ts';
+import { lobbyingByBill, plainTitle } from './lobbying.ts';
 import { ballotOf, hasSides, PARTY_NAME, seatIn, votesIn } from './lawmakers.ts';
 import type { Action, Ballot, Ballots, Bill, Chamber, Hearing, HearingDocument, Lawmaker, Member, Records, SenatorVotes, Term, TextVersion, Vote, VotingRecord, Witness } from './model.ts';
 
@@ -126,12 +126,19 @@ export function votesFrom(rows: Row[], congress: number, today: string): Vote[] 
   });
 }
 
-const MEETING_TYPE: Record<string, string> = { HHRG: 'Hearing', HMKP: 'Markup', HMTG: 'Business meeting', Meeting: 'Business meeting' };
-/** The Senate's own records call most hearings only a "Meeting", and say what they were in the title. */
-export const meetingType = (kind: string, title: string): string =>
-  kind === 'Meeting' && /^(?:(?:open|closed|oversight) )*hearings?\b/i.test(title) ? 'Hearing'
-    // "Open Hearing" and "Closed Markup Session" are the same kinds under longer names. Only "closed" tells the reader more.
-    : MEETING_TYPE[kind] ?? (titleCase(kind.toLowerCase().replace(/\bopen /, '').replace(/ session$/, '')) || 'Meeting');
+const MEETING_TYPE: Record<string, string> = { HHRG: 'Hearing', HMKP: 'Markup', HMTG: 'Meeting' };
+/** Until April 2026 the Senate's schedule gave no type, so Congress.gov calls all its hearings a "Meeting". Only the title says what they were. */
+const TITLED: [RegExp, string][] = [
+  [/^(?:(?:an?|to|open|closed|joint|oversight|legislative|field|and) )*hearings?\b/i, 'Hearing'],
+  [/^to receive an? (?:\w+ )?briefing\b/i, 'Briefing'],
+  [/^(?:\w+ ){0,3}business meeting\b/i, 'Business meeting'],
+];
+export const meetingType = (kind: string, title: string): string => {
+  const known = MEETING_TYPE[kind] ?? kind;
+  if (known === 'Meeting') return TITLED.find(([says]) => says.test(title))?.[1] ?? 'Meeting';
+  // "Open Hearing" and "Closed Markup Session" are the same kinds under longer names. Only "closed" tells the reader more.
+  return known === kind ? titleCase(kind.toLowerCase().replace(/\bopen /, '').replace(/ session$/, '')) || 'Meeting' : known;
+};
 const DOCUMENT_KIND: Record<string, string> = {
   'witness-statement': 'Written statement', testimony: 'Written statement', 'witness-biography': 'Biography', 'testimony-disclosure': 'Disclosure form',
 };
@@ -213,7 +220,8 @@ export function hearingsFrom(t: HearingTables, congress: number, today: string):
     if (own || people.length === 1) for (const key of people) push(byWitness, key, { kind, url });
     const person = people.map((k) => names.get(k)).find(Boolean);
     const stated = [text(row.title), ...known.map((s) => listed.get(s.url)), ...known.map((s) => s.label)].find((t) => t && !isFileName(t));
-    const title = person && own ? `${kind}, ${person}` : stated ?? `${kind}${person ? `, ${person}` : ` (${text(row.filename)})`}`;
+    // The list shows the kind beside each title, so the name alone is enough.
+    const title = person && own ? person : stated ?? `${kind}${person ? `, ${person}` : ` (${text(row.filename)})`}`;
     for (const event of strings(row.meeting_keys)) push(byMeeting, event, { title, kind, url });
   });
   const coverage = new Map<string, Record<string, string>>();
@@ -516,10 +524,16 @@ export async function loadRecords({ gov, archive, congress, today, cache, log = 
 
   const year = Number(congressYears(congress).start.slice(0, 4));
   const older = new Map<string, string[]>();
-  for (const row of await gov.rows('congress_bills', ['bill_id', 'congress', 'title', 'title_history'], { congress: { $in: [String(congress - 1), String(congress - 2)] } })) {
-    for (const title of [text(row.title), ...list(row.title_history).map((t) => text(t.title))]) if (title) push(older, withoutCongress(text(row.bill_id)), title);
+  const owners = new Map<string, string[]>();
+  for (const row of await gov.rows('congress_bills', ['bill_id', 'congress', 'title', 'title_history'], { congress: { $in: [1, 0, -1, -2, -3].map((n) => String(congress + n)) } })) {
+    const id = text(row.bill_id);
+    for (const title of [text(row.title), ...list(row.title_history).map((t) => text(t.title))]) {
+      if (!title) continue;
+      push(owners, plainTitle(title), id);
+      if ([congress - 1, congress - 2].includes(Number(row.congress))) push(older, withoutCongress(id), title);
+    }
   }
-  const lobbying = await lobbyingByBill(gov, congress, [year, year + 1], new Map(bills.map((b) => [b.id, { introduced: b.introduced, titles: [b.title, b.officialTitle, ...b.otherTitles].filter((t) => t !== undefined), earlier: older.get(withoutCongress(b.id)) ?? [] }])), cache);
+  const lobbying = await lobbyingByBill(gov, congress, [year, year + 1], new Map(bills.map((b) => [b.id, { introduced: b.introduced, titles: [b.title, b.officialTitle, ...b.otherTitles].filter((t) => t !== undefined), earlier: older.get(withoutCongress(b.id)) ?? [] }])), owners, cache);
   for (const bill of bills) bill.lobbying = lobbying[bill.id] ?? bill.lobbying;
   log(`${Object.keys(lobbying).length} bills with lobbying`);
 
