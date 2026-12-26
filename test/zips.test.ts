@@ -4,7 +4,7 @@ import { readZips, zipGroups, type ZipRow } from '../src/zips.ts';
 
 const row = (zip5: string, state: string, now: string, next = now): ZipRow => ({ zip5, state, districts_119: now, districts_120: next });
 
-test('a ZIP code reaches the districts of this Congress, and says when most of it moves', () => {
+test('a ZIP code reaches the districts of this Congress, and says when the largest part moves', () => {
   const groups = zipGroups([row('78701', 'TX', '4837:0.6 4810:0.4', '4810:0.84 4837:0.16'), row('78702', 'TX', '4835:1', '4835:0.9 4837:0.1'), row('48104', 'MI', '2606:1')], 119);
   assert.deepEqual(groups.get('787'), {
     78701: { now: [['TX', 37, 60], ['TX', 10, 40]], next: [['TX', 10, 84], ['TX', 37, 16]] },

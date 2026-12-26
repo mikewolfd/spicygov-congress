@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 /** A state, its district (0 where the whole state is one, nothing where the ZIP code's can't be told), and the percent of the ZIP code there. */
 export type Part = [state: string, district: number | null, percent: number];
-/** `next` is set when most of the ZIP code changes district with the next Congress. */
+/** `next` is set when the largest part of the ZIP code changes district with the next Congress. */
 export interface Zip { now: Part[]; next?: Part[]; }
 export interface ZipRow { zip5: string; state: string; [districts: `districts_${number}`]: string; }
 

@@ -305,10 +305,11 @@ if (finder) {
     const say = [`ZIP code ${zip} `];
     if (district === null) say.push(`is in ${placeNames[place]}, but we can’t tell which district it’s in. That’s common when it has only post office boxes. To find your representative, `, house('look up your street address'), '.');
     else if (parts.length === 1) say.push(district ? `is in ${seat(parts[0])}.` : `is in ${placeNames[place]}, which has one seat in the House.`);
+    else if (parts.slice(1).every((part) => part[2] < 1)) say.push(`is almost all in ${seat(parts[0])}. Less than 1% is in ${list(parts.slice(1).map(seat))}. If you’re near the edge, `, house('look up your street address'), '.');
     else say.push(`is split. ${list(parts.map((part) => `${part[2] < 1 ? 'less than 1%' : `about ${Math.min(part[2], 99)}%`} is in ${seat(part)}`)).replace(/^./, (c) => c.toUpperCase())}. To see which is yours, `, house('look up your street address'), '.');
     const empty = parts.filter((part) => part[1] !== null && !serving.some((li) => holds(li, part)));
     if (empty.length) say.push(` We have nobody listed for ${list(empty.map(seat))}. The seat is empty, or its new holder isn’t in our records yet.`);
-    if (found.next) say.push(` New district lines take effect in January ${finder.dataset.next}, when ${found.next.length > 1 ? 'most of this ZIP code' : 'this ZIP code'} will be in ${seat(found.next[0])}.`);
+    if (found.next) say.push(` New district lines take effect in January ${finder.dataset.next}, when ${found.next.length > 1 ? 'the largest part of this ZIP code' : 'this ZIP code'} will be in ${seat(found.next[0])}.`);
     note.replaceChildren(...say);
   };
 
