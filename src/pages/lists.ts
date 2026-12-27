@@ -46,7 +46,7 @@ const recordRows = (site: Site, index: readonly IndexRow[]): Html =>
 function listPage(site: Site, info: { kind: 'bills' | 'hearings'; nav: 'Bills' | 'Hearings'; title: string; lead: string; label: string; groupLabel: string; groups: [string, string][]; index: IndexRow[] }): string {
   const body = html`<div class="k band"><h1>${info.title}</h1><p class="lead">${info.lead}</p>${congressLinks(site, info.kind)}
 <form class="filters" data-list="${info.kind}" data-congress="${site.congress}"><div><label for="find">${info.label}</label><input id="find" type="search" autocomplete="off"></div><div><label for="group">${info.groupLabel}</label><select id="group"><option value="">All</option>${info.groups.map(([k, t]) => html`<option value="${k}">${t}</option>`)}</select></div></form>
-<p class="s" data-count aria-live="polite">${info.index.length.toLocaleString('en-US')} on record. The newest ${Math.min(FIRST, info.index.length)} are shown.</p>
+<p class="s" data-count aria-live="polite">${info.index.length ? `${info.index.length.toLocaleString('en-US')} on record. The newest ${Math.min(FIRST, info.index.length)} are shown.` : 'Nothing is on record yet.'}</p>
 <ul class="reclist" data-rows>${recordRows(site, info.index)}</ul><button type="button" class="btn o after" data-next hidden>Show more</button></div>`;
   return page(site, { title: `${info.title} | SpicyGov Congress`, description: info.lead, path: listPath(site, info.kind), nav: info.nav, body });
 }

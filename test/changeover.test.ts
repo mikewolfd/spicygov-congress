@@ -57,6 +57,7 @@ test('a Congress in its first week has every page, with no meetings and hardly a
   assert.match(read('index.html'), /Records as of <span id="as-of">January 8, 2027/);
   assert.match(read('bills/119/hr7866/index.html'), /The 119th Congress ended on January 3, 2027\./);
   assert.match(read('index.html'), /No hearing with witnesses is on record in this Congress yet\./);
+  assert.match(read('hearings/index.html'), /Nothing is on record yet\./);
   assert.match(read('index.html'), /January 3, 2027 to January 3, 2027\. Some bills pass/);
   for (const path of ['hearings/index.html', 'votes/index.html', 'topics/index.html', 'findings/index.html', 'how-we-know/index.html', 'search/index.html']) assert.doesNotMatch(read(path), /undefined|NaN/, path);
 });
