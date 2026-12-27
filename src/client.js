@@ -59,6 +59,8 @@ const lookUp = (zip) => {
   return zipGroups[prefix].then((group) => group[zip]);
 };
 const correction = (changed) => (changed.length ? `Showing results for ${changed.map(([typed, used]) => `“${used}” instead of “${typed}”`).join(' and ')}. ` : '');
+/** Offers the likelier spelling of a rare word. The search itself keeps the word as typed. */
+const offer = (maybe, address) => (maybe ? ['Did you mean ', el('a', { href: address }, `“${maybe}”`), '? '] : []);
 const KINDS = [['lawmakers', 'lawmaker', 'Lawmakers'], ['bills', 'bill', 'Bills'], ['hearings', 'hearing', 'Hearings and meetings'], ['votes', 'vote', 'Recorded votes']];
 
 for (const form of document.querySelectorAll('[data-search]')) {
@@ -79,7 +81,7 @@ for (const form of document.querySelectorAll('[data-search]')) {
     try {
       const groups = await Promise.all(KINDS.map(([kind]) => loadAll(kind, congresses())));
       if (mine !== turn) return;
-      const { found, changed, words } = search(groups, text);
+      const { found, changed, maybe, words } = search(groups, text);
       const total = found.reduce((n, rows) => n + rows.length, 0);
       const item = (r) => {
         const what = r.kind === 'hearings' ? r.row[4] : '';
@@ -95,7 +97,7 @@ for (const form of document.querySelectorAll('[data-search]')) {
           return n ? [' ', el('a', { href: `${base}${kind}/${c}/?q=${query}` }, congresses().length > 1 ? `${ordinal(Number(c))} Congress, ${count(n)}` : `All ${count(n)} matching ${kind}`)] : [];
         });
       };
-      const note = el('p', { className: 's after' }, correction(changed), total ? `Found ${found.map(counted).filter((_, i) => found[i].length).join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : zipIn(text) ? '' : 'Nothing matches. Try fewer words, or a bill number such as H.R. 1.');
+      const note = el('p', { className: 's after' }, correction(changed), ...offer(maybe, `${base}search/?${new URLSearchParams({ q: maybe, ...(scope ? { in: scope.value } : {}) })}`), total ? `Found ${found.map(counted).filter((_, i) => found[i].length).join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : zipIn(text) ? '' : 'Nothing matches. Try fewer words, or a bill number such as H.R. 1.');
       if (zipIn(text)) note.append(' ', el('a', { href: `${base}lawmakers/?q=${zipIn(text)}` }, `See who represents ZIP code ${zipIn(text)}`));
       if (!scope && form.dataset.earlier !== undefined) note.append(' ', el('a', { href: `${base}search/?q=${query}&in=all` }, 'Search earlier Congresses too'));
       if (scope && !total && scope.value !== 'all') note.append(' ', el('a', { href: `?q=${query}&in=all` }, 'Search every Congress'));
@@ -137,12 +139,12 @@ for (const form of document.querySelectorAll('[data-list]')) {
   const params = new URLSearchParams(location.search);
   input.value = params.get('q') ?? '';
   if ([...select.options].some((o) => o.value === params.get('group'))) select.value = params.get('group');
-  let [found, shown, words, fixed, none] = [[], 0, [], '', false];
+  let [found, shown, words, fixed, maybe, none] = [[], 0, [], '', '', false];
   const more = () => {
     list.append(...found.slice(shown, shown + 50).map((r) => el('li', {}, el('span', { className: 's' }, day(r.row[3])), el('a', { href: base + r.row[0] }, r.row[1]), el('span', { className: 's' }, because(r, words) || r.row[2]))));
     shown = Math.min(shown + 50, found.length);
     next.hidden = shown >= found.length;
-    note.textContent = fixed + (found.length ? `${count(found.length)} found. ${count(shown)} shown.` : none ? 'Nothing is on record yet.' : 'Nothing matches. Try fewer words or another choice.');
+    note.replaceChildren(fixed, ...offer(maybe, `?${new URLSearchParams({ q: maybe, group: select.value })}`), found.length ? `${count(found.length)} found. ${count(shown)} shown.` : none ? 'Nothing is on record yet.' : 'Nothing matches. Try fewer words or another choice.');
   };
   let turn = 0;
   const run = async () => {
@@ -153,7 +155,7 @@ for (const form of document.querySelectorAll('[data-list]')) {
       none = !rows.length;
       const result = search([rows], input.value.trim());
       found = result.found[0].filter((r) => !select.value || r.row[4] === select.value);
-      [words, fixed] = [result.words, correction(result.changed)];
+      [words, fixed, maybe] = [result.words, correction(result.changed), result.maybe];
       shown = 0;
       list.replaceChildren();
       more();

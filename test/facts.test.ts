@@ -65,6 +65,33 @@ test('official wording seen in the live tables is read the right way', () => {
   assert.match(withActions('hr', ['2026-09-16', 'Motion to Report Measure Defeated by the Yeas and Nays: 21 - 28.']).sentence, /voted not to send it .* 21 to 28/);
   assert.equal(withActions('hres', ['2026-12-09', 'On motion to table Agreed to by the Yeas and Nays: 232 - 149, 44 Present (Roll no. 344).']).group, 'stopped');
 });
+test('a measure its chamber set aside is not waiting or in committee', () => {
+  const calendar: [string, string] = ['2025-02-26', 'Placed on Senate Legislative Calendar under General Orders. Calendar No. 18.'];
+  const tabled = withActions('hres', ['2025-09-17', 'On motion to table the measure Agreed to by the Yeas and Nays: 214 - 213 (Roll no. 270).']);
+  assert.deepEqual([tabled.label, tabled.sentence, tabled.steps[1]!.text], ['Set aside in the House', 'The House voted to set it aside on September 17, 2025.', 'Voted to set it aside']);
+  const { number } = lending;
+  for (const text of ['Laid on the table.', `Pursuant to the provisions of H. Res. 5, H. Res. ${number} is laid on the table.`,
+    `UNANIMOUS CONSENT REQUEST - Mr. Roy asked unanimous consent that H. Res. ${number} be laid on the table. Agreed to without objection.`]) {
+    assert.equal(withActions('hres', ['2025-09-17', text]).sentence, 'The House set it aside on September 17, 2025 without voting on it.', text);
+  }
+  assert.equal(withActions('sjres', calendar, ['2025-02-27', 'Indefinitely postponed by Senate by Unanimous Consent.']).label, 'Set aside in the Senate');
+  // Other things are tabled too, and other resolutions.
+  for (const text of ['On motion to table the measure Failed by the Yeas and Nays: 201 - 214 (Roll no. 5).', 'On motion to table the motion to refer Agreed to by voice vote.',
+    'Pursuant to the provisions of H. Res. 5, H. Res. 6 is laid on the table.', `H. Res. ${number} motion to reconsider is laid on the table Agreed to without objection.`]) {
+    assert.equal(withActions('hres', ['2025-09-17', text]).label, 'In committee', text);
+  }
+  assert.equal(withActions('hr', ['2025-09-17', 'Table Motion to Discharge Agreed to by the Yeas and Nays: 217 - 210 (Roll no. 9).']).label, 'In committee');
+});
+test('a passage the chamber undid does not count, and one after it does', () => {
+  const passed = 'Passed/agreed to in Senate: Passed Senate without amendment by Voice Vote.';
+  const undone = 'Senate vitiated previous passage. (CR S2502)';
+  // As filed: the newest first, also within a day.
+  assert.equal(withActions('s', ['2019-04-30', 'Indefinitely postponed by Senate by Unanimous Consent.'], ['2019-04-30', undone], ['2019-04-10', passed]).label, 'Set aside in the Senate');
+  assert.equal(withActions('sjres', ['2020-05-21', undone], ['2020-05-20', passed]).label, 'In committee');
+  assert.equal(withActions('s', ['2022-08-03', passed], ['2022-08-03', undone], ['2022-08-02', passed]).sentence, 'It passed the Senate on August 3, 2022. It still needs the House.');
+  // Folded into another bill after it passed.
+  assert.equal(withActions('s', ['2023-07-27', 'Indefinitely postponed by Senate by Unanimous Consent.'], ['2023-07-27', passed]).label, 'Passed the Senate');
+});
 test('a refused change does not hide the vote that passed the bill', () => {
   const bill = { ...lending, id: '119-hr-6504', number: 6504, actions: [{ date: '2026-01-12', text: 'Passed/agreed to in House: On passage Passed by recorded vote: 345 - 45 (Roll no. 15).' }, { date: '2026-12-10', text: 'Passed/agreed to in Senate: Passed Senate with an amendment by Unanimous Consent.' }] };
   const vote = { ...votes[0]!, billId: bill.id };

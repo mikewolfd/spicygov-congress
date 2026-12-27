@@ -108,14 +108,14 @@ function vocabulary(records, letter) {
   return letters[letter];
 }
 /** The closest common word in the records with the same first letter: people get that right, and names that differ there are different people. */
-function closest(typed, groups, least = 1) {
+function closest(typed, groups, least = 1, changes = typed.length > 6 ? 2 : 1) {
   if (typed.length < 5 || !/^[a-z]+$/.test(typed)) return undefined;
   let best;
   for (const words of groups.map((records) => vocabulary(records, typed[0]))) {
     for (const [spaced, count] of words) {
       const word = spaced.slice(1);
       if (word === typed || count < least) continue;
-      const most = best?.far ?? (typed.length > 6 ? 2 : 1);
+      const most = best?.far ?? changes;
       const far = distance(typed, word, most);
       if (far > most) continue;
       if (!best || far < best.far || count > best.count) best = { word, far, count };
@@ -136,38 +136,46 @@ function mixed(records) {
   return Array.from({ length: Math.max(...lists.map((l) => l.length)) }, (_, i) => lists.flatMap((l) => l[i] ?? [])).flat();
 }
 
-/** Searches each group of records. `changed` lists the words that were read as another, as [typed, used]. */
+/**
+ * Searches each group of records. A word found in no record is read as the closest one: `changed` lists those, as [typed, used].
+ * A word found in even one record stays, because a rare name looks just like a misspelling. `maybe` is the search the reader may have meant instead.
+ */
 export function search(groups, text) {
   const number = billNumber(text);
   if (number) {
     const found = groups.map((group) => mixed(group.filter((r) => (!number.congress || !r.congress || r.congress === number.congress) && (r.number ? r.number === number.id : r.all.includes(number.words)))));
-    if (found.some((f) => f.length)) return { found, changed: [], words: [{ typed: text, any: [number.words.trim()] }] };
+    if (found.some((f) => f.length)) return { found, changed: [], maybe: '', words: [{ typed: text, any: [number.words.trim()] }] };
   }
-  const changed = [];
+  const [changed, near] = [[], []];
   let words = wordsOf(text).map((word) => {
-    let matches = 0;
-    for (const group of groups) for (const r of group) if (matches < 4 && has(r, word)) matches += 1;
-    if (matches > 3) return word;
-    // The official record has misspellings too, so a word in only a few records may still be one of a very common word.
-    const other = closest(word.typed, groups, matches ? 100 : 1);
+    let [matches, person] = [0, false];
+    for (const group of groups) for (const r of group) {
+      if (matches > 3) return word;
+      if (!has(r, word)) continue;
+      matches += 1;
+      person ||= r.kind === 'lawmakers' && r.all.includes(` ${word.typed} `);
+    }
+    // The official record has misspellings too, so a word in only a few records may still be one letter off a very common word.
+    const other = person ? undefined : matches ? closest(word.typed, groups, 100, 1) : closest(word.typed, groups);
     if (!other) return word;
-    changed.push([word.typed, other]);
-    return { typed: other, any: [other] };
+    (matches ? near : changed).push([word.typed, other]);
+    return matches ? word : { typed: other, any: [other] };
   });
-  if (!words.length) return { found: groups, changed, words };
+  if (!words.length) return { found: groups, changed, maybe: '', words };
   const anyHas = (all) => groups.some((group) => group.some((r) => all.every((w) => has(r, w))));
   // Each word is in some record but no record has them all: one may be the misspelling of another.
   if (words.length > 1 && !changed.length && !anyHas(words)) {
+    near.length = 0;
     for (const [i, word] of words.entries()) {
       const other = closest(word.typed, groups);
-      const tried = other && words.with(i, { typed: other, any: [other] });
-      if (!tried || !anyHas(tried)) continue;
-      changed.push([word.typed, other]);
-      words = tried;
+      if (!other || !anyHas(words.with(i, { typed: other, any: [other] }))) continue;
+      near.push([word.typed, other]);
       break;
     }
   }
-  const typed = changed.reduce((t, [from, to]) => t.replace(from, to), normalize(text));
+  const swap = (pairs) => pairs.reduce((t, [from, to]) => t.replace(from, to), normalize(text));
+  const maybe = near.length ? swap([...changed, ...near]) : '';
+  const typed = swap(changed);
   // The corrected words may be a nickname.
   if (changed.length) words = wordsOf(typed);
   const phrases = [typed, ...(NICKNAMES[typed] ?? [])].map((p) => p.trim());
@@ -208,7 +216,7 @@ export function search(groups, text) {
     // Then the bills that got furthest.
     return parts.flatMap((part) => mixed(part.sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0))));
   });
-  return { found, changed, words };
+  return { found, changed, maybe, words };
 }
 
 /** True when a piece of text holds any of the searched words. */

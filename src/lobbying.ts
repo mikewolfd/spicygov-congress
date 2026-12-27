@@ -4,14 +4,25 @@ import { join } from 'node:path';
 import type { Catalog, Row } from './ddk.ts';
 import type { Lobbying } from './model.ts';
 
-const BILL = /(?<![A-Za-z0-9.])(H\.?\s?R\.?|S\.?|H\.?\s?J\.?\s?Res\.?|S\.?\s?J\.?\s?Res\.?|H\.?\s?Con\.?\s?Res\.?|S\.?\s?Con\.?\s?Res\.?|H\.?\s?Res\.?|S\.?\s?Res\.?)\s*(?:No\.?\s*)?(\d{1,5})\b(?!\s*(?:million|billion|%))/gi;
+const BILL = /(?<![A-Za-z0-9.]|\bU\. )(H\.?\s?R\.?|S\.?|H\.?\s?J\.?\s?Res\.?|S\.?\s?J\.?\s?Res\.?|H\.?\s?Con\.?\s?Res\.?|S\.?\s?Con\.?\s?Res\.?|H\.?\s?Res\.?|S\.?\s?Res\.?)\s*(?:No\.?\s*)?(\d{1,5})\b(?!\s*(?:million|billion|%))/gi;
+/** Where a text writes a bill's number. A small "s" is often something else: "the City's 2026 priorities", "401(k)s. 27", "s. 301 tariffs". */
+function* billsIn(text: string): Generator<RegExpExecArray> {
+  for (const m of text.matchAll(BILL)) {
+    const end = m.index + m[0].length;
+    // "File No. S7-10-21" is the SEC's, and "S. 7.22" is a slip for some other number.
+    if (/^s/i.test(m[1]!) && /^(?:-\d+-|\.)\d/.test(text.slice(end))) continue;
+    if (m[1]!.startsWith('s') && (/[’'‘`´)]$/.test(text.slice(0, m.index))
+      || (/^(?:201|232|301|337)$/.test(m[2]!) && /\b(?:tariffs?|trade|section|investigations?)\b/i.test(text.slice(Math.max(0, m.index - 60), end + 60))))) continue;
+    yield m;
+  }
+}
 /** Bill numbers start again with every Congress, and filings often name the one they mean. */
-const CONGRESS = /\b(1[01]\d)(?:th|st|nd|rd)\b/i;
+const CONGRESS = /\b(1[0-2]\d)(?:th|st|nd|rd)\b(?!\s+anniversary)/i;
 
 /** The bills a filing's text names, leaving out any it places in another Congress. */
 export function billsNamed(text: string, congress: number): string[] {
   const found = new Set<string>();
-  for (const m of text.matchAll(BILL)) {
+  for (const m of billsIn(text)) {
     const after = text.slice(m.index + m[0].length, m.index + m[0].length + 60).split(/[;\n]/)[0]!;
     const stated = CONGRESS.exec(after);
     if (stated && Number(stated[1]) !== congress) continue;
@@ -34,7 +45,7 @@ export function namesAnother(description: string, bill: string, titles: readonly
   const [, type, number] = bill.split('-');
   const known = new Set(titles.flatMap(wordsOf));
   let other = false;
-  for (const m of flat.matchAll(BILL)) {
+  for (const m of billsIn(flat)) {
     if (m[1]!.toLowerCase().replace(/[^a-z]/g, '') !== type || String(Number(m[2])) !== number) continue;
     const title = /^[\s,:\-–—("“]*((?:the )?[A-Z][A-Za-z'’&,\- ]{3,100}? Act)\b/.exec(flat.slice(m.index + m[0].length))?.[1];
     // Some filings put the name first: "CIRCUIT Act HR 4128".
@@ -73,7 +84,7 @@ export function misnumbered(description: string, bill: string, titles: readonly 
   if (titles.every((t) => /^(?:to|an? (?:bill|act)) /i.test(t))) return undefined;
   const known = new Set(titles.flatMap(wordsOf).filter((w) => w === 'appropriations' || !COMMON.has(w)));
   let found: 'slip' | 'other' | undefined;
-  for (const m of flat.matchAll(BILL)) {
+  for (const m of billsIn(flat)) {
     if (m[1]!.toLowerCase().replace(/[^a-z]/g, '') !== type || String(Number(m[2])) !== number) continue;
     const end = m.index + m[0].length;
     const before = flat.slice(Math.max(0, m.index - 160), m.index).split(';').at(-1)!;
@@ -97,12 +108,12 @@ export function whichCongress(description: string, bill: string, titles: readonl
   const [congress, type, number] = bill.split('-');
   const near = new Set<string>();
   let enacted = false;
-  for (const m of description.matchAll(BILL)) {
+  for (const m of billsIn(description)) {
     if (m[1]!.toLowerCase().replace(/[^a-z]/g, '') !== type || String(Number(m[2])) !== number) continue;
     const end = m.index + m[0].length;
     const after = description.slice(end, end + 130).replace(TWIN_AFTER, '').slice(0, 110).split(NEXT_BILL)[0]!;
     const before = description.slice(Math.max(0, m.index - 100), m.index).replace(TWIN_BEFORE, '').slice(-80).split(/[;\n]|\d{3,5}/).at(-1)!;
-    const law = /\b(?:P\.?\s?L\.?|public law)\s*(?:no\.?\s*)?(1[01]\d)-\d/i.exec(after);
+    const law = /\b(?:P\.?\s?L\.?|public law)\s*(?:no\.?\s*)?(1[0-2]\d)-\d/i.exec(after);
     if (law && law[1] !== congress) enacted = true;
     for (const w of wordsOf(`${before} ${after}`)) near.add(w);
   }
@@ -115,13 +126,18 @@ export function whichCongress(description: string, bill: string, titles: readonl
   }) ? 'earlier' : 'unsaid';
 }
 
-interface Filing { client: string; posted: string; url: string; period: string; }
+interface Filing { client: string; posted: string; url: string; registration: boolean; }
+/** RR registers a client and RA amends that. Every other type reports a quarter's work. */
+export const isRegistration = (type: string): boolean => /^R/i.test(type);
+/** An amended report repeats the one it replaces, so the newest counts. A registration never replaces a report, even when it is filed later. */
+export const replaces = (filing: Pick<Filing, 'posted' | 'registration'>, known?: Pick<Filing, 'posted' | 'registration'>): boolean =>
+  !known || (filing.registration === known.registration ? filing.posted > known.posted : known.registration);
 export type LobbyingByBill = Record<string, { groups: number; list: Lobbying[] }>;
 
 /** The most filings first. A page lists this many groups and states the total. */
 export const GROUPS_LISTED = 60;
 /** Raise this when the rules above change, so saved results are worked out again. */
-const RULES = 9;
+const RULES = 12;
 
 const text = (v: unknown): string => String(v ?? '').trim();
 /** Filings give most client names in capitals. They are shown as filed. */
@@ -132,18 +148,15 @@ export async function lobbyingByBill(gov: Catalog, congress: number, years: numb
   const saved = join(cache, `lobbying-${key}.json`);
   if (existsSync(saved)) return JSON.parse(readFileSync(saved, 'utf8')) as LobbyingByBill;
 
-  // An amended filing repeats the one it replaces, so keep only the newest for each quarter.
   const newest = new Map<string, { id: string; filing: Filing }>();
-  const columns = ['filing_uuid', 'filing_year', 'filing_period', 'dt_posted', 'registrant_id', 'client_id', 'client_name', 'url'];
+  const columns = ['filing_uuid', 'filing_year', 'filing_period', 'filing_type', 'dt_posted', 'registrant_id', 'client_id', 'client_name', 'url'];
   for await (const batch of gov.batches('lobbying_filings', columns)) {
     for (const row of batch) {
       if (!years.includes(Number(row.filing_year))) continue;
       const posted = row.dt_posted instanceof Date ? row.dt_posted.toISOString() : text(row.dt_posted);
       const quarter = [row.registrant_id, row.client_id, row.filing_year, row.filing_period].map(text).join('|');
-      const known = newest.get(quarter);
-      if (!known || known.filing.posted < posted) {
-        newest.set(quarter, { id: text(row.filing_uuid), filing: { client: text(row.client_name), posted, url: text(row.url), period: quarter } });
-      }
+      const filing: Filing = { client: text(row.client_name), posted, url: text(row.url), registration: isRegistration(text(row.filing_type)) };
+      if (replaces(filing, newest.get(quarter)?.filing)) newest.set(quarter, { id: text(row.filing_uuid), filing });
     }
   }
   const filings = new Map([...newest.values()].map(({ id, filing }) => [id, filing]));
@@ -201,7 +214,7 @@ export function around(description: string, bill: string, size = 240): string {
   const flat = description.replace(/\s+/g, ' ');
   if (flat.length <= size) return flat;
   const [, type, number] = bill.split('-');
-  const at = [...flat.matchAll(BILL)].find((m) => m[1]!.toLowerCase().replace(/[^a-z]/g, '') === type && m[2] === number)?.index ?? 0;
+  const at = [...billsIn(flat)].find((m) => m[1]!.toLowerCase().replace(/[^a-z]/g, '') === type && m[2] === number)?.index ?? 0;
   const from = Math.max(0, Math.min(at - 80, flat.length - size));
   return `${from ? '…' : ''}${flat.slice(from, from + size).replace(from ? /^\S*\s/ : /^/, '')}${from + size < flat.length ? '…' : ''}`;
 }

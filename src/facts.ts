@@ -100,7 +100,17 @@ const ORDERED = /^(?:ordered to be reported|committee on .*\bordered to be repor
 const CALENDAR = /\bplaced on (?:the )?(?:union|house|senate legislative) calendar(?! under read the first time)/i;
 const SENT_BACK = /^(?:referred sequentially|re-?referred|recommitted)\b/i;
 const VOTED_DOWN = /^motion to report measure defeated\b(?:.*?(\d+)\s*[-–]\s*(\d+))?/i;
-const TABLED = /^on motion to table agreed to\b/i;
+const TABLED = /^on motion to table (?:the (?:measure|resolution) )?agreed to\b/i;
+/** A House resolution set aside without a vote of its own: by the terms of another one, or because nobody objected. */
+const laidAside = (bill: Bill, text: string): boolean => bill.type === 'hres' && (/^laid on the table\.?$/i.test(text)
+  || (/^pursuant to|\bwithout objection\b/i.test(text) && new RegExp(`\\bH\\. ?Res\\. ?${bill.number} (?:is|be) laid on the table\\b`, 'i').test(text)));
+/** How the Senate ends its work on a measure without a vote on it. */
+const POSTPONED = /^indefinitely postponed by senate\b/i;
+/** A chamber can undo its own passage, and sometimes passes the measure again the same day. */
+const UNDONE: Record<Chamber, RegExp> = {
+  House: /^vitiation of earlier proceedings\b.*\bwas passed\b/i,
+  Senate: /^senate vitiated previous passage\b/i,
+};
 const NOT_INVOKED = /^(?:upon reconsideration, |(?:second|third|fourth|fifth) )?cloture\b.*\bnot invoked\b/i;
 const HELD_AT_DESK = /^(?:held at the desk|received in the (?:house|senate))/i;
 const PRESENTED = /^presented to president\b/i;
@@ -138,7 +148,6 @@ const other = (c: Chamber): Chamber => (c === 'House' ? 'Senate' : 'House');
 export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = false): Standing {
   const actions = newestFirst(bill.actions);
   const first = (pattern: RegExp): Find => actions.find((a) => pattern.test(a.text));
-  const earliest = (pattern: RegExp): Find => [...actions].reverse().find((a) => pattern.test(a.text));
   const origin = originOf(bill.type);
   const second = other(origin);
   const single = bill.type === 'hres' || bill.type === 'sres';
@@ -148,8 +157,10 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = fals
     .filter((v) => v.chamber === c && isPassage(v))
     .sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number)[0];
   const passed = (c: Chamber): Find => {
-    const action = earliest(PASSED[c]);
-    if (action) return action;
+    // Within a day the record is in order, so the last undoing counts and only what comes after it stands.
+    const undone = actions.findIndex((a) => UNDONE[c].test(a.text));
+    const action = actions.slice(0, undone < 0 ? undefined : undone).findLast((a) => PASSED[c].test(a.text));
+    if (action || undone >= 0) return action;
     const vote = votes.find((v) => v.chamber === c && isPassage(v) && didPass(v));
     return vote && { date: vote.date, text: vote.question };
   };
@@ -218,9 +229,10 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = fals
   const originStep = chamberStep(origin, inOrigin, onFloor);
   if (originStep.state === 'waiting' && calendar) originStep.detail = `On the calendar since ${longDate(calendar.date)}`;
   const blocked = origin === 'Senate' && !inOrigin ? first(NOT_INVOKED) : undefined;
-  const tabled = single && !inOrigin ? first(TABLED) : undefined;
+  const tabled = inOrigin ? undefined : (single ? first(TABLED) : undefined) ?? actions.find((a) => laidAside(bill, a.text)) ?? (origin === 'Senate' ? first(POSTPONED) : undefined);
+  const votedAside = tabled && TABLED.test(tabled.text);
   if (originStep.state !== 'stopped') {
-    if (tabled) Object.assign(originStep, { state: 'stopped', text: 'Voted to set it aside', detail: longDate(tabled.date) });
+    if (tabled) Object.assign(originStep, { state: 'stopped', text: votedAside ? 'Voted to set it aside' : 'Set aside', detail: longDate(tabled.date) });
     else if (blocked) Object.assign(originStep, { state: 'waiting', text: 'Held up', detail: `Not enough votes on ${longDate(blocked.date)}` });
   }
   if ((tabled || blocked) && steps[0]!.state === 'waiting') Object.assign(steps[0]!, { state: 'done', text: 'No committee vote on record', detail: 'It went to the full chamber' });
@@ -276,7 +288,7 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = fals
   }
   const lost = failed(origin);
   if (lost) return say('stopped', `Failed in the ${origin}`, `It failed in the ${origin} on ${longDate(lost.date)}.`, lost.date);
-  if (tabled) return say('stopped', `Set aside in the ${origin}`, `The ${origin} voted to set it aside on ${longDate(tabled.date)}.`, tabled.date);
+  if (tabled) return say('stopped', `Set aside in the ${origin}`, votedAside ? `The ${origin} voted to set it aside on ${longDate(tabled.date)}.` : `The ${origin} set it aside on ${longDate(tabled.date)} without voting on it.`, tabled.date);
   if (blocked) return say('floor', 'Held up in the Senate', `The Senate didn’t get the votes it needed to move ahead on ${longDate(blocked.date)}.`, blocked.date);
   if (calendar && ended) return say('floor', `Never got a ${origin} vote`, `It went on the full ${origin}’s calendar on ${longDate(calendar.date)}. No vote on it is on record before this Congress ended.`, calendar.date);
   if (calendar) return say('floor', `Waiting for a ${origin} vote`, `It is waiting for a vote in the full ${origin}, on the calendar since ${longDate(calendar.date)}.`, calendar.date);
