@@ -48,6 +48,8 @@ export function billsFrom(t: Tables, congress: number, today: string): Bill[] {
   const bills = new Map<string, Bill>();
   for (const row of t.bills) {
     const introduced = day(row.introduced_date);
+    // Only a build for an earlier day meets one of these.
+    if ((dayOf(row.introduced_date) ?? '') > today) continue;
     // Numbers held for the Speaker and the minority leader are not bills yet.
     if (/^reserved for the /i.test(text(row.title)) || (!introduced && !text(row.latest_action_text))) continue;
     const id = text(row.bill_id);
@@ -289,12 +291,12 @@ export function senatorsFrom(rows: Row[], members: Row[], voteIds: string[]): Se
 /** The name as the member list gives it, without the comma in "Joe Manchin, III". */
 const officialName = (row: Row): string => text(row.name_official_full).replace(/,(?= [IV]+$)/, '');
 
-/** Every member's whole career, for those who were ever on the list. */
-export function careersFrom(members: Row[], terms: Row[]): Map<string, Lawmaker> {
+/** Every member's career, for those who were ever on the list. Terms that start on `before` or later are left out. */
+export function careersFrom(members: Row[], terms: Row[], before = '9999'): Map<string, Lawmaker> {
   const served = new Map<string, Term[]>();
   for (const row of terms) {
     const [type, start, end] = [text(row.term_type), dayOf(row.term_start), dayOf(row.term_end)];
-    if (!start || !end || (type !== 'rep' && type !== 'sen')) continue;
+    if (!start || !end || start >= before || (type !== 'rep' && type !== 'sen')) continue;
     push(served, text(row.bioguide_id), {
       chamber: type === 'sen' ? 'Senate' : 'House', state: text(row.term_state), party: text(row.term_party), start, end,
       ...(type === 'rep' && row.term_district !== null && row.term_district !== undefined ? { district: Number(row.term_district) } : {}),
@@ -384,7 +386,7 @@ export class BallotBox {
   }
 
   /**
-   * Corrects the newest terms of a Congress still at work, where the member list is behind. Every senator is on the roll
+   * Corrects the newest terms of the Congress the site opens on, where the member list is behind. Every senator is on the roll
    * of every Senate vote, so one who is missing from the latest ones has left. The House roll leaves out the Speaker
    * and delegates, so there only a vote after the term's end says anything.
    */
@@ -467,15 +469,17 @@ export async function openCatalogs(cache: string): Promise<Catalogs> {
   return { gov, archive };
 }
 
-export interface LoadOptions extends Catalogs { congress: number; today: string; cache: string; log?: (line: string) => void; }
+/** `newest` is the Congress the site opens on. */
+export interface LoadOptions extends Catalogs { congress: number; newest: number; today: string; cache: string; log?: (line: string) => void; }
 
-export async function loadRecords({ gov, archive, congress, today, cache, log = () => {} }: LoadOptions): Promise<Records> {
+export async function loadRecords({ gov, archive, congress, newest, today, cache, log = () => {} }: LoadOptions): Promise<Records> {
   const ofCongress = { congress: { $eq: String(congress) } };
   // "." is the character after "-", so this keeps every id that starts with "119-".
   const byBill = { bill_id: { $gte: `${congress}-`, $lt: `${congress}.` } };
 
   const members = await gov.rows('members', ['bioguide_id', 'name_official_full', 'name_first', 'name_last', 'name_nickname']);
-  const careers = careersFrom(members, await gov.rows('member_terms', ['bioguide_id', 'term_type', 'term_start', 'term_end', 'term_state', 'term_district', 'term_party']));
+  // The next Congress's members can be on the list before the site opens on it.
+  const careers = careersFrom(members, await gov.rows('member_terms', ['bioguide_id', 'term_type', 'term_start', 'term_end', 'term_state', 'term_district', 'term_party']), congressYears(newest).end);
   const tables: Tables = {
     members,
     bills: await gov.rows('congress_bills', ['bill_id', 'congress', 'bill_type', 'bill_number', 'title', 'introduced_date', 'title_history', 'latest_action_text', 'policy_area', 'sponsor_bioguide_id', 'sponsor_full_name'], ofCongress),
@@ -503,7 +507,7 @@ export async function loadRecords({ gov, archive, congress, today, cache, log = 
   const settled = box.settle(servingIn(careers, congress), congress);
   const fullName = (id: string): string => text(tables.cosponsors.find((r) => r.bioguide_id === id)?.full_name ?? tables.bills.find((r) => r.sponsor_bioguide_id === id)?.sponsor_full_name);
   const unlisted = box.missing(settled, careers, fullName, congress);
-  const lawmakers = [...(ended ? settled : box.refresh(settled, congress)), ...unlisted];
+  const lawmakers = [...(congress === newest ? box.refresh(settled, congress) : settled), ...unlisted];
   if (unlisted.length) log(`On the roll but not on the member list: ${unlisted.map((m) => `${m.name} (${m.id})`).join(', ')}`);
   const voting = box.records();
   const named = (rows: Row[]): Row[] => rows.map((row) => ({ ...row, bioguide_id: box.idOf(row) }));

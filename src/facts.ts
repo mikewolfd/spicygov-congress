@@ -35,6 +35,11 @@ export const congressYears = (congress: number): { start: string; end: string } 
 const daysAfter = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 /** The Congress the site opens on. It changes a week in, when the new one has records to show. */
 export const congressOn = (today: string): number => Math.floor((Number(daysAfter(today, -9).slice(0, 4)) - 1789) / 2) + 1;
+/** The day the lawmaker pages describe: the date of the records, or the last full day of the Congress when that has passed. */
+export const seatedOn = (congress: number, asOf: string): string => {
+  const last = daysAfter(congressYears(congress).end, -1);
+  return asOf < last ? asOf : last;
+};
 /** "2023 to 2024", the two years a Congress works in. */
 export const yearsOf = (congress: number): string => `${1787 + congress * 2} to ${1788 + congress * 2}`;
 /** The president can sign a bill, and offices can add to its record, for some weeks after a Congress ends. */
