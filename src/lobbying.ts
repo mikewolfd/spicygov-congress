@@ -9,13 +9,15 @@ const BILL = /(?<![A-Za-z0-9.]|\bU\. )(H\.?\s?R\.?|S\.?|H\.?\s?J\.?\s?Res\.?|S\.
 function* billsIn(text: string): Generator<RegExpExecArray> {
   for (const m of text.matchAll(BILL)) {
     const end = m.index + m[0].length;
-    if (m[1]!.startsWith('s') && (/[’'‘`´]$|\([a-z]\)$/.test(text.slice(0, m.index))
+    // "File No. S7-10-21" is the SEC's, and "S. 7.22" is a slip for some other number.
+    if (/^s/i.test(m[1]!) && /^(?:-\d+-|\.)\d/.test(text.slice(end))) continue;
+    if (m[1]!.startsWith('s') && (/[’'‘`´)]$/.test(text.slice(0, m.index))
       || (/^(?:201|232|301|337)$/.test(m[2]!) && /\b(?:tariffs?|trade|section|investigations?)\b/i.test(text.slice(Math.max(0, m.index - 60), end + 60))))) continue;
     yield m;
   }
 }
 /** Bill numbers start again with every Congress, and filings often name the one they mean. */
-const CONGRESS = /\b(1[0-2]\d)(?:th|st|nd|rd)\b/i;
+const CONGRESS = /\b(1[0-2]\d)(?:th|st|nd|rd)\b(?!\s+anniversary)/i;
 
 /** The bills a filing's text names, leaving out any it places in another Congress. */
 export function billsNamed(text: string, congress: number): string[] {
@@ -135,7 +137,7 @@ export type LobbyingByBill = Record<string, { groups: number; list: Lobbying[] }
 /** The most filings first. A page lists this many groups and states the total. */
 export const GROUPS_LISTED = 60;
 /** Raise this when the rules above change, so saved results are worked out again. */
-const RULES = 11;
+const RULES = 12;
 
 const text = (v: unknown): string => String(v ?? '').trim();
 /** Filings give most client names in capitals. They are shown as filed. */

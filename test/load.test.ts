@@ -67,6 +67,8 @@ test('a filing names a bill only when its words say so', () => {
   // From filings: the s of a possessive is not the Senate's.
   assert.deepEqual(billsNamed('the City’s 2026 priorities; the City\'s 2026 agenda; U. S. 2026 plans', 119), []);
   assert.deepEqual(billsNamed('(EPA)\'s 2012 standards; like 401(k)s. 27; USTR\'s s. 301 investigation of China; s. 232 tariffs', 119), []);
+  assert.deepEqual(billsNamed('File No. S7-10-21; File Number S7-08-22; (the Bureau)s 2017 payday rule; S. 7.22', 119), []);
+  assert.deepEqual(billsNamed('H.R. 2559 AACOM 125th Anniversary Resolution', 119), ['119-hr-2559']);
   assert.deepEqual(billsNamed('HR 2773\'S 2372; ([s.175]) (h.r. 641); S.232 - Preventing Algorithmic Collusion Act', 119), ['119-hr-2773', '119-s-2372', '119-s-175', '119-hr-641', '119-s-232']);
   assert.deepEqual(billsNamed('FY27 appropriations, S. 2026, and \'S. 5\'', 119), ['119-s-2026', '119-s-5']);
   assert.deepEqual([billsNamed('H.R. 1 (120th Congress)', 119), billsNamed('H.R. 1 (120th Congress)', 120)], [[], ['120-hr-1']]);

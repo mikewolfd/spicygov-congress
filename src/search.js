@@ -108,14 +108,14 @@ function vocabulary(records, letter) {
   return letters[letter];
 }
 /** The closest common word in the records with the same first letter: people get that right, and names that differ there are different people. */
-function closest(typed, groups, least = 1) {
+function closest(typed, groups, least = 1, changes = typed.length > 6 ? 2 : 1) {
   if (typed.length < 5 || !/^[a-z]+$/.test(typed)) return undefined;
   let best;
   for (const words of groups.map((records) => vocabulary(records, typed[0]))) {
     for (const [spaced, count] of words) {
       const word = spaced.slice(1);
       if (word === typed || count < least) continue;
-      const most = best?.far ?? (typed.length > 6 ? 2 : 1);
+      const most = best?.far ?? changes;
       const far = distance(typed, word, most);
       if (far > most) continue;
       if (!best || far < best.far || count > best.count) best = { word, far, count };
@@ -153,10 +153,10 @@ export function search(groups, text) {
       if (matches > 3) return word;
       if (!has(r, word)) continue;
       matches += 1;
-      person ||= r.kind === 'lawmakers' && r.title.includes(` ${word.typed} `);
+      person ||= r.kind === 'lawmakers' && r.all.includes(` ${word.typed} `);
     }
-    // The official record has misspellings too, so a word in only a few records may still be one of a very common word.
-    const other = person ? undefined : closest(word.typed, groups, matches ? 100 : 1);
+    // The official record has misspellings too, so a word in only a few records may still be one letter off a very common word.
+    const other = person ? undefined : matches ? closest(word.typed, groups, 100, 1) : closest(word.typed, groups);
     if (!other) return word;
     (matches ? near : changed).push([word.typed, other]);
     return matches ? word : { typed: other, any: [other] };

@@ -58,8 +58,9 @@ test('a word in the records is never swapped, and a likelier spelling is offered
   const many = (title: string) => Array.from({ length: 120 }, (_, i) => record(title, '', { id: String(i) }));
   const typo = search([[...many('Government Act'), record('Goverment Act', '')]], 'goverment');
   assert.deepEqual([typo.found[0]!.length, typo.changed, typo.maybe], [1, [], 'government']);
-  for (const [word, common] of [['robbery', 'robert'], ['reshoring', 'restoring']] as const) {
-    assert.deepEqual(search([[...many(`${common} Act`), record(`${word} Act`, '')]], word).found[0]!.map((r) => r.title), [` ${word} act `]);
+  for (const [word, common, offered] of [['robbery', 'robert', ''], ['reshoring', 'restoring', 'restoring']] as const) {
+    const { found, maybe } = search([[...many(`${common} Act`), record(`${word} Act`, '')]], word);
+    assert.deepEqual([found[0]!.map((r) => r.title), maybe], [[` ${word} act `], offered]);
   }
   assert.deepEqual(search([[record('Archie Cavanaugh Act', '')]], 'kavanaugh').changed, []);
 });
@@ -67,6 +68,9 @@ test('a lawmaker with a rare name is found, and no other name is offered', () =>
   const bills = Array.from({ length: 120 }, () => record('Carter Act', 'Thomas R. Carter', { kind: 'bills' }));
   const { found, changed, maybe } = search([[record('Thomas R. Carper', 'C000174 DE', { kind: 'lawmakers' })], bills], 'Thomas R. Carper');
   assert.deepEqual([found.map((f) => f.length), changed, maybe], [[1, 0], [], '']);
+  // A longer last name than the one shown sits in the rest of the record.
+  const norton = Array.from({ length: 120 }, () => record('Norden Act', '', { kind: 'bills' }));
+  assert.equal(search([[record('Darline Graham', 'G000001 SC Graham Nordon', { kind: 'lawmakers' })], norton], 'Graham Nordon').maybe, '');
 });
 test('words that no record holds together are offered a fix, not given one', () => {
   const rows = [record('Rural Lending Act', ''), record('Landing Fees Act', '')];
