@@ -73,6 +73,19 @@ export function out(url: string | undefined, label: string, className = 'lk'): H
   return safe ? html`<a class="${className}" href="${safe}">${label}</a>` : undefined;
 }
 
+/** The text of a public law. */
+export const lawUrl = (congress: string, number: string): string => `https://www.congress.gov/${congress}/plaws/publ${number}/PLAW-${congress}publ${number}.pdf`;
+/** The same text, with each public law's number opening the law. */
+export function withLaws(text: string): Html {
+  const parts: Html[] = [];
+  let done = 0;
+  for (const m of text.matchAll(/\bPublic Law (\d+)-(\d+)|(?<=\bPublic Law No: ?)(\d+)-(\d+)/g)) {
+    parts.push(html`${text.slice(done, m.index)}${out(lawUrl(m[1] ?? m[3]!, m[2] ?? m[4]!), m[0], '')}`);
+    done = m.index + m[0].length;
+  }
+  return html`${parts}${text.slice(done)}`;
+}
+
 export const rows = (...pairs: ([string, Html | string] | false | undefined)[]): Html =>
   html`<dl class="rows">${pairs.map((p) => p && html`<div><dt>${p[0]}</dt><dd>${p[1]}</dd></div>`)}</dl>`;
 

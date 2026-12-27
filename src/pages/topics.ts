@@ -5,7 +5,7 @@ import type { Bill } from '../model.ts';
 import { slugOf, TOPICS, type TopicFacts, type TopicMeeting } from '../topics.ts';
 import type { View } from '../view.ts';
 import { VOTE_HEAD, voteRows } from './home.ts';
-import { crumb, folded, page, plural, topicPath, type Site } from './layout.ts';
+import { crumb, folded, page, plural, topicPath, withLaws, type Site } from './layout.ts';
 import { billGroups, named, type IndexRow } from './lists.ts';
 
 const count = (n: number): string => n.toLocaleString('en-US');
@@ -27,7 +27,7 @@ function movedList(site: Site, view: View, facts: TopicFacts): Html {
     ? html`<p class="lead">Bills that a full chamber or the president acted on, newest first.${facts.moved.length > MOST ? ` The latest ${MOST} of ${count(facts.moved.length)} are here.` : ''}</p>
 ${folded(shown, 8, `Show ${shown.length - 8} more`, (items) => html`<ol class="tl">${items.map((b) => {
       const s = view.standings.get(b.id)!;
-      return html`<li><span class="s">${shortDate(s.since)}</span><div><h3>${billLink(site, b)}</h3><p class="soft">${s.sentence}</p></div><span class="num">${billLabel(b)}</span></li>`;
+      return html`<li><span class="s">${shortDate(s.since)}</span><div><h3>${billLink(site, b)}</h3><p class="soft">${withLaws(s.sentence)}</p></div><span class="num">${billLabel(b)}</span></li>`;
     })}</ol>`)}`
     : html`<p class="lead">No bill on this topic is on record as reaching a vote of the full House or Senate${!site.ended && ' yet'}.</p>`}</section>`;
 }

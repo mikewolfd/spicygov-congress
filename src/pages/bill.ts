@@ -3,7 +3,7 @@ import { html, safeUrl, type Html } from '../html.ts';
 import type { Action, Bill, Member } from '../model.ts';
 import { topicNamed } from '../topics.ts';
 import { findingOf, type View } from '../view.ts';
-import { askButton, BAR_KEY, bar, crumb, folded, lawmakerName, listPath, out, page, plural, rows, steps, topicPath, type Site } from './layout.ts';
+import { askButton, BAR_KEY, bar, crumb, folded, lawmakerName, lawUrl, listPath, out, page, plural, rows, steps, topicPath, withLaws, type Site } from './layout.ts';
 
 const PARTY: Record<string, string> = { R: 'Republican', D: 'Democrat', I: 'Independent' };
 export const PARTY_PLURAL: Record<string, string> = { R: 'Republicans', D: 'Democrats', I: 'Independents' };
@@ -73,13 +73,13 @@ export function billPage(site: Site, view: View, bill: Bill): string {
     : html`No official summary is on record${!view.records.ended && ' yet'}. ${out(`${source}/text`, 'Read the text', '')}`;
 
   const lawNumber = /^Public Law (\d+)-(\d+)$/.exec(standing.law ?? '');
-  const lawText = lawNumber ? `https://www.congress.gov/${lawNumber[1]}/plaws/publ${lawNumber[2]}/PLAW-${lawNumber[1]}publ${lawNumber[2]}.pdf` : undefined;
+  const lawText = lawNumber ? lawUrl(lawNumber[1]!, lawNumber[2]!) : undefined;
 
   const body = html`<div class="k ph">${crumb(site, 'Bills', listPath(site, 'bills'), label)}
 <p class="num">${label}, ${ordinal(bill.congress)} Congress</p><h1>${bill.title}</h1>
 ${rows(['What it does', does], view.records.ended
-    ? ['How it ended', html`${standing.sentence}${canBeLaw(bill.id) && standing.group !== 'law' && html` <span class="s">A bill that isn’t finished ends with its Congress. Parts of it can still have passed inside another bill.</span>`}`]
-    : ['Where it stands', standing.sentence], bill.officialTitle ? ['Official title', bill.officialTitle] : false, ['Who introduced it', introducedText(site, view, bill)], bill.policyArea ? ['Topic', topic ? html`<a href="${site.base}${topicPath(site, topic.slug)}">${topic.name}</a>` : bill.policyArea] : false)}
+    ? ['How it ended', html`${withLaws(standing.sentence)}${canBeLaw(bill.id) && standing.group !== 'law' && html` <span class="s">A bill that isn’t finished ends with its Congress. Parts of it can still have passed inside another bill.</span>`}`]
+    : ['Where it stands', withLaws(standing.sentence)], bill.officialTitle ? ['Official title', bill.officialTitle] : false, ['Who introduced it', introducedText(site, view, bill)], bill.policyArea ? ['Topic', topic ? html`<a href="${site.base}${topicPath(site, topic.slug)}">${topic.name}</a>` : bill.policyArea] : false)}
 ${stepRow}${stepRow.text.includes('class="bar"') && BAR_KEY}
 <p class="acts">${askButton(site, 'bill')}</p></div>
 <div class="rule"><div class="k pg"><div>
@@ -93,7 +93,7 @@ ${folded(bill.lobbying.list, 6, `Show ${bill.lobbying.list.length - 6} more grou
     : html`<p class="lead">No lobbying filing in the tables names this bill.</p>`}</section>
 ${votes.length > 0 && html`<section><h2>Recorded votes</h2><p class="lead">Some steps pass without a recorded vote, so they aren’t in this list.</p><ol class="tl">${votes.map((v) => html`<li id="vote-${v.id}"><span class="s">${shortDate(v.date)}</span><div><h3>${voteQuestion(v)}</h3>${bar(v)}<p class="soft">${v.chamber}. ${outcome(v)}. <span class="s">Official wording: “${v.question}. ${v.result}”</span></p>${out(v.url, 'Official vote record')}${findingOf(view, v) && html`<a class="lk" href="${site.base}${findingOf(view, v)!.path}">Why this vote stood out</a>`}</div><span class="v">${v.yes} to ${v.no}</span></li>`)}</ol></section>`}
 <section><h2>How it got here</h2>${tally && html`<p class="lead">The committee approved it ${tally.yes} to ${tally.no} on ${longDate(tally.date)}.</p>`}
-${actions.length ? folded(actions, 6, `Show all ${actions.length} steps`, (items) => html`<ol class="tl">${items.map((a) => html`<li><span class="s">${shortDate(a.date)}</span><p class="soft">${a.text}</p></li>`)}</ol>`) : html`<p class="lead">No official steps are on record.</p>`}</section>
+${actions.length ? folded(actions, 6, `Show all ${actions.length} steps`, (items) => html`<ol class="tl">${items.map((a) => html`<li><span class="s">${shortDate(a.date)}</span><p class="soft">${withLaws(a.text)}</p></li>`)}</ol>`) : html`<p class="lead">No official steps are on record.</p>`}</section>
 </div><aside class="side">
 ${absent.length > 0 && html`<div class="box d"><h2>Not in our records</h2><ul>${absent.map((t) => html`<li>${t}</li>`)}</ul><p class="s">It may exist elsewhere. Check the official record.</p></div>`}
 ${bill.cosponsors.length > 0 && html`<div class="box"><h2>Who signed on</h2>${folded(bill.cosponsors, 12, `Show all ${bill.cosponsors.length}`, (items) => html`<ul class="names">${items.map((m) => html`<li>${memberText(site, view, m)}</li>`)}</ul>`)}</div>`}

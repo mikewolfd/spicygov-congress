@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { html, safeUrl } from '../src/html.ts';
 import { gaps } from '../src/pages/hearing.ts';
+import { withLaws } from '../src/pages/layout.ts';
 import { SiteWriter } from '../src/write.ts';
 import { earlier, hearing, records } from './records.ts';
 
@@ -82,6 +83,18 @@ test('a finding has a lasting page that shows its evidence, its gaps and the bil
   assert.match(rejected, /Republicans<\/span><\/td><td>47/);
   assert.match(rejected, /One member<?.* voted against most of their own party/);
   assert.match(read('bills/119/hr185/index.html'), /href="\/x\/findings\/119\/veto-hr185\/"/);
+});
+test('every public law number opens the law', () => {
+  const link = '<a class="" href="https://www.congress.gov/119/plaws/publ164/PLAW-119publ164.pdf">';
+  const bill = read('bills/119/hr185/index.html');
+  assert.ok(bill.includes(`It became ${link}Public Law 119-164</a> on December 17, 2026`));
+  assert.ok(bill.includes(`Became Public Law No: ${link}119-164</a>.`));
+  assert.ok(read('findings/119/veto-hr185/index.html').includes(`It is on record as ${link}Public Law 119-164</a>.`));
+  for (const path of pages) {
+    const text = read(path).replace(/<script[\s\S]*?<\/script>|<head>[\s\S]*?<\/head>|<a [^>]*>[\s\S]*?<\/a>/g, '');
+    assert.doesNotMatch(text, /Public Law (?:No: ?)?\d/, path);
+  }
+  assert.equal(withLaws('Became Private Law No: 118-1. <b>').text, 'Became Private Law No: 118-1. &lt;b&gt;');
 });
 test('the home page shows findings straight after search', () => {
   const home = read('index.html');
