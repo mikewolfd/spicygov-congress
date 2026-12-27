@@ -1,9 +1,10 @@
 /** Opens the built site at a computer and a phone size, and fails on errors, sideways scrolling or a dead control. */
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { isNew } from '../src/opening.ts';
 import { serve } from '../src/preview.ts';
 
 const [root, shots] = [join(import.meta.dirname, '../dist'), process.env.SCREENSHOTS];
@@ -13,6 +14,10 @@ const server = await serve(root, 0);
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 const problems: string[] = [];
+/** The Congress the site opens on, and its bills, the newest step first. */
+const current = Number(/data-congress="(\d+)"/.exec(readFileSync(join(root, 'index.html'), 'utf8'))![1]);
+const bills = JSON.parse(readFileSync(join(root, `data/${current}/bills.json`), 'utf8')) as string[][];
+const young = isNew(current, process.env.TODAY ?? new Date().toISOString().slice(0, 10));
 const PAGES = ['', 'bills/', 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/', 'hearings/119522/', 'votes/', 'search/?q=kraninger', 'how-we-know/', 'bills/118/', 'bills/118/hr1/', 'hearings/118/', 'votes/118/', 'topics/', 'topics/housing-and-community-development/', 'topics/health/', 'topics/health/118/', 'topics/social-sciences-and-history/', 'lawmakers/', 'lawmakers/D000626/', 'lawmakers/S000033/', 'lawmakers/N000147/', 'findings/', 'findings/119/veto-hr185/', 'findings/118/'];
 try {
   for (const width of [1440, 390]) {
@@ -25,29 +30,42 @@ try {
       if (extra > 0) problems.push(`${width} /${path} scrolls sideways by ${extra}px`);
       if (shots) await page.screenshot({ path: join(shots, `${width}-${path.replace(/[^a-z0-9]+/g, '-') || 'home'}.png`), fullPage: true });
     }
+    // The home page searches the Congress the site opens on, so what to look for comes from its own list.
     await page.goto(base);
-    await page.fill('#q', 'H.R. 7866');
-    await page.waitForSelector('.hits a[href$="bills/119/hr7866/"]');
-    await page.fill('#q', 'kraninger');
-    await page.waitForSelector('.hits a[href*="hearings/"]');
+    const [first = ''] = bills[0]!;
+    await page.fill('#q', first.split('/')[2]!);
+    await page.waitForSelector(`.hits a[href$="${first}"]`);
+    // In its first weeks, a Congress can have no bill on the move and no Senate vote on passing one.
     const picks = page.locator('[data-pick]');
-    await picks.nth(1).click();
-    assert.equal(await page.locator('[data-panel]:visible').count(), 1);
-    assert.equal(await picks.nth(1).getAttribute('aria-pressed'), 'true');
-    await page.selectOption('[data-state]', 'FL');
-    assert.equal(await page.locator('[data-senators] thead th').count(), 3);
+    if (await picks.count() > 1) {
+      await picks.nth(1).click();
+      assert.equal(await page.locator('[data-panel]:visible').count(), 1);
+      assert.equal(await picks.nth(1).getAttribute('aria-pressed'), 'true');
+    } else assert.ok(young, 'the home page has bills to pick from');
+    if (await page.locator('[data-state]').count()) {
+      await page.selectOption('[data-state]', 'FL');
+      assert.equal(await page.locator('[data-senators] thead th').count(), 3);
+    } else assert.ok(young, 'the home page shows how senators voted');
     await page.click('[data-filter] [data-show="Senate"]');
     assert.equal(await page.locator('#week tbody tr:visible:not([data-kind^="Senate"])').count(), 0);
+    await page.goto(`${base}search/?q=H.R.+7866&in=119`);
+    await page.waitForSelector('.hits a[href$="bills/119/hr7866/"]');
+    await page.goto(`${base}search/?q=kraninger&in=119`);
+    await page.waitForSelector('.hits a[href*="hearings/"]');
     // A term opens its meaning, and Escape closes it. The citation names the Congress and the official record.
     await page.goto(`${base}bills/119/hr7866/`);
+    // A page about a Congress that is over says so in place of the date of its records.
+    const over = await page.locator('.foot', { hasText: 'The 119th Congress ended on January 3, 2027.' }).count() > 0;
     await page.locator('.term', { hasText: 'Union Calendar' }).first().click();
     assert.match(await page.locator('.def:popover-open').innerText(), /waiting list/);
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('.def:popover-open').count(), 0);
     await page.click('.cite');
     await page.locator('.cited', { hasText: 'Copied' }).waitFor();
-    assert.match(await page.evaluate<string>('navigator.clipboard.readText()'), /\(H\.R\. 7866\), 119th Congress\.” .*records as of .*\/bills\/119\/hr7866\/ \(viewed .*Official record: https:\/\/www\.congress\.gov\//);
-    await page.goto(`${base}bills/`);
+    const cited = await page.evaluate<string>('navigator.clipboard.readText()');
+    assert.match(cited, /\(H\.R\. 7866\), 119th Congress\.” SpicyGov Congress.*\/bills\/119\/hr7866\/ \(viewed .*Official record: https:\/\/www\.congress\.gov\//);
+    assert.equal(/, records as of \w+ \d+, \d{4}\. /.test(cited), !over, cited);
+    await page.goto(`${base}bills/119/`);
     await page.selectOption('#group', 'law');
     await page.waitForFunction('/^\\d+ found/.test(document.querySelector("[data-count]").textContent)');
     // Changing Congress keeps the filter, and a search can reach every Congress.
@@ -70,6 +88,7 @@ try {
     await page.fill('#find', 'davidson');
     await page.click('[data-people] li:visible a');
     await page.waitForURL(/lawmakers\/D000626\/$/);
+    await page.selectOption('#in', '119');
     for (const [kind, sign] of [['all', 'Yes'], ['missed', 'Did not vote'], ['split', 'Against most of the party']]) {
       await page.click(`[data-show="${kind}"]`);
       await page.waitForFunction('/^[\\d,]+ votes?\\./.test(document.querySelector("[data-found]").textContent)');
@@ -80,7 +99,7 @@ try {
     await page.goto(`${base}search/?q=H.R.+1&in=all`);
     await page.waitForSelector('.hits a[href$="bills/116/hr1/"]');
     // A misspelled word, a nickname and a nominee all find something.
-    await page.goto(`${base}search/?q=lendng`);
+    await page.goto(`${base}search/?q=lendng&in=119`);
     await page.waitForSelector('[data-hits] .hits a');
     assert.match(await page.locator('[data-hits] p').first().innerText(), /Showing results for “lending” instead of “lendng”/);
     await page.goto(`${base}search/?q=AOC&in=119`);
@@ -89,9 +108,9 @@ try {
     // The lawmaker list forgives a misspelled name too.
     await page.goto(`${base}lawmakers/?q=davidsn`);
     await page.locator('[data-people] a:visible', { hasText: 'Davidson' }).first().waitFor();
-    await page.goto(`${base}search/?q=mufarrige`);
-    await page.locator('.hits a[href*="votes/#vote-"]').first().click();
-    await page.waitForURL(/votes\/#vote-/);
+    await page.goto(`${base}search/?q=mufarrige&in=119`);
+    await page.locator('.hits a[href*="#vote-"]').first().click();
+    await page.waitForURL(/votes\/(?:119\/)?#vote-/);
     assert.equal(await page.locator('tr:target:visible').count(), 1);
     const began = Date.now();
     await page.goto(`${base}search/?q=lending&in=all`);
@@ -120,7 +139,7 @@ try {
     }
     // From a bill to its topic, then through that topic's own bills.
     await page.goto(`${base}bills/119/hr7866/`);
-    await page.click('.rows a[href$="topics/finance-and-financial-sector/"]');
+    await page.click('.rows a[href*="topics/finance-and-financial-sector/"]');
     await page.selectOption('#group', 'law');
     await page.waitForFunction('/^\\d+ found/.test(document.querySelector("[data-count]").textContent)');
     await page.click('.congs a[href$="/118/"]');

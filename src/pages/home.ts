@@ -10,11 +10,11 @@ import { BAR_KEY, listPath, out, page, plural, rows, steps, type Site } from './
 
 const daysBefore = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
 
-/** The week of votes the home page shows: the seven days up to the last recorded vote. */
-export function latestWeek(votes: readonly Vote[]): { from: string; to: string; votes: Vote[] } | undefined {
+/** The week of votes the home page shows: the seven days up to the last recorded vote, none of them before `first`. */
+export function latestWeek(votes: readonly Vote[], first = ''): { from: string; to: string; votes: Vote[] } | undefined {
   const to = votes.reduce((max, v) => (v.date > max ? v.date : max), '');
   if (!to) return undefined;
-  const from = daysBefore(to, 6);
+  const from = [daysBefore(to, 6), first].sort()[1]!;
   return { from, to, votes: votes.filter((v) => v.date >= from && v.date <= to).sort((a, b) => b.date.localeCompare(a.date) || a.chamber.localeCompare(b.chamber) || b.number - a.number) };
 }
 
@@ -82,7 +82,7 @@ export function homePage(site: Site, view: View, earlier: readonly Totals[] = []
   const passed = (c: string): number => lawful.filter((s) => s.steps.some((x) => x.name === c && x.state === 'done')).length;
   const laws = lawful.filter((s) => s.group === 'law').length;
   const held = records.hearings.filter((h) => wasHeld(h) && h.date <= records.asOf);
-  const week = latestWeek(records.votes);
+  const week = latestWeek(records.votes, congressYears(records.congress).start);
   const bills = movingBills(view);
   const featured = featuredHearing(view);
   const recent = held.filter((h) => h.witnesses.length > 0).sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id)).slice(0, 6);
@@ -103,7 +103,7 @@ ${lawmakerDoor(site, records.lawmakers)}</div>
 ${bills.length > 0 && html`<section class="sunk" id="bills"><div class="k band">${top('Bills that moved in the last three weeks', 'Pick one to see how far it got. The most lobbied and most voted on come first.', html`<span class="s">As of ${longDate(records.asOf)}</span>`)}${picker(site, view, bills)}</div></section>`}
 <section class="k band" id="hearings">${top('Who Congress heard from', 'A hearing is where a committee questions people in public.')}
 ${featured && html`<p class="s sub">The newest hearing with a bill, witness papers and a recording all on file:</p><div class="feat"><div><p class="s">${featured.committees[0]}, ${longDate(featured.date)}</p><h3>${featured.title}</h3><p class="soft">${plural(featured.witnesses.length, 'witness', 'witnesses')} on the list, and ${plural(featured.billIds.length, 'bill')} on the agenda.</p><a class="btn" href="${site.base}${hearingPath(featured)}">Open this hearing</a></div><div><ul>${featured.witnesses.slice(0, 6).map((w) => html`<li><b>${w.name}</b><span>${roleOf(w)}</span></li>`)}</ul></div></div>`}
-<h3 class="sub">Latest hearings</h3><ul class="hr">${recent.map((h) => html`<li><span class="s">${shortDate(h.date)}</span><div><b><a href="${site.base}${hearingPath(h)}">${h.title}</a></b><span class="s">${h.committees.join(' and ')}. ${plural(h.witnesses.length, 'witness', 'witnesses')}.</span></div><div class="nw">${out(h.recordings[0]?.url, 'Watch')}</div></li>`)}</ul></section>
+${recent.length ? html`<h3 class="sub">Latest hearings</h3><ul class="hr">${recent.map((h) => html`<li><span class="s">${shortDate(h.date)}</span><div><b><a href="${site.base}${hearingPath(h)}">${h.title}</a></b><span class="s">${h.committees.join(' and ')}. ${plural(h.witnesses.length, 'witness', 'witnesses')}.</span></div><div class="nw">${out(h.recordings[0]?.url, 'Watch')}</div></li>`)}</ul>` : html`<p class="s sub">No hearing with witnesses is on record in this Congress yet.</p>`}</section>
 ${week && html`<section class="sunk" id="votes"><div class="k band">${top('Every recorded vote in the latest week', `${longDate(week.from)} to ${longDate(week.to)}. Some bills pass without a recorded vote, so they aren’t in this list.`, html`<div class="pills" role="group" aria-label="Show" data-filter="week">${['All', 'House', 'Senate', 'Failed'].map((k, i) => html`<button type="button" aria-pressed="${i ? 'false' : 'true'}" data-show="${k}">${k}</button>`)}</div>`)}
 <table class="stk votes" id="week">${VOTE_HEAD}<tbody>${voteRows(site, view, week.votes)}</tbody></table><p class="acts"><button type="button" class="btn o" data-more="week" hidden>Show all votes</button><a class="lk" href="${site.base}votes/">All ${count(records.votes.length)} votes this Congress</a></p></div></section>`}
 ${senatorVotes.length > 0 && html`<section class="k band"><div class="sen"><div><h2>How your senators voted</h2><p class="lead">The latest Senate votes on passing a bill.</p><label for="st">Your state</label><select id="st" data-state>${Object.entries(STATES).map(([k, v]) => html`<option value="${k}">${v}</option>`)}</select><p class="s">A vote shows what a senator did, not why.</p></div><div data-senators><p class="s">Choose a state to see its two senators.</p></div></div></section>`}

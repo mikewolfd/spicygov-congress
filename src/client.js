@@ -137,12 +137,12 @@ for (const form of document.querySelectorAll('[data-list]')) {
   const params = new URLSearchParams(location.search);
   input.value = params.get('q') ?? '';
   if ([...select.options].some((o) => o.value === params.get('group'))) select.value = params.get('group');
-  let [found, shown, words, fixed] = [[], 0, [], ''];
+  let [found, shown, words, fixed, none] = [[], 0, [], '', false];
   const more = () => {
     list.append(...found.slice(shown, shown + 50).map((r) => el('li', {}, el('span', { className: 's' }, day(r.row[3])), el('a', { href: base + r.row[0] }, r.row[1]), el('span', { className: 's' }, because(r, words) || r.row[2]))));
     shown = Math.min(shown + 50, found.length);
     next.hidden = shown >= found.length;
-    note.textContent = fixed + (found.length ? `${count(found.length)} found. ${count(shown)} shown.` : 'Nothing matches. Try fewer words or another choice.');
+    note.textContent = fixed + (found.length ? `${count(found.length)} found. ${count(shown)} shown.` : none ? 'Nothing is on record yet.' : 'Nothing matches. Try fewer words or another choice.');
   };
   let turn = 0;
   const run = async () => {
@@ -150,6 +150,7 @@ for (const form of document.querySelectorAll('[data-list]')) {
     try {
       const rows = await load(form.dataset.list, form.dataset.congress);
       if (mine !== turn) return;
+      none = !rows.length;
       const result = search([rows], input.value.trim());
       found = result.found[0].filter((r) => !select.value || r.row[4] === select.value);
       [words, fixed] = [result.words, correction(result.changed)];

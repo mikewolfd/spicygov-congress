@@ -1,5 +1,5 @@
 /** The page for one lawmaker, and the list of all of them. */
-import { billPath, congressYears, longDate, ordinal, outcome, shortDate, voteQuestion, yearsOf } from '../facts.ts';
+import { billPath, congressYears, longDate, ordinal, outcome, seatedOn, shortDate, voteQuestion, yearsOf } from '../facts.ts';
 import { html, jsonScript, type Html } from '../html.ts';
 import { BALLOT, isDelegate, isSplit, lawmakerPath, onBill, ownParty, PLACES, seatOf, service, tenure, type Cast, type Chapter, type SponsoredBill } from '../lawmakers.ts';
 import type { Lawmaker, Vote } from '../model.ts';
@@ -60,7 +60,7 @@ export interface Written extends Chapter { castRows: Html; }
 
 /** `chapters` holds each Congress they served in, the newest first. */
 export function lawmakerPage(site: Site, m: Lawmaker, chapters: readonly Written[]): string {
-  const { term, serving, until } = service(m, site.asOf);
+  const { term, serving, until } = service(m, seatedOn(site.current, site.asOf));
   const [now, ...before] = chapters;
   const when = `in ${thisOr(site, now!.congress)}`;
   const voted = chapters.filter((c) => c.could);
@@ -72,7 +72,7 @@ export function lawmakerPage(site: Site, m: Lawmaker, chapters: readonly Written
 
   const body = html`<div class="k ph">${crumb(site, 'Lawmakers', 'lawmakers/', m.name)}
 <p class="num">${serving ? '' : 'Former '}${serving ? seat : seat[0]!.toLowerCase() + seat.slice(1)}, ${term.party}</p><h1>${m.name}</h1>
-${rows(['Time in office', tenure(m, site.asOf)], [`Introduced ${when}`, introduced(now!)], [`Votes ${when}`, voting(now!)],
+${rows(['Time in office', tenure(m, seatedOn(site.current, site.asOf))], [`Introduced ${when}`, introduced(now!)], [`Votes ${when}`, voting(now!)],
     now!.signedOn > 0 && ['Signed on to', `${plural(now!.signedOn, 'bill or resolution', 'bills and resolutions')} introduced by others.`])}</div>
 <div class="rule"><div class="k pg"><div>
 <section id="votes"><h2>How they voted</h2>${shown
@@ -114,15 +114,15 @@ export const lawmakerIndex = (all: readonly Lawmaker[], asOf: string): IndexRow[
 };
 
 export function lawmakersPage(site: Site, all: readonly Lawmaker[]): string {
-  const { serving, former } = inOrder(all, site.asOf);
+  const { serving, former } = inOrder(all, seatedOn(site.current, site.asOf));
   const states = [...new Set(all.map((m) => m.terms[0]!.state))].sort((a, b) => place(a).localeCompare(place(b)));
   const list = (items: readonly Lawmaker[]): Html => html`<ul class="reclist people" data-people>${items.map((m) => {
-    const { term, until } = service(m, site.asOf);
+    const { term, until } = service(m, seatedOn(site.current, site.asOf));
     return html`<li data-place="${term.state}" data-chamber="${term.chamber}"${term.chamber === 'House' && html` data-district="${String(term.district ?? '')}"`}${m.nickname && html` data-also="${m.nickname}"`}><span class="s">${place(term.state)}</span><a href="${site.base}${lawmakerPath(m.id)}">${m.name}</a><span class="s">${seatOf(term).replace(/ for (?:.*’s (.*)|.*)$/, (_, d?: string) => (d ? `, ${d}` : ''))}. ${term.party}${until && `. Until ${shortDate(until)}`}</span></li>`;
   })}</ul>`;
   const body = html`<div class="k band"><h1>Find your lawmakers</h1><p class="lead">See how they voted and what they introduced. Each state has two senators, and each district has one representative. Your ZIP code usually tells you which one is yours. If it’s split between districts, ${out(FIND_YOURS, 'look up your street address', '')} on the House’s site. A seat with nobody listed was empty, or its new holder isn’t in our records yet.</p>
 <form class="filters" data-lawmakers data-next="${String(congressYears(site.congress).end.slice(0, 4))}" data-house="${FIND_YOURS}" hidden><div><label for="find">ZIP code or name</label><input id="find" type="search" autocomplete="off"></div><div><label for="state">State or territory</label><select id="state"><option value="">All</option>${states.map((s) => html`<option value="${s}">${place(s)}</option>`)}</select></div><div><label for="chamber">Chamber</label><select id="chamber"><option value="">Both</option><option>House</option><option>Senate</option></select></div></form>
-<p class="s after" data-count aria-live="polite">${plural(serving.length, 'lawmaker')} in office as of ${longDate(site.asOf)}.</p>
+<p class="s after" data-count aria-live="polite">${plural(serving.length, 'lawmaker')} in office as of ${longDate(seatedOn(site.current, site.asOf))}.</p>${site.ended && html`<p class="s">The ${ordinal(site.congress + 1)} Congress began on ${longDate(congressYears(site.congress).end)}. Its new members and district lines aren’t here yet.</p>`}
 ${list(serving)}
 ${former.length > 0 && html`<section class="gone"><h2>No longer in Congress</h2><p class="lead">They held a seat at some point since ${yearsOf(site.congresses.at(-1)!).slice(0, 4)}.</p>${list(former)}</section>`}<button type="button" class="btn o after" data-everyone hidden>Show all ${count(all.length)}</button></div>`;
   return page(site, { title: 'Find your lawmakers | SpicyGov Congress', description: 'Every senator and representative since 2019, with how they voted and what they introduced.', path: 'lawmakers/', nav: 'Lawmakers', body });
@@ -130,6 +130,6 @@ ${former.length > 0 && html`<section class="gone"><h2>No longer in Congress</h2>
 
 /** The way in from the home page. */
 export const lawmakerDoor = (site: Site, all: readonly Lawmaker[]): Html => {
-  const { serving } = inOrder(all, site.asOf);
+  const { serving } = inOrder(all, seatedOn(site.current, site.asOf));
   return html`<div><h2>Start with your lawmakers</h2><p class="soft">See how your senators and representative voted and what they introduced.</p><form class="yours" action="${site.base}lawmakers/"><label for="yours">Your ZIP code</label><input id="yours" name="q" inputmode="numeric" autocomplete="postal-code" maxlength="10" required><button type="submit" class="btn">Find them</button></form><a class="lk" href="${site.base}lawmakers/">All ${plural(serving.length, 'lawmaker')}</a></div>`;
 };

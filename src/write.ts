@@ -4,7 +4,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { billPath, hearingPath } from './facts.ts';
+import { billPath, hearingPath, seatedOn } from './facts.ts';
 import { chaptersOf, lawmakerPath, votesIn } from './lawmakers.ts';
 import type { Lawmaker, Records } from './model.ts';
 import { llmsText, tables } from './pages/ai.ts';
@@ -153,7 +153,7 @@ export class SiteWriter {
       const zips = zipGroups(readZips(), current);
       for (const [prefix, group] of zips) this.#put(`data/zips/${prefix}.json`, JSON.stringify(group));
       this.#put('lawmakers/index.html', lawmakersPage(site, everyone));
-      this.#put('data/lawmakers.json', JSON.stringify(lawmakerIndex(everyone, asOf)));
+      this.#put('data/lawmakers.json', JSON.stringify(lawmakerIndex(everyone, seatedOn(current, asOf))));
       for (const { person, chapters } of people) this.#put(`${lawmakerPath(person.id)}index.html`, lawmakerPage(site, person, chapters.sort((a, b) => b.congress - a.congress)));
       this.#put('index.html', homePage(site, view, [...this.#totals].sort((a, b) => b.congress - a.congress)));
       this.#put('search/index.html', searchPage(site));
