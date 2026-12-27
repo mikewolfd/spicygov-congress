@@ -5,7 +5,7 @@ import { html, type Html } from '../html.ts';
 import type { Ballot, Bill, Vote } from '../model.ts';
 import type { View } from '../view.ts';
 import { memberText, PARTY_PLURAL, timeline } from './bill.ts';
-import { bar, congressLinks, crumb, folded, listPath, out, page, plural, rows, withLaws, type Site } from './layout.ts';
+import { bar, congressLinks, crumb, folded, listPath, out, page, plural, rows, withLaw, type Site } from './layout.ts';
 
 const VERDICT: Record<Check['verdict'], string> = { agrees: 'Agrees', differs: 'Differs', none: 'No data' };
 const partyName = (party: string): string => PARTY_PLURAL[party] ?? 'No party on record';
@@ -28,7 +28,7 @@ function certainty(view: View, f: Finding, bill?: Bill): Html {
   const n = (verdict: Check['verdict']): number => checks.filter((c) => c.verdict === verdict).length;
   const [agree, differ, none] = [n('agrees'), n('differs'), n('none')];
   return html`<section><h2>How sure are we?</h2><p class="lead">One record can hold a mistake, so we recount the votes, test the result against the rule and compare it with the bill’s history when there is one. ${agree} of ${checks.length} checks agree.${differ ? ` ${differ} ${differ === 1 ? 'differs' : 'differ'}, so open the official record before you cite this.` : ''}${none ? ` For ${none}, we have nothing to compare.` : ''}</p>
-<ul class="checks">${checks.map((c) => html`<li><b class="v ${c.verdict}">${VERDICT[c.verdict]}</b><div><h3>${c.source}</h3><p class="soft">${withLaws(c.text)}</p></div></li>`)}</ul></section>`;
+<ul class="checks">${checks.map((c) => html`<li><b class="v ${c.verdict}">${VERDICT[c.verdict]}</b><div><h3>${c.source}</h3><p class="soft">${bill ? withLaw(c.text, bill) : c.text}</p></div></li>`)}</ul></section>`;
 }
 
 /** What the records can't settle. Each line names a real gap for this finding. */
@@ -62,8 +62,8 @@ function since(view: View, f: Finding, bill?: Bill): Html {
       : html`<p class="lead">No later vote ${f.kind === 'rejected' ? 'on this nominee ' : ''}is on record. ${f.kind === 'rejected' && 'The Senate can vote again, and the president can name someone else.'}</p>`}</section>`;
   }
   const actions = timeline(bill.actions).filter((a) => a.date > f.date).reverse();
-  return html`<section><h2>What happened next</h2><p class="lead">${withLaws(view.standings.get(bill.id)!.sentence)}</p>${actions.length
-    ? folded(actions, 6, `Show all ${actions.length} later steps`, (items) => html`<ol class="tl">${items.map((a) => html`<li><span class="s">${shortDate(a.date)}</span><p class="soft">${withLaws(a.text)}</p></li>`)}</ol>`)
+  return html`<section><h2>What happened next</h2><p class="lead">${withLaw(view.standings.get(bill.id)!.sentence, bill)}</p>${actions.length
+    ? folded(actions, 6, `Show all ${actions.length} later steps`, (items) => html`<ol class="tl">${items.map((a) => html`<li><span class="s">${shortDate(a.date)}</span><p class="soft">${withLaw(a.text, bill)}</p></li>`)}</ol>`)
     : html`<p class="s after">No later step is on record.</p>`}</section>`;
 }
 

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { html, safeUrl } from '../src/html.ts';
 import { gaps } from '../src/pages/hearing.ts';
-import { withLaws } from '../src/pages/layout.ts';
+import { withLaw } from '../src/pages/layout.ts';
 import { SiteWriter } from '../src/write.ts';
 import { earlier, hearing, records } from './records.ts';
 
@@ -94,7 +94,7 @@ test('every public law number opens the law', () => {
     const text = read(path).replace(/<script[\s\S]*?<\/script>|<head>[\s\S]*?<\/head>|<a [^>]*>[\s\S]*?<\/a>/g, '');
     assert.doesNotMatch(text, /Public Law (?:No: ?)?\d/, path);
   }
-  assert.equal(withLaws('Became Private Law No: 118-1. <b>').text, 'Became Private Law No: 118-1. &lt;b&gt;');
+  assert.equal(withLaw('Became Private Law No: 118-1. <b>', {}).text, 'Became Private Law No: 118-1. &lt;b&gt;');
 });
 test('the home page shows findings straight after search', () => {
   const home = read('index.html');

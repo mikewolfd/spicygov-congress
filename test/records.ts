@@ -23,6 +23,7 @@ export const lending = bill({
   lobbying: { groups: 1, list: [{ client: 'Example & Sons <Bankers>', filings: 2, latest: '2026-10-20', text: 'H.R. 7866, American Lending Fairness Act', url: 'https://lda.senate.gov/filings/public/filing/x/print/' }] },
 });
 export const files = bill({
+  law: { number: '119-164', published: true, url: 'https://www.congress.gov/119/plaws/publ164/PLAW-119publ164.pdf' },
   type: 'hr', number: 185, title: 'Epstein Files Transparency Act II', introduced: '2025-01-03',
   actions: [
     { date: '2025-01-03', text: 'Introduced in House' },

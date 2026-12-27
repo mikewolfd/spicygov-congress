@@ -2,6 +2,7 @@
 import { Catalog, type Row } from './ddk.ts';
 import { canBeLaw, congressYears, dayWithin, decode, isPassage, SIGNING_DAYS, STATES } from './facts.ts';
 import { standsOut } from './findings.ts';
+import { findLaws } from './laws.ts';
 import { lobbyingByBill, plainTitle } from './lobbying.ts';
 import { ballotOf, hasSides, PARTY_NAME, seatIn, votesIn } from './lawmakers.ts';
 import type { Action, Ballot, Ballots, Bill, Chamber, Hearing, HearingDocument, Lawmaker, Member, Records, SenatorVotes, Term, TextVersion, Vote, VotingRecord, Witness } from './model.ts';
@@ -12,6 +13,12 @@ const some = (v: unknown): string | undefined => text(v) || undefined;
 const list = (v: unknown): Struct[] => (Array.isArray(v) ? v as Struct[] : []);
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(text).filter(Boolean) : []);
 const dayOf = (v: unknown): string | undefined => /^\d{4}-\d{2}-\d{2}/.exec(v instanceof Date ? v.toISOString() : text(v))?.[0];
+const EASTERN = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
+/** Law texts are stamped with the last second of a day in Washington, which is the next day in the table's own clock. */
+export const washingtonDay = (v: unknown): string | undefined => {
+  const stamp = v instanceof Date ? v.toISOString() : text(v);
+  return /T0[34]:59:59/.test(stamp) ? EASTERN.format(new Date(stamp)) : dayOf(stamp);
+};
 const titleCase = (v: string): string => v.charAt(0).toUpperCase() + v.slice(1);
 
 function push<K, V>(map: Map<K, V[]>, key: K, value: V): void {
@@ -79,7 +86,7 @@ export function billsFrom(t: Tables, congress: number, today: string): Bill[] {
     const bill = bills.get(text(row.bill_id));
     if (!bill) continue;
     const pack = text(row.package_id);
-    const date = day(row.version_date) ?? '';
+    const date = day(washingtonDay(row.version_date)) ?? '';
     const version: TextVersion = { code: text(row.version_code), name: text(row.label), date, ...(pack ? { url: `https://www.congress.gov/${congress}/bills/${bill.type}${bill.number}/${pack}.pdf` } : {}) };
     if (!bill.versions.some((v) => v.name === version.name && v.date === version.date)) bill.versions.push(version);
   }
@@ -490,7 +497,8 @@ export async function loadRecords({ gov, archive, congress, newest, today, cache
     estimates: await gov.rows('cbo_cost_estimates', ['bill_id', 'publication_id', 'pub_date', 'title'], byBill),
   };
   const bills = billsFrom(tables, congress, today);
-  log(`${bills.length} bills`);
+  const { laws, asked, waiting } = await findLaws(bills, today);
+  log(`${bills.length} bills, ${laws} public laws. Asked for the text of ${asked}${waiting.length ? `, and not out yet: ${waiting.join(', ')}` : ''}`);
 
   const votes = votesFrom(await gov.rows('roll_call_votes', ['vote_id', 'congress', 'chamber', 'roll_number', 'vote_day', 'question', 'result', 'yea', 'nay', 'bill_id', 'vote_desc', 'vote_title', 'majority_requirement', 'documents', 'source_url'], ofCongress), congress, today);
   const passage = senatePassage(votes);

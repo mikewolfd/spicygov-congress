@@ -2,7 +2,7 @@ import { html, raw, safeUrl, type Html } from '../html.ts';
 import type { Standing } from '../facts.ts';
 import { congressYears, longDate, ordinal, yearsOf } from '../facts.ts';
 import { lawmakerPath } from '../lawmakers.ts';
-import type { Vote } from '../model.ts';
+import type { Bill, Vote } from '../model.ts';
 import type { View } from '../view.ts';
 import { tieBroken, votesNeeded } from '../facts.ts';
 
@@ -73,17 +73,13 @@ export function out(url: string | undefined, label: string, className = 'lk'): H
   return safe ? html`<a class="${className}" href="${safe}">${label}</a>` : undefined;
 }
 
-/** The text of a public law. */
-export const lawUrl = (congress: string, number: string): string => `https://www.congress.gov/${congress}/plaws/publ${number}/PLAW-${congress}publ${number}.pdf`;
-/** The same text, with each public law's number opening the law. */
-export function withLaws(text: string): Html {
-  const parts: Html[] = [];
-  let done = 0;
-  for (const m of text.matchAll(/\bPublic Law (\d+)-(\d+)|(?<=\bPublic Law No: ?)(\d+)-(\d+)/g)) {
-    parts.push(html`${text.slice(done, m.index)}${out(lawUrl(m[1] ?? m[3]!, m[2] ?? m[4]!), m[0], '')}`);
-    done = m.index + m[0].length;
-  }
-  return html`${parts}${text.slice(done)}`;
+/** The same text, with the bill's public law number opening the law. */
+export function withLaw(text: string, { law }: Pick<Bill, 'law'>): Html {
+  const at = law?.url ? text.indexOf(law.number) : -1;
+  if (at < 0) return html`${text}`;
+  const from = text.endsWith('Public Law ', at) ? at - 'Public Law '.length : at;
+  const to = at + law!.number.length;
+  return html`${text.slice(0, from)}${out(law!.url, text.slice(from, to), '')}${text.slice(to)}`;
 }
 
 export const rows = (...pairs: ([string, Html | string] | false | undefined)[]): Html =>
