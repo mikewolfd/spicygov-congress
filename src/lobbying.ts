@@ -4,15 +4,23 @@ import { join } from 'node:path';
 import type { Catalog, Row } from './ddk.ts';
 import type { Lobbying } from './model.ts';
 
-/** The "s" of "the City's 2026 priorities" and of "U. S. 2026" is not the Senate's. */
-const BILL = /(?<![A-Za-z0-9.]|[A-Za-z0-9.][’'‘`´]|\bU\. )(H\.?\s?R\.?|S\.?|H\.?\s?J\.?\s?Res\.?|S\.?\s?J\.?\s?Res\.?|H\.?\s?Con\.?\s?Res\.?|S\.?\s?Con\.?\s?Res\.?|H\.?\s?Res\.?|S\.?\s?Res\.?)\s*(?:No\.?\s*)?(\d{1,5})\b(?!\s*(?:million|billion|%))/gi;
+const BILL = /(?<![A-Za-z0-9.]|\bU\. )(H\.?\s?R\.?|S\.?|H\.?\s?J\.?\s?Res\.?|S\.?\s?J\.?\s?Res\.?|H\.?\s?Con\.?\s?Res\.?|S\.?\s?Con\.?\s?Res\.?|H\.?\s?Res\.?|S\.?\s?Res\.?)\s*(?:No\.?\s*)?(\d{1,5})\b(?!\s*(?:million|billion|%))/gi;
+/** Where a text writes a bill's number. A small "s" is often something else: "the City's 2026 priorities", "401(k)s. 27", "s. 301 tariffs". */
+function* billsIn(text: string): Generator<RegExpExecArray> {
+  for (const m of text.matchAll(BILL)) {
+    const end = m.index + m[0].length;
+    if (m[1]!.startsWith('s') && (/[’'‘`´]$|\([a-z]\)$/.test(text.slice(0, m.index))
+      || (/^(?:201|232|301|337)$/.test(m[2]!) && /\b(?:tariffs?|trade|section|investigations?)\b/i.test(text.slice(Math.max(0, m.index - 60), end + 60))))) continue;
+    yield m;
+  }
+}
 /** Bill numbers start again with every Congress, and filings often name the one they mean. */
 const CONGRESS = /\b(1[0-2]\d)(?:th|st|nd|rd)\b/i;
 
 /** The bills a filing's text names, leaving out any it places in another Congress. */
 export function billsNamed(text: string, congress: number): string[] {
   const found = new Set<string>();
-  for (const m of text.matchAll(BILL)) {
+  for (const m of billsIn(text)) {
     const after = text.slice(m.index + m[0].length, m.index + m[0].length + 60).split(/[;\n]/)[0]!;
     const stated = CONGRESS.exec(after);
     if (stated && Number(stated[1]) !== congress) continue;
@@ -35,7 +43,7 @@ export function namesAnother(description: string, bill: string, titles: readonly
   const [, type, number] = bill.split('-');
   const known = new Set(titles.flatMap(wordsOf));
   let other = false;
-  for (const m of flat.matchAll(BILL)) {
+  for (const m of billsIn(flat)) {
     if (m[1]!.toLowerCase().replace(/[^a-z]/g, '') !== type || String(Number(m[2])) !== number) continue;
     const title = /^[\s,:\-–—("“]*((?:the )?[A-Z][A-Za-z'’&,\- ]{3,100}? Act)\b/.exec(flat.slice(m.index + m[0].length))?.[1];
     // Some filings put the name first: "CIRCUIT Act HR 4128".
@@ -74,7 +82,7 @@ export function misnumbered(description: string, bill: string, titles: readonly 
   if (titles.every((t) => /^(?:to|an? (?:bill|act)) /i.test(t))) return undefined;
   const known = new Set(titles.flatMap(wordsOf).filter((w) => w === 'appropriations' || !COMMON.has(w)));
   let found: 'slip' | 'other' | undefined;
-  for (const m of flat.matchAll(BILL)) {
+  for (const m of billsIn(flat)) {
     if (m[1]!.toLowerCase().replace(/[^a-z]/g, '') !== type || String(Number(m[2])) !== number) continue;
     const end = m.index + m[0].length;
     const before = flat.slice(Math.max(0, m.index - 160), m.index).split(';').at(-1)!;
@@ -98,7 +106,7 @@ export function whichCongress(description: string, bill: string, titles: readonl
   const [congress, type, number] = bill.split('-');
   const near = new Set<string>();
   let enacted = false;
-  for (const m of description.matchAll(BILL)) {
+  for (const m of billsIn(description)) {
     if (m[1]!.toLowerCase().replace(/[^a-z]/g, '') !== type || String(Number(m[2])) !== number) continue;
     const end = m.index + m[0].length;
     const after = description.slice(end, end + 130).replace(TWIN_AFTER, '').slice(0, 110).split(NEXT_BILL)[0]!;
@@ -127,7 +135,7 @@ export type LobbyingByBill = Record<string, { groups: number; list: Lobbying[] }
 /** The most filings first. A page lists this many groups and states the total. */
 export const GROUPS_LISTED = 60;
 /** Raise this when the rules above change, so saved results are worked out again. */
-const RULES = 10;
+const RULES = 11;
 
 const text = (v: unknown): string => String(v ?? '').trim();
 /** Filings give most client names in capitals. They are shown as filed. */
@@ -204,7 +212,7 @@ export function around(description: string, bill: string, size = 240): string {
   const flat = description.replace(/\s+/g, ' ');
   if (flat.length <= size) return flat;
   const [, type, number] = bill.split('-');
-  const at = [...flat.matchAll(BILL)].find((m) => m[1]!.toLowerCase().replace(/[^a-z]/g, '') === type && m[2] === number)?.index ?? 0;
+  const at = [...billsIn(flat)].find((m) => m[1]!.toLowerCase().replace(/[^a-z]/g, '') === type && m[2] === number)?.index ?? 0;
   const from = Math.max(0, Math.min(at - 80, flat.length - size));
   return `${from ? '…' : ''}${flat.slice(from, from + size).replace(from ? /^\S*\s/ : /^/, '')}${from + size < flat.length ? '…' : ''}`;
 }

@@ -109,7 +109,7 @@ export function inOrder(all: readonly Lawmaker[], asOf: string): { serving: Lawm
 /** In the form of the other search indexes. */
 export const lawmakerIndex = (all: readonly Lawmaker[], asOf: string): IndexRow[] => {
   const { serving, former } = inOrder(all, asOf);
-  const row = (m: Lawmaker, group: string): IndexRow => [lawmakerPath(m.id), m.name, `${group === 'former' ? 'Former ' : ''}${group === 'former' ? seatOf(m.terms[0]!).replace(/^./, (c) => c.toLowerCase()) : seatOf(m.terms[0]!)}, ${m.terms[0]!.party}`, '', group, [m.id, m.terms[0]!.state, m.nickname].filter(Boolean).join(' ')];
+  const row = (m: Lawmaker, group: string): IndexRow => [lawmakerPath(m.id), m.name, `${group === 'former' ? 'Former ' : ''}${group === 'former' ? seatOf(m.terms[0]!).replace(/^./, (c) => c.toLowerCase()) : seatOf(m.terms[0]!)}, ${m.terms[0]!.party}`, '', group, [m.id, m.terms[0]!.state, m.nickname, m.name.includes(m.lastName) ? undefined : m.lastName].filter(Boolean).join(' ')];
   return [...serving.map((m) => row(m, 'serving')), ...former.map((m) => row(m, 'former'))];
 };
 
