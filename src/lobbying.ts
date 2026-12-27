@@ -4,9 +4,10 @@ import { join } from 'node:path';
 import type { Catalog, Row } from './ddk.ts';
 import type { Lobbying } from './model.ts';
 
-const BILL = /(?<![A-Za-z0-9.])(H\.?\s?R\.?|S\.?|H\.?\s?J\.?\s?Res\.?|S\.?\s?J\.?\s?Res\.?|H\.?\s?Con\.?\s?Res\.?|S\.?\s?Con\.?\s?Res\.?|H\.?\s?Res\.?|S\.?\s?Res\.?)\s*(?:No\.?\s*)?(\d{1,5})\b(?!\s*(?:million|billion|%))/gi;
+/** The "s" of "the City's 2026 priorities" and of "U. S. 2026" is not the Senate's. */
+const BILL = /(?<![A-Za-z0-9.]|[A-Za-z0-9.][’'‘`´]|\bU\. )(H\.?\s?R\.?|S\.?|H\.?\s?J\.?\s?Res\.?|S\.?\s?J\.?\s?Res\.?|H\.?\s?Con\.?\s?Res\.?|S\.?\s?Con\.?\s?Res\.?|H\.?\s?Res\.?|S\.?\s?Res\.?)\s*(?:No\.?\s*)?(\d{1,5})\b(?!\s*(?:million|billion|%))/gi;
 /** Bill numbers start again with every Congress, and filings often name the one they mean. */
-const CONGRESS = /\b(1[01]\d)(?:th|st|nd|rd)\b/i;
+const CONGRESS = /\b(1[0-2]\d)(?:th|st|nd|rd)\b/i;
 
 /** The bills a filing's text names, leaving out any it places in another Congress. */
 export function billsNamed(text: string, congress: number): string[] {
@@ -102,7 +103,7 @@ export function whichCongress(description: string, bill: string, titles: readonl
     const end = m.index + m[0].length;
     const after = description.slice(end, end + 130).replace(TWIN_AFTER, '').slice(0, 110).split(NEXT_BILL)[0]!;
     const before = description.slice(Math.max(0, m.index - 100), m.index).replace(TWIN_BEFORE, '').slice(-80).split(/[;\n]|\d{3,5}/).at(-1)!;
-    const law = /\b(?:P\.?\s?L\.?|public law)\s*(?:no\.?\s*)?(1[01]\d)-\d/i.exec(after);
+    const law = /\b(?:P\.?\s?L\.?|public law)\s*(?:no\.?\s*)?(1[0-2]\d)-\d/i.exec(after);
     if (law && law[1] !== congress) enacted = true;
     for (const w of wordsOf(`${before} ${after}`)) near.add(w);
   }
@@ -115,13 +116,18 @@ export function whichCongress(description: string, bill: string, titles: readonl
   }) ? 'earlier' : 'unsaid';
 }
 
-interface Filing { client: string; posted: string; url: string; period: string; }
+interface Filing { client: string; posted: string; url: string; registration: boolean; }
+/** RR registers a client and RA amends that. Every other type reports a quarter's work. */
+export const isRegistration = (type: string): boolean => /^R/i.test(type);
+/** An amended report repeats the one it replaces, so the newest counts. A registration never replaces a report, even when it is filed later. */
+export const replaces = (filing: Pick<Filing, 'posted' | 'registration'>, known?: Pick<Filing, 'posted' | 'registration'>): boolean =>
+  !known || (filing.registration === known.registration ? filing.posted > known.posted : known.registration);
 export type LobbyingByBill = Record<string, { groups: number; list: Lobbying[] }>;
 
 /** The most filings first. A page lists this many groups and states the total. */
 export const GROUPS_LISTED = 60;
 /** Raise this when the rules above change, so saved results are worked out again. */
-const RULES = 9;
+const RULES = 10;
 
 const text = (v: unknown): string => String(v ?? '').trim();
 /** Filings give most client names in capitals. They are shown as filed. */
@@ -132,18 +138,15 @@ export async function lobbyingByBill(gov: Catalog, congress: number, years: numb
   const saved = join(cache, `lobbying-${key}.json`);
   if (existsSync(saved)) return JSON.parse(readFileSync(saved, 'utf8')) as LobbyingByBill;
 
-  // An amended filing repeats the one it replaces, so keep only the newest for each quarter.
   const newest = new Map<string, { id: string; filing: Filing }>();
-  const columns = ['filing_uuid', 'filing_year', 'filing_period', 'dt_posted', 'registrant_id', 'client_id', 'client_name', 'url'];
+  const columns = ['filing_uuid', 'filing_year', 'filing_period', 'filing_type', 'dt_posted', 'registrant_id', 'client_id', 'client_name', 'url'];
   for await (const batch of gov.batches('lobbying_filings', columns)) {
     for (const row of batch) {
       if (!years.includes(Number(row.filing_year))) continue;
       const posted = row.dt_posted instanceof Date ? row.dt_posted.toISOString() : text(row.dt_posted);
       const quarter = [row.registrant_id, row.client_id, row.filing_year, row.filing_period].map(text).join('|');
-      const known = newest.get(quarter);
-      if (!known || known.filing.posted < posted) {
-        newest.set(quarter, { id: text(row.filing_uuid), filing: { client: text(row.client_name), posted, url: text(row.url), period: quarter } });
-      }
+      const filing: Filing = { client: text(row.client_name), posted, url: text(row.url), registration: isRegistration(text(row.filing_type)) };
+      if (replaces(filing, newest.get(quarter)?.filing)) newest.set(quarter, { id: text(row.filing_uuid), filing });
     }
   }
   const filings = new Map([...newest.values()].map(({ id, filing }) => [id, filing]));

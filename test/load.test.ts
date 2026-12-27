@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { around, billsNamed, misnumbered, namesAnother, plainTitle, slip } from '../src/lobbying.ts';
-import { bestSource, billsFrom, hearingsFrom, memberFrom, titlesOf, votesFrom, withoutTitle, meetingType, withoutMarks } from '../src/load.ts';
+import { around, billsNamed, isRegistration, misnumbered, namesAnother, plainTitle, replaces, slip } from '../src/lobbying.ts';
+import { houseNeeds, bestSource, billsFrom, hearingsFrom, memberFrom, titlesOf, votesFrom, withoutTitle, meetingType, withoutMarks } from '../src/load.ts';
 
 const TODAY = '2026-12-25';
 const NONE = { members: [], actions: [], cosponsors: [], versions: [], summaries: [], estimates: [] };
@@ -52,13 +52,32 @@ test('documents join by position, replaced witness rows are dropped, and times a
   assert.deepEqual([hearing!.start, hearing!.committees, hearing!.billIds], ['10:00 a.m.', ['House Financial Services Committee'], ['119-hr-7866']]);
   assert.equal(bestSource([]), undefined);
 });
+test('the House needs two-thirds to expel a member or change the Constitution', () => {
+  const agree = 'On Agreeing to the Resolution';
+  assert.equal(houseNeeds(agree, 'Providing for the expulsion of Representative George Santos from the United States House of Representatives'), '2/3');
+  assert.equal(houseNeeds('On Passage', 'Proposing an amendment to the Constitution of the United States'), '2/3');
+  assert.equal(houseNeeds('On Motion to Suspend the Rules and Pass', 'Any Act'), '2/3');
+  assert.equal(houseNeeds(agree, 'whether sufficient grounds exist to exercise its Constitutional power to impeach'), '1/2');
+  assert.equal(houseNeeds('On Ordering the Previous Question', 'Providing for the expulsion of Representative George Santos'), '');
+});
 test('a filing names a bill only when its words say so', () => {
   assert.deepEqual(billsNamed('Consumer finance; H.R. 7866 - the American Lending Fairness Act. S.3889 and S. J. Res. 12', 119), ['119-hr-7866', '119-s-3889', '119-sjres-12']);
   assert.deepEqual(billsNamed('U.S. 2026 budget; H.R. 1234 (118th Congress); FY2027; $5 million for S. 5 million', 119), []);
   assert.deepEqual(billsNamed('H.R. 1, One Big Bill (119th Congress)', 119), ['119-hr-1']);
+  // From filings: the s of a possessive is not the Senate's.
+  assert.deepEqual(billsNamed('the City’s 2026 priorities; the City\'s 2026 agenda; U. S. 2026 plans', 119), []);
+  assert.deepEqual(billsNamed('FY27 appropriations, S. 2026, and \'S. 5\'', 119), ['119-s-2026', '119-s-5']);
+  assert.deepEqual([billsNamed('H.R. 1 (120th Congress)', 119), billsNamed('H.R. 1 (120th Congress)', 120)], [[], ['120-hr-1']]);
   assert.match(around(`${'word '.repeat(100)}H.R. 7866 lending ${'word '.repeat(100)}`, '119-hr-7866'), /^….*H\.R\. 7866 lending/);
 });
 
+test('a registration filed later in the quarter does not replace the report', () => {
+  const [report, amended, registration] = [{ posted: '2026-04-10', registration: isRegistration('Q1') }, { posted: '2026-04-20', registration: isRegistration('1A') }, { posted: '2026-05-01', registration: isRegistration('RR') }];
+  assert.ok(!replaces(registration, report));
+  assert.ok(replaces(report, registration));
+  assert.ok(replaces(amended, report) && !replaces(report, amended));
+  assert.ok(replaces(registration));
+});
 test('a filing that gives the number another title is about another bill', () => {
   const titles = ['To codify Executive Order 14319 relating to preventing woke AI'];
   assert.ok(namesAnother('H. R. 4873 Food Supply Chain Capacity and Resiliency Act', '119-hr-4873', titles));

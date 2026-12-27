@@ -113,6 +113,13 @@ export const withoutTitle = (summary: string): string =>
     // A title can be split in two, which leaves "of 2025" behind.
     .replace(/^(?:\s|<[^>]+>)*(?:of )?(?:19|20)\d\d\b(?=\s*(?:<|This|The|A))(?:\s|<[^>]+>)*/, '');
 
+/** The share of votes a House question needs. The House leaves it out of its data, so this follows the Constitution and the House's rules. */
+export function houseNeeds(question: string, description: string): '2/3' | '1/2' | '' {
+  if (/suspend the rules|objections of the president/i.test(question)) return '2/3';
+  if (!isPassage({ question })) return '';
+  return /^proposing an amendment to the constitution\b|\b(?:expulsion of|expelling) (?:representative|delegate|resident commissioner|the honorable)\b/i.test(description) ? '2/3' : '1/2';
+}
+
 export function votesFrom(rows: Row[], congress: number, today: string): Vote[] {
   return rows.flatMap((row): Vote[] => {
     const date = dayWithin(row.vote_day, congress, today);
@@ -123,9 +130,7 @@ export function votesFrom(rows: Row[], congress: number, today: string): Vote[] 
     // The Senate files "accept the House's changes" as a plain motion, and names it in the title.
     const question = chamber === 'Senate' && /^on the motion$/i.test(asked) && /^motion to concur\b/i.test(about) ? about : asked;
     const document = list(row.documents)[0];
-    // The House leaves the rule out. These two questions always need two-thirds there.
-    const required = text(row.majority_requirement)
-      || (chamber === 'House' ? /suspend the rules|objections of the president/i.test(question) ? '2/3' : isPassage({ question }) && !/constitution/i.test(text(row.vote_desc)) ? '1/2' : '' : '');
+    const required = text(row.majority_requirement) || (chamber === 'House' ? houseNeeds(question, text(row.vote_desc)) : '');
     return [{
       id: text(row.vote_id), chamber, number: Number(row.roll_number), date, question, required,
       subject: text(row.vote_desc) || text(document?.title) || text(row.vote_title), result: text(row.result), yes: Number(row.yea), no: Number(row.nay),
