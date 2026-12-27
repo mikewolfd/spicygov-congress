@@ -30,6 +30,8 @@ export interface Bill {
   policyArea?: string;
   summary?: Summary;
   actions: Action[];
+  /** Set for a public law. Until the law's own text is out, `published` is false and `url` opens the final bill. */
+  law?: { number: string; published: boolean; url?: string };
   cosponsors: Member[];
   versions: TextVersion[];
   /** Every group is counted, and the ones with the most filings are listed. */

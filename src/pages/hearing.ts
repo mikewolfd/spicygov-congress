@@ -2,7 +2,7 @@ import { billLabel, billPath, hearingPath, longDate, ordinal, shortDate, wasHeld
 import { html, safeUrl, type Html } from '../html.ts';
 import type { Hearing, Witness } from '../model.ts';
 import { roleOf, type View } from '../view.ts';
-import { askButton, crumb, folded, lawmakerName, listPath, out, page, plural, rows, type Site } from './layout.ts';
+import { askButton, crumb, folded, lawmakerName, listPath, out, page, plural, rows, withLaw, type Site } from './layout.ts';
 
 export const isHearing = (h: Hearing): boolean => /hearing/i.test(h.type);
 
@@ -24,7 +24,7 @@ export function gaps(h: Hearing): string[] {
 
 function billRow(site: Site, view: View, h: Hearing): Html {
   const linked = h.billIds.map((id) => view.bills.get(id)).filter((b) => b !== undefined);
-  return folded(linked, 6, `Show all ${linked.length} bills`, (items) => html`<ul class="plain">${items.map((b) => html`<li><a href="${site.base}${billPath(b)}">${b.title}, ${billLabel(b)}</a>. ${view.standings.get(b.id)!.sentence}</li>`)}</ul>`);
+  return folded(linked, 6, `Show all ${linked.length} bills`, (items) => html`<ul class="plain">${items.map((b) => html`<li><a href="${site.base}${billPath(b)}">${b.title}, ${billLabel(b)}</a>. ${withLaw(view.standings.get(b.id)!.sentence, b)}</li>`)}</ul>`);
 }
 
 export function hearingPage(site: Site, view: View, h: Hearing): string {
@@ -59,7 +59,7 @@ ${tallies.length > 0 && html`<section><h2>How the committee voted</h2><p class="
 ${(isHearing(h) || h.witnesses.length > 0) && html`<section><h2>Witnesses</h2>${h.witnesses.length
     ? html`${!bare && html`<p class="lead">Links open what each person handed in to the committee.</p>`}${bare ? html`<p class="s">The committee’s list gives no titles, and no documents from these people are saved.</p><ul class="names after">${h.witnesses.map((w) => html`<li><b>${named(w)}</b></li>`)}</ul>` : html`<ol class="wit">${h.witnesses.map((w) => html`<li><div><h3>${named(w)}</h3><p class="soft">${roleOf(w) || 'No title on record'}</p></div><div>${w.documents.length ? w.documents.map((d) => out(d.url, d.kind)) : html`<p class="s">No documents from this person are saved.</p>`}</div></li>`)}</ol>`}`
     : html`<p class="lead">The archive has no witness list for this hearing.</p>`}</section>`}
-${next.length > 0 && html`<section><h2>What happened to the bills since</h2><ol class="tl">${next.slice(0, 12).map(({ bill, standing }) => html`<li><span class="s">${shortDate(standing.since)}</span><div><h3><a href="${site.base}${billPath(bill)}">${bill.title}</a></h3><p class="soft">${standing.sentence}</p></div><span class="v">${billLabel(bill)}</span></li>`)}</ol></section>`}
+${next.length > 0 && html`<section><h2>What happened to the bills since</h2><ol class="tl">${next.slice(0, 12).map(({ bill, standing }) => html`<li><span class="s">${shortDate(standing.since)}</span><div><h3><a href="${site.base}${billPath(bill)}">${bill.title}</a></h3><p class="soft">${withLaw(standing.sentence, bill)}</p></div><span class="v">${billLabel(bill)}</span></li>`)}</ol></section>`}
 <section><h2>${h.documents.length ? (h.documents.length === 1 ? 'One document' : `All ${h.documents.length} documents`) : 'Documents'}</h2>${h.documents.length
     ? html`<p class="lead">These links go to the originals.</p>${folded(h.documents, 8, `Show all ${h.documents.length} documents`, (items) => html`<table class="stk"><thead><tr><th>Document</th><th>Kind</th></tr></thead><tbody>${items.map((d) => html`<tr><td>${out(d.url, d.title, 't')}</td><td>${d.kind}</td></tr>`)}</tbody></table>`)}`
     : html`<p class="lead">No documents are saved for this meeting. ${official && html`${out(official, 'The official page may list some', '')}.`}</p>`}</section>

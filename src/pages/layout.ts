@@ -2,7 +2,7 @@ import { html, raw, safeUrl, type Html } from '../html.ts';
 import type { Standing } from '../facts.ts';
 import { congressYears, longDate, ordinal, yearsOf } from '../facts.ts';
 import { lawmakerPath } from '../lawmakers.ts';
-import type { Vote } from '../model.ts';
+import type { Bill, Vote } from '../model.ts';
 import type { View } from '../view.ts';
 import { tieBroken, votesNeeded } from '../facts.ts';
 
@@ -71,6 +71,15 @@ export const askButton = (site: Site, kind: 'bill' | 'hearing' | 'meeting'): Htm
 export function out(url: string | undefined, label: string, className = 'lk'): Html | undefined {
   const safe = safeUrl(url);
   return safe ? html`<a class="${className}" href="${safe}">${label}</a>` : undefined;
+}
+
+/** The same text, with the bill's public law number opening the law. */
+export function withLaw(text: string, { law }: Pick<Bill, 'law'>): Html {
+  const at = law?.url ? text.indexOf(law.number) : -1;
+  if (at < 0) return html`${text}`;
+  const from = text.endsWith('Public Law ', at) ? at - 'Public Law '.length : at;
+  const to = at + law!.number.length;
+  return html`${text.slice(0, from)}${out(law!.url, text.slice(from, to), '')}${text.slice(to)}`;
 }
 
 export const rows = (...pairs: ([string, Html | string] | false | undefined)[]): Html =>

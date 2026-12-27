@@ -6,7 +6,7 @@ import { lawmakerDoor } from './lawmaker.ts';
 import { nameOf, roleOf, type View } from '../view.ts';
 import { topicPicks } from './topics.ts';
 import { findingRows } from './finding.ts';
-import { BAR_KEY, listPath, out, page, plural, rows, steps, type Site } from './layout.ts';
+import { BAR_KEY, listPath, out, page, plural, rows, steps, withLaw, type Site } from './layout.ts';
 
 const daysBefore = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
 
@@ -63,7 +63,7 @@ function picker(site: Site, view: View, bills: readonly Bill[]): Html {
   return html`<div class="pick" data-picker><div class="pl" role="group" aria-label="Bills">${bills.map((b, i) => html`<button type="button" aria-pressed="${i === 0 ? 'true' : 'false'}" data-pick="${b.id}"><b>${b.title}</b><span>${view.standings.get(b.id)!.label}</span></button>`)}</div><div class="pb" aria-live="polite">${bills.map((b, i) => {
     const s = view.standings.get(b.id)!;
     const row = steps({ ...s, steps: s.steps.slice(1) }, view.votes);
-    return html`<div data-panel="${b.id}"${i ? raw(' hidden') : ''}><div class="pbh"><h3>${b.title}</h3><span class="num">${billLabel(b)}</span></div>${rows(b.summary ? ['What it does', html`${opening(b.summary.text, 300)} <span class="s">Official summary.</span>`] : false, ['Where it stands', s.sentence])}${row}${row.text.includes('class="bar"') && BAR_KEY}<p class="acts"><a class="btn" href="${site.base}${billPath(b)}">Open the full bill page</a>${out(congressGovUrl(b), 'Official bill record')}</p></div>`;
+    return html`<div data-panel="${b.id}"${i ? raw(' hidden') : ''}><div class="pbh"><h3>${b.title}</h3><span class="num">${billLabel(b)}</span></div>${rows(b.summary ? ['What it does', html`${opening(b.summary.text, 300)} <span class="s">Official summary.</span>`] : false, ['Where it stands', withLaw(s.sentence, b)])}${row}${row.text.includes('class="bar"') && BAR_KEY}<p class="acts"><a class="btn" href="${site.base}${billPath(b)}">Open the full bill page</a>${out(congressGovUrl(b), 'Official bill record')}</p></div>`;
   })}</div></div>`;
 }
 
