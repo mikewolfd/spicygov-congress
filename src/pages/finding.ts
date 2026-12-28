@@ -89,7 +89,7 @@ export function findingPage(site: Site, view: View, f: Finding): string {
 ${rows(
     [f.kind === 'rejected' ? 'The nominee' : 'What happened', lead],
     bill && ['The bill', html`<a href="${site.base}${billPath(bill)}">${bill.title}, ${billLabel(bill)}</a>`],
-    bill?.summary && ['What it does', html`${opening(bill.summary.text, 300)} <span class="s">Official summary.</span>`],
+    bill?.summary && ['What it does', html`<span class="no-words">${opening(bill.summary.text, 300)}</span> <span class="s">Official summary.</span>`],
     ['How unusual it is', rarity(view, f)],
   )}
 <p class="acts">${bill && html`<a class="btn" href="${site.base}${billPath(bill)}">Open the full bill page</a>`}${out(last.url, 'Official vote record')}</p></div>

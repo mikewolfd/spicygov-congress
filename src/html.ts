@@ -31,5 +31,5 @@ export const jsonScript = (id: string, data: unknown): Html =>
 /** Only web addresses become links. Anything else in a record is dropped. */
 export function safeUrl(url: string | null | undefined): string | undefined {
   const trimmed = url?.trim();
-  return trimmed && /^https?:\/\/[^\s]+$/i.test(trimmed) ? trimmed : undefined;
+  return trimmed && /^https?:\/\/[^\s\u0000-\u001f\u007f]+$/i.test(trimmed) ? trimmed : undefined;
 }

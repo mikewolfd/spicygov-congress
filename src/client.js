@@ -12,6 +12,7 @@ const day = (iso) => {
   return `${MONTHS[m - 1]} ${d}, ${y}`;
 };
 const count = (n) => n.toLocaleString('en-US');
+const isWebUrl = (u) => typeof u === 'string' && /^https?:\/\/[^\s\u0000-\u001f\u007f]+$/i.test(u);
 
 /** Bills that got further come first. A resolution one chamber agrees to is often a tribute, and naming a post office is not what most searches want, so neither counts. */
 const FURTHEST = ['law', 'president', 'both', 'one', 'floor', 'stopped', 'committee'];
@@ -248,7 +249,7 @@ if (select) {
     if (!pair.length) { box.replaceChildren(el('p', { className: 's' }, 'No votes are on record for this state’s senators.')); return; }
     box.replaceChildren(el('table', {},
       el('thead', {}, el('tr', {}, el('th', {}, 'Vote'), ...pair.map((p) => el('th', {}, p.id ? el('a', { href: `${base}lawmakers/${p.id}/` }, p.name) : p.name)))),
-      el('tbody', {}, ...votes.map((v, i) => el('tr', {}, el('td', {}, v.url && /^https?:\/\//i.test(v.url) ? el('a', { className: 't', href: v.url }, v.title) : v.title), ...pair.map((p) => {
+      el('tbody', {}, ...votes.map((v, i) => el('tr', {}, el('td', {}, isWebUrl(v.url) ? el('a', { className: 't', href: v.url }, v.title) : v.title), ...pair.map((p) => {
         const [className, text] = mark[p.votes[i]] ?? ['sq a', p.votes[i] ? 'Did not vote' : 'Not in office'];
         return el('td', {}, el('span', { className: 'nw' }, el('i', { className }), text));
       }))))));
@@ -372,7 +373,7 @@ if (ballots) {
       el('td', { className: 'nw' }, day(date)),
       el('td', {}, path ? el('a', { className: 't', href: base + path }, title) : el('span', { className: 't' }, title), ...(question ? [el('span', { className: 's ask' }, question)] : [])),
       el('td', {}, el('span', { className: 'nw' }, el('i', { className }), word), ...(SHOW.split({ letter }) ? [el('span', { className: 's ask' }, 'Against most of the party')] : [])),
-      el('td', {}, el('span', { className: 'nw' }, `${result}, ${count(yes)} to ${count(no)}`), ' ', ...(url && /^https?:\/\//i.test(url) ? [el('a', { className: 's', href: url }, 'Vote record')] : [])));
+      el('td', {}, el('span', { className: 'nw' }, `${result}, ${count(yes)} to ${count(no)}`), ' ', ...(isWebUrl(url) ? [el('a', { className: 's', href: url }, 'Vote record')] : [])));
   };
   let [kind, rows, shown, turn] = [ballots.dataset.ballots, [], 0, 0];
   const more = () => {

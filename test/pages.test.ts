@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { html, safeUrl } from '../src/html.ts';
 import { billPage } from '../src/pages/bill.ts';
+import { findingPage } from '../src/pages/finding.ts';
 import { gaps } from '../src/pages/hearing.ts';
 import { homePage } from '../src/pages/home.ts';
 import { ballotIndex } from '../src/pages/lawmaker.ts';
@@ -111,17 +112,31 @@ test('two records cannot take one address', () => assert.throws(() => writer.add
 const site: Site = { base: '/x/', origin: 'https://example.test', current: 119, congress: 119, congresses: [119, 118], ended: false, asOf: records.asOf, releases: records.releases, assets: { css: 'site.css', js: 'site.js' } };
 
 test('unsafe vote URLs are stripped from serialized JSON and never turned into links', async () => {
+  const validUrl = 'https://clerk.house.gov/evs/2026/roll379.xml';
+  const badUrls = [
+    'javascript:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'https:alert(1)',
+    'https://',
+    'https://example.com/a b',
+    'https://example.com/\x00',
+    'https://example.com/\x1f',
+    'https://example.com/\x7f',
+    'https://example.com/\nfoo',
+  ];
+  for (const url of badUrls) assert.equal(safeUrl(url), undefined, JSON.stringify(url));
+  assert.equal(safeUrl(validUrl), validUrl);
+
   const badVotes = [
-    { ...votes[1]!, id: 'senate-2-901', url: 'javascript:alert(1)' },
-    { ...votes[1]!, id: 'senate-2-902', url: 'data:text/html,<script>alert(1)</script>' },
-    { ...votes[1]!, id: 'senate-2-903', url: 'https://clerk.house.gov/evs/2026/roll379.xml' },
+    ...badUrls.map((url, i) => ({ ...votes[1]!, id: `senate-2-${901 + i}`, url })),
+    { ...votes[1]!, id: 'senate-2-999', url: validUrl },
   ];
   const badRecords = {
     ...records,
     votes: badVotes,
     senators: {
       voteIds: badVotes.map((v) => v.id),
-      states: { FL: [{ id: 'S001217', name: 'Rick Scott', votes: ['Yea', 'Nay', 'Yea'] }] },
+      states: { FL: [{ id: 'S001217', name: 'Rick Scott', votes: badVotes.map(() => 'Yea') }] },
     },
   };
   const badView = viewOf(badRecords);
@@ -130,15 +145,13 @@ test('unsafe vote URLs are stripped from serialized JSON and never turned into l
   const json = /<script type="application\/json" id="senators">([\s\S]*?)<\/script>/.exec(home)?.[1];
   assert.ok(json);
   const payload = JSON.parse(json) as { votes: { title: string; url?: string }[] };
-  assert.equal(payload.votes[0]!.url, undefined);
-  assert.equal(payload.votes[1]!.url, undefined);
-  assert.equal(payload.votes[2]!.url, 'https://clerk.house.gov/evs/2026/roll379.xml');
+  for (let i = 0; i < badUrls.length; i += 1) assert.equal(payload.votes[i]!.url, undefined);
+  assert.equal(payload.votes.at(-1)!.url, validUrl);
   assert.doesNotMatch(home, /javascript:|data:text\/html/i);
 
   const index = ballotIndex(badView, badVotes);
-  assert.equal(index[0]![7], '');
-  assert.equal(index[1]![7], '');
-  assert.equal(index[2]![7], 'https://clerk.house.gov/evs/2026/roll379.xml');
+  for (let i = 0; i < badUrls.length; i += 1) assert.equal(index[i]![7], '');
+  assert.equal(index.at(-1)![7], validUrl);
 
   // Exercise the real client rendering paths with hostile URLs injected directly into JSON.
   interface FakeNode {
@@ -173,31 +186,22 @@ test('unsafe vote URLs are stripped from serialized JSON and never turned into l
   const ballotBox = makeNode('div', { dataset: { ballots: 'all' }, querySelector: () => null, querySelectorAll: () => [] });
   const listeners = new Map<string, () => void>();
   olderBtn.addEventListener = (_type, fn) => { listeners.set('older', fn); };
+  const clientUrls = [...badUrls, validUrl];
   const elements: Record<string, unknown> = {
     '.logo': { getAttribute: () => '/x/' },
     '[data-state]': { value: 'FL', addEventListener() {} },
     '[data-senators]': senatorBox,
     '#senators': { textContent: JSON.stringify({
-      votes: [
-        { title: 'JS vote', url: 'javascript:alert(1)' },
-        { title: 'Data vote', url: 'data:text/html,hi' },
-        { title: 'Bad https vote', url: 'https:alert(1)' },
-        { title: 'Valid vote', url: 'https://clerk.house.gov/evs/2026/roll379.xml' },
-      ],
-      states: { FL: [{ id: 'S001217', name: 'Rick Scott', votes: ['Yea', 'Yea', 'Yea', 'Yea'] }] },
+      votes: clientUrls.map((url, i) => ({ title: `Vote ${i}`, url })),
+      states: { FL: [{ id: 'S001217', name: 'Rick Scott', votes: clientUrls.map(() => 'Yea') }] },
     }) },
     '[data-ballots]': ballotBox,
-    '#ballots': { textContent: JSON.stringify({ 119: { House: 'YYYY' } }) },
+    '#ballots': { textContent: JSON.stringify({ 119: { House: 'Y'.repeat(clientUrls.length) } }) },
     '[data-cast]': castBody,
     '[data-older]': olderBtn,
     '[data-found]': foundNote,
   };
-  const ballotRows = [
-    ['2026-12-17', 'JS vote', '', '', 'Passed', 1, 0, 'javascript:alert(1)', 1],
-    ['2026-12-16', 'Data vote', '', '', 'Passed', 1, 0, 'data:text/html,hi', 1],
-    ['2026-12-15', 'Bad https vote', '', '', 'Passed', 1, 0, 'https:alert(1)', 1],
-    ['2026-12-14', 'Valid vote', '', '', 'Passed', 1, 0, 'https://clerk.house.gov/evs/2026/roll379.xml', 1],
-  ];
+  const ballotRows = clientUrls.map((url, i) => [`2026-12-${String(20 - i).padStart(2, '0')}`, `Vote ${i}`, '', '', 'Passed', 1, 0, url, 1]);
   const clientCode = readFileSync(new URL('../src/client.js', import.meta.url), 'utf8');
   runInNewContext(clientCode, {
     document: {
@@ -215,10 +219,10 @@ test('unsafe vote URLs are stripped from serialized JSON and never turned into l
     setTimeout,
     clearTimeout,
   });
-  assert.deepEqual(findLinks(senatorBox), ['/x/lawmakers/S001217/', 'https://clerk.house.gov/evs/2026/roll379.xml']);
+  assert.deepEqual(findLinks(senatorBox), ['/x/lawmakers/S001217/', validUrl]);
   listeners.get('older')!();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(findLinks(castBody), ['https://clerk.house.gov/evs/2026/roll379.xml']);
+  assert.deepEqual(findLinks(castBody), [validUrl]);
 });
 
 test('free-prose bill summaries and lobbying excerpts are wrapped in .no-words while official labels stay outside', () => {
@@ -248,6 +252,13 @@ test('free-prose bill summaries and lobbying excerpts are wrapped in .no-words w
   assert.ok(home.includes(`<span class="no-words">${movingWithSummary.summary.text}</span> <span class="s">Official summary.</span>`));
   const homeWrapped = [...home.matchAll(/<span class="no-words">([\s\S]*?)<\/span>/g)].map((m) => m[1]);
   assert.deepEqual(homeWrapped, [movingWithSummary.summary.text]);
+
+  const veto = view.findings.find((f) => f.kind === 'veto');
+  assert.ok(veto);
+  const finding = findingPage(site, view, veto);
+  assert.ok(finding.includes(`<span class="no-words">${movingWithSummary.summary.text}</span> <span class="s">Official summary.</span>`));
+  const findingWrapped = [...finding.matchAll(/<span class="no-words">([\s\S]*?)<\/span>/g)].map((m) => m[1]);
+  assert.deepEqual(findingWrapped, [movingWithSummary.summary.text]);
 
   const wordsClient = readFileSync(new URL('../src/words-client.js', import.meta.url), 'utf8');
   const skip = /const SKIP = '([^']+)'/.exec(wordsClient)?.[1] ?? '';
