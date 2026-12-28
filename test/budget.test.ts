@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { checkBudget, formatBreakdown, MOST_BYTES, WARN_BYTES } from '../src/budget.ts';
+import { budgetForHost, checkBudget, formatBreakdown, MOST_BYTES, R2_MOST_BYTES, R2_WARN_BYTES, WARN_BYTES } from '../src/budget.ts';
 import { SiteWriter } from '../src/write.ts';
 import { earlier, records } from './records.ts';
 
@@ -49,6 +49,21 @@ test('custom thresholds work and empty breakdown formats cleanly', () => {
   assert.equal(checkBudget(90, { byType: { 'bills/': 90 }, byCongress: { '120': 90 } }, { warnBytes: 80, mostBytes: 100 }).level, 'warn');
   assert.equal(checkBudget(101, { byType: { 'bills/': 101 }, byCongress: { '120': 101 } }, { warnBytes: 80, mostBytes: 100 }).level, 'over');
   assert.equal(formatBreakdown(0, { byType: {}, byCongress: {} }), 'by type: none\nby Congress: none');
+});
+
+test('budgetForHost keeps 1 GB for pages/both, raises to 10 GB for r2, and validates overrides', () => {
+  assert.deepEqual(budgetForHost(undefined), { warnBytes: WARN_BYTES, mostBytes: MOST_BYTES, label: 'GitHub Pages' });
+  assert.deepEqual(budgetForHost('pages'), { warnBytes: WARN_BYTES, mostBytes: MOST_BYTES, label: 'GitHub Pages' });
+  assert.deepEqual(budgetForHost('both'), { warnBytes: WARN_BYTES, mostBytes: MOST_BYTES, label: 'GitHub Pages' });
+  assert.deepEqual(budgetForHost('r2'), { warnBytes: R2_WARN_BYTES, mostBytes: R2_MOST_BYTES, label: 'Cloudflare R2' });
+  assert.deepEqual(budgetForHost('r2', { most: '2000000000' }), { warnBytes: 1_700_000_000, mostBytes: 2_000_000_000, label: 'Cloudflare R2' });
+  assert.deepEqual(budgetForHost('pages', { warn: '500000000', most: '700000000' }), { warnBytes: 500_000_000, mostBytes: 700_000_000, label: 'GitHub Pages' });
+  const r2Over = checkBudget(R2_MOST_BYTES + 1, sample, budgetForHost('r2'));
+  assert.equal(r2Over.level, 'over');
+  assert.match(r2Over.message!, /^The site is larger than Cloudflare R2 allows:/);
+  assert.throws(() => budgetForHost('ftp'), /SITE_HOST/);
+  assert.throws(() => budgetForHost('r2', { most: '-5' }), /MOST_BYTES/);
+  assert.throws(() => budgetForHost('r2', { warn: 'abc' }), /WARN_BYTES/);
 });
 
 test('SiteWriter byte breakdown sums exactly to total bytes across page types and Congresses', () => {

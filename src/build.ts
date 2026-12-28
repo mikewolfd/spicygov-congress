@@ -1,6 +1,6 @@
 /** Reads the live tables and writes the whole site to dist/. */
 import { join } from 'node:path';
-import { checkBudget } from './budget.ts';
+import { budgetForHost, checkBudget } from './budget.ts';
 import { congressOn } from './facts.ts';
 import { loadRecords, openCatalogs } from './load.ts';
 import type { Records } from './model.ts';
@@ -41,7 +41,8 @@ for (const congress of congresses) {
   if (short) throw new Error(short);
   writer.add(records);
 }
-const budget = checkBudget(writer.bytes, writer.breakdown());
-log(`${writer.pages} pages, ${(writer.bytes / 1e6).toFixed(0)} MB\n${budget.breakdown}`);
+const budgetOptions = budgetForHost(process.env.SITE_HOST, { warn: process.env.WARN_BYTES, most: process.env.MOST_BYTES });
+const budget = checkBudget(writer.bytes, writer.breakdown(), budgetOptions);
+log(`${writer.pages} pages, ${(writer.bytes / 1e6).toFixed(0)} MB (${budgetOptions.label})\n${budget.breakdown}`);
 if (budget.level === 'over') throw new Error(budget.message);
 if (budget.level === 'warn') console.warn(budget.message);

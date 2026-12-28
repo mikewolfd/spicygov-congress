@@ -1,0 +1,37 @@
+{
+  // Cloudflare Worker serving congress.spicygov.ai from unlimited, zero-egress R2 storage.
+  // Before live deploy:
+  //   1. Provision bucket: `wrangler r2 bucket create spicygov-congress-site`
+  //   2. Publish initial release with `npm run publish:r2`
+  //   3. Attach custom domain `congress.spicygov.ai` when cutting over from GitHub Pages.
+  //   4. Regenerate full binding types with `wrangler types` after adding bindings.
+  "name": "spicygov-congress",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-28",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.05
+    }
+  },
+  "r2_buckets": [
+    {
+      "binding": "SITE_BUCKET",
+      "bucket_name": "spicygov-congress-site"
+    }
+  ],
+  "vars": {
+    "R2_PREFIX": "",
+    "POINTER_TTL_MS": "60000"
+  }
+  // Enable during DNS cutover (keep commented until bucket is seeded & canary-verified):
+  // "routes": [
+  //   { "pattern": "congress.spicygov.ai", "custom_domain": true }
+  // ]
+}

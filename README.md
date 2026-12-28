@@ -36,12 +36,28 @@ npm run bundle          # part of the site in one file, to pass to a reviewer
 | `src/pages/` | The pages. `src/client.js` adds search, filters and pickers |
 | `src/ask.js` | “Ask AI about this bill”: writes a message from the facts on the page, to paste into an AI app |
 | `src/pages/ai.ts` | `llms.txt`, the guide for AI tools, and the CSV tables in `data/` |
+| `cloudflare/` | Cloudflare Worker and shared routing/manifest contract for serving the site from content-addressed R2 storage |
+| `src/publish-r2.ts`, `src/r2-s3.ts` | Zero-dependency incremental R2 publisher, atomic pointer swap, rollback, and garbage collection |
+| `src/budget.ts` | Size checks for GitHub Pages (`1 GB`) or Cloudflare R2 (`10 GB` free-tier ceiling) with per-type and per-Congress breakdowns |
 
 ## Publishing
 
-`.github/workflows/site.yml` builds and checks the site every day and after each merge. It publishes
-to GitHub Pages only when Pages is on: **Settings > Pages**, source **GitHub Actions**, custom domain
-`congress.spicygov.ai`. A failed check, or a release that looks half empty, leaves the site as it was.
+`.github/workflows/site.yml` builds and checks the site every day and after each merge. A failed
+check, or a release that looks half empty, leaves the live site as it was.
+
+The repository variable `SITE_HOST` controls staged cutover from GitHub Pages to Cloudflare R2 +
+Worker (Pages caps sites at 1 GB and Cloudflare Pages/Workers Static Assets cap deployments at 20,000
+files on free / 100,000 on paid; this site already exceeds 88,000 files):
+
+- `pages` (default): publishes to GitHub Pages only when Pages is enabled.
+- `both`: publishes to both R2 (after `test:browser` passes) and GitHub Pages for canary checks.
+- `r2`: publishes to R2 only and raises the build budget from 1 GB to 10 GB (R2 free-tier storage).
+
+For `both` or `r2`, configure repository secrets `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`,
+and `R2_SECRET_ACCESS_KEY` (optional variable `R2_PREFIX`), deploy `cloudflare/worker.ts` with
+`cloudflare/wrangler.jsonc`, and attach the `congress.spicygov.ai` custom domain after verifying
+the canary. Roll back instantaneously with `npm run publish:r2 -- --rollback <releaseId>`, or
+preview garbage collection with `npm run publish:r2 -- --gc --keep 5` (add `--apply` to delete).
 
 GitHub pauses daily runs after 60 days without a commit. The **Actions** tab has the button to turn
 them back on.
@@ -67,4 +83,6 @@ opens on it by itself and the last one joins the earlier ones. `bills/`, `hearin
 the newest Congress, and `bills/118/` one by number. A page in `lawmakers/` covers every Congress its
 lawmaker served in, so those are written last.
 
-GitHub Pages allows 1 GB. The build prints its size and stops above that.
+GitHub Pages allows 1 GB (`SITE_HOST=pages` / `both`); Cloudflare R2 mode (`SITE_HOST=r2`) sets the
+default ceiling to 10 GB (overridable via `MOST_BYTES` and `WARN_BYTES`). The build prints its size
+and breakdown, warns at 85%, and stops above the limit.

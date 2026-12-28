@@ -7,8 +7,9 @@
   "scripts": {
     "build": "node src/build.ts",
     "preview": "node src/preview.ts",
+    "publish:r2": "node src/publish-r2.ts",
     "bundle": "node src/bundle.ts",
-    "check": "tsc --noEmit",
+    "check": "tsc --noEmit && tsc -p cloudflare/tsconfig.json --noEmit",
     "test": "node --test test/*.test.ts",
     "test:browser": "node test/browser.ts"
   },
