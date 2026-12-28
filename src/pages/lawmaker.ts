@@ -1,6 +1,6 @@
 /** The page for one lawmaker, and the list of all of them. */
 import { billPath, congressYears, longDate, ordinal, outcome, seatedOn, shortDate, voteQuestion, yearsOf } from '../facts.ts';
-import { html, jsonScript, type Html } from '../html.ts';
+import { html, jsonScript, safeUrl, type Html } from '../html.ts';
 import { BALLOT, isDelegate, isSplit, lawmakerPath, onBill, ownParty, PLACES, seatOf, service, tenure, type Cast, type Chapter, type SponsoredBill } from '../lawmakers.ts';
 import type { Lawmaker, Vote } from '../model.ts';
 import type { View } from '../view.ts';
@@ -43,7 +43,7 @@ const titleOf = (view: View, v: Vote): { title: string; path: string; question: 
 };
 export const ballotIndex = (view: View, votes: readonly Vote[]): VoteRow[] => votes.map((v) => {
   const { title, path, question } = titleOf(view, v);
-  return [v.date, title, path, question, outcome(v), v.yes, v.no, v.url ?? '', onBill(v) ? 1 : 0];
+  return [v.date, title, path, question, outcome(v), v.yes, v.no, safeUrl(v.url) ?? '', onBill(v) ? 1 : 0];
 });
 
 /** Rows of a chapter's table, written while the bills are at hand. */

@@ -3,11 +3,16 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { html, safeUrl } from '../src/html.ts';
+import { billPage } from '../src/pages/bill.ts';
 import { gaps } from '../src/pages/hearing.ts';
-import { withLaw } from '../src/pages/layout.ts';
+import { homePage } from '../src/pages/home.ts';
+import { ballotIndex } from '../src/pages/lawmaker.ts';
+import { withLaw, type Site } from '../src/pages/layout.ts';
+import { viewOf } from '../src/view.ts';
 import { SiteWriter } from '../src/write.ts';
-import { earlier, hearing, records } from './records.ts';
+import { earlier, files, hearing, lending, records, votes } from './records.ts';
 
 const out = mkdtempSync(join(tmpdir(), 'congress-'));
 const writer = new SiteWriter({ out, base: '/x/', congresses: [118, 119] });
@@ -102,3 +107,149 @@ test('the home page shows findings straight after search', () => {
   assert.ok(at.every((n, i) => n > (at[i - 1] ?? 0)), at.join());
 });
 test('two records cannot take one address', () => assert.throws(() => writer.add(earlier), /Two pages/));
+
+const site: Site = { base: '/x/', origin: 'https://example.test', current: 119, congress: 119, congresses: [119, 118], ended: false, asOf: records.asOf, releases: records.releases, assets: { css: 'site.css', js: 'site.js' } };
+
+test('unsafe vote URLs are stripped from serialized JSON and never turned into links', async () => {
+  const badVotes = [
+    { ...votes[1]!, id: 'senate-2-901', url: 'javascript:alert(1)' },
+    { ...votes[1]!, id: 'senate-2-902', url: 'data:text/html,<script>alert(1)</script>' },
+    { ...votes[1]!, id: 'senate-2-903', url: 'https://clerk.house.gov/evs/2026/roll379.xml' },
+  ];
+  const badRecords = {
+    ...records,
+    votes: badVotes,
+    senators: {
+      voteIds: badVotes.map((v) => v.id),
+      states: { FL: [{ id: 'S001217', name: 'Rick Scott', votes: ['Yea', 'Nay', 'Yea'] }] },
+    },
+  };
+  const badView = viewOf(badRecords);
+
+  const home = homePage(site, badView);
+  const json = /<script type="application\/json" id="senators">([\s\S]*?)<\/script>/.exec(home)?.[1];
+  assert.ok(json);
+  const payload = JSON.parse(json) as { votes: { title: string; url?: string }[] };
+  assert.equal(payload.votes[0]!.url, undefined);
+  assert.equal(payload.votes[1]!.url, undefined);
+  assert.equal(payload.votes[2]!.url, 'https://clerk.house.gov/evs/2026/roll379.xml');
+  assert.doesNotMatch(home, /javascript:|data:text\/html/i);
+
+  const index = ballotIndex(badView, badVotes);
+  assert.equal(index[0]![7], '');
+  assert.equal(index[1]![7], '');
+  assert.equal(index[2]![7], 'https://clerk.house.gov/evs/2026/roll379.xml');
+
+  // Exercise the real client rendering paths with hostile URLs injected directly into JSON.
+  interface FakeNode {
+    tag: string;
+    href?: string;
+    dataset?: Record<string, string>;
+    children: (FakeNode | string)[];
+    append: (...items: (FakeNode | string)[]) => void;
+    replaceChildren: (...items: (FakeNode | string)[]) => void;
+    addEventListener: (_type: string, _fn: () => void) => void;
+    setAttribute: () => void;
+  }
+  const makeNode = (tag: string, props: Record<string, unknown> = {}): FakeNode => {
+    const node: FakeNode = {
+      tag, children: [],
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = [...items]; },
+      addEventListener() {},
+      setAttribute() {},
+    };
+    return Object.assign(node, props);
+  };
+  const findLinks = (node: FakeNode | string): string[] => {
+    if (typeof node === 'string') return [];
+    const own = node.tag === 'a' && typeof node.href === 'string' ? [node.href] : [];
+    return [...own, ...node.children.flatMap(findLinks)];
+  };
+  const senatorBox = makeNode('div');
+  const castBody = makeNode('tbody');
+  const olderBtn = makeNode('button');
+  const foundNote = makeNode('p');
+  const ballotBox = makeNode('div', { dataset: { ballots: 'all' }, querySelector: () => null, querySelectorAll: () => [] });
+  const listeners = new Map<string, () => void>();
+  olderBtn.addEventListener = (_type, fn) => { listeners.set('older', fn); };
+  const elements: Record<string, unknown> = {
+    '.logo': { getAttribute: () => '/x/' },
+    '[data-state]': { value: 'FL', addEventListener() {} },
+    '[data-senators]': senatorBox,
+    '#senators': { textContent: JSON.stringify({
+      votes: [
+        { title: 'JS vote', url: 'javascript:alert(1)' },
+        { title: 'Data vote', url: 'data:text/html,hi' },
+        { title: 'Bad https vote', url: 'https:alert(1)' },
+        { title: 'Valid vote', url: 'https://clerk.house.gov/evs/2026/roll379.xml' },
+      ],
+      states: { FL: [{ id: 'S001217', name: 'Rick Scott', votes: ['Yea', 'Yea', 'Yea', 'Yea'] }] },
+    }) },
+    '[data-ballots]': ballotBox,
+    '#ballots': { textContent: JSON.stringify({ 119: { House: 'YYYY' } }) },
+    '[data-cast]': castBody,
+    '[data-older]': olderBtn,
+    '[data-found]': foundNote,
+  };
+  const ballotRows = [
+    ['2026-12-17', 'JS vote', '', '', 'Passed', 1, 0, 'javascript:alert(1)', 1],
+    ['2026-12-16', 'Data vote', '', '', 'Passed', 1, 0, 'data:text/html,hi', 1],
+    ['2026-12-15', 'Bad https vote', '', '', 'Passed', 1, 0, 'https:alert(1)', 1],
+    ['2026-12-14', 'Valid vote', '', '', 'Passed', 1, 0, 'https://clerk.house.gov/evs/2026/roll379.xml', 1],
+  ];
+  const clientCode = readFileSync(new URL('../src/client.js', import.meta.url), 'utf8');
+  runInNewContext(clientCode, {
+    document: {
+      querySelector: (s: string) => elements[s] ?? null,
+      querySelectorAll: () => [],
+      getElementById: (id: string) => elements[`#${id}`] ?? null,
+      createElement: (tag: string) => makeNode(tag),
+    },
+    fetch: async () => ({ ok: true, json: async () => ballotRows }),
+    URLSearchParams,
+    location: { search: '', pathname: '/', hash: '' },
+    history: { replaceState() {} },
+    matchMedia: () => ({ matches: false }),
+    requestAnimationFrame: () => {},
+    setTimeout,
+    clearTimeout,
+  });
+  assert.deepEqual(findLinks(senatorBox), ['/x/lawmakers/S001217/', 'https://clerk.house.gov/evs/2026/roll379.xml']);
+  listeners.get('older')!();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(findLinks(castBody), ['https://clerk.house.gov/evs/2026/roll379.xml']);
+});
+
+test('free-prose bill summaries and lobbying excerpts are wrapped in .no-words while official labels stay outside', () => {
+  const summaryText = 'Requires a report on cloture and unanimous consent rules.';
+  const lobbyText = 'H.R. 7866, lobbying on cloture and unanimous consent.';
+  const billWithSummary = {
+    ...lending,
+    summary: { text: summaryText, version: 'Reported in House', date: '2026-11-24' },
+    lobbying: { groups: 1, list: [{ ...lending.lobbying.list[0]!, text: lobbyText }] },
+  };
+  const movingWithSummary = {
+    ...files,
+    summary: { text: 'Directs release of records under unanimous consent.', version: 'Enrolled Bill', date: '2026-12-08' },
+  };
+  const view = viewOf({ ...records, bills: [billWithSummary, movingWithSummary, records.bills[2]!, records.bills[3]!] });
+
+  const bill = billPage(site, view, billWithSummary);
+  assert.ok(bill.includes(`<span class="no-words">${summaryText}</span> <span class="s">From Congress’s research service, for the version “Reported in House” of November 24, 2026.</span>`));
+  assert.ok(bill.includes(`“<span class="no-words">${lobbyText}</span>” <a class="s" href="https://lda.senate.gov/filings/public/filing/x/print/">Read the filing</a>`));
+  const wrapped = [...bill.matchAll(/<span class="no-words">([\s\S]*?)<\/span>/g)].map((m) => m[1]);
+  assert.deepEqual(wrapped, [summaryText, lobbyText]);
+  assert.match(bill, /<dt>Where it stands<\/dt>/);
+  assert.match(bill, /<h2>How it got here<\/h2>/);
+  assert.match(bill, /<li>Reported in House, Nov 24, 2026<\/li>/);
+
+  const home = homePage(site, view);
+  assert.ok(home.includes(`<span class="no-words">${movingWithSummary.summary.text}</span> <span class="s">Official summary.</span>`));
+  const homeWrapped = [...home.matchAll(/<span class="no-words">([\s\S]*?)<\/span>/g)].map((m) => m[1]);
+  assert.deepEqual(homeWrapped, [movingWithSummary.summary.text]);
+
+  const wordsClient = readFileSync(new URL('../src/words-client.js', import.meta.url), 'utf8');
+  const skip = /const SKIP = '([^']+)'/.exec(wordsClient)?.[1] ?? '';
+  assert.ok(skip.split(',').includes('.no-words'), `words-client SKIP missing .no-words: ${skip}`);
+});

@@ -1,6 +1,6 @@
 import { billLabel, billPath, congressGovUrl, congressYears, didPass, hearingPath, isPassage, longDate, opening, ordinal, outcome, shortDate, STATES, tieBroken, voteQuestion, wasHeld, yearsOf } from '../facts.ts';
 import { newest } from '../findings.ts';
-import { html, jsonScript, raw, type Html } from '../html.ts';
+import { html, jsonScript, raw, safeUrl, type Html } from '../html.ts';
 import type { Bill, Hearing, Vote } from '../model.ts';
 import { lawmakerDoor } from './lawmaker.ts';
 import { nameOf, roleOf, type View } from '../view.ts';
@@ -63,7 +63,7 @@ function picker(site: Site, view: View, bills: readonly Bill[]): Html {
   return html`<div class="pick" data-picker><div class="pl" role="group" aria-label="Bills">${bills.map((b, i) => html`<button type="button" aria-pressed="${i === 0 ? 'true' : 'false'}" data-pick="${b.id}"><b>${b.title}</b><span>${view.standings.get(b.id)!.label}</span></button>`)}</div><div class="pb" aria-live="polite">${bills.map((b, i) => {
     const s = view.standings.get(b.id)!;
     const row = steps({ ...s, steps: s.steps.slice(1) }, view.votes);
-    return html`<div data-panel="${b.id}"${i ? raw(' hidden') : ''}><div class="pbh"><h3>${b.title}</h3><span class="num">${billLabel(b)}</span></div>${rows(b.summary ? ['What it does', html`${opening(b.summary.text, 300)} <span class="s">Official summary.</span>`] : false, ['Where it stands', withLaw(s.sentence, b)])}${row}${row.text.includes('class="bar"') && BAR_KEY}<p class="acts"><a class="btn" href="${site.base}${billPath(b)}">Open the full bill page</a>${out(congressGovUrl(b), 'Official bill record')}</p></div>`;
+    return html`<div data-panel="${b.id}"${i ? raw(' hidden') : ''}><div class="pbh"><h3>${b.title}</h3><span class="num">${billLabel(b)}</span></div>${rows(b.summary ? ['What it does', html`<span class="no-words">${opening(b.summary.text, 300)}</span> <span class="s">Official summary.</span>`] : false, ['Where it stands', withLaw(s.sentence, b)])}${row}${row.text.includes('class="bar"') && BAR_KEY}<p class="acts"><a class="btn" href="${site.base}${billPath(b)}">Open the full bill page</a>${out(congressGovUrl(b), 'Official bill record')}</p></div>`;
   })}</div></div>`;
 }
 
@@ -110,6 +110,6 @@ ${senatorVotes.length > 0 && html`<section class="k band"><div class="sen"><div>
 ${earlier.length > 0 && html`<section class="sunk" id="earlier"><div class="k band"><h2>Earlier Congresses</h2><p class="lead">A Congress lasts two years. Bills that aren’t finished end with it, and bill numbers start again.</p>
 <table class="stk"><thead><tr><th>Congress</th><th>Bills</th><th>Became law</th><th>Committee meetings</th><th>Recorded votes</th></tr></thead><tbody>${earlier.map((t) => html`<tr><td><span class="t">${ordinal(t.congress)}</span> <span class="s">${yearsOf(t.congress)}</span></td><td><a class="lk" href="${site.base}${listPath(site, 'bills', t.congress)}">${plural(t.bills, 'bill')}</a></td><td><a class="lk" href="${site.base}${listPath(site, 'bills', t.congress)}?group=law">${plural(t.laws, 'law')}</a></td><td><a class="lk" href="${site.base}${listPath(site, 'hearings', t.congress)}">${plural(t.meetings, 'meeting')}</a></td><td><a class="lk" href="${site.base}${listPath(site, 'votes', t.congress)}">${plural(t.votes, 'vote')}</a></td></tr>`)}</tbody></table></div></section>`}`;
 
-  const scripts = html`${jsonScript('senators', { votes: senatorVotes.map((v) => ({ title: voteTitle(view, v), url: v.url })), states: records.senators.states })}`;
+  const scripts = html`${jsonScript('senators', { votes: senatorVotes.map((v) => ({ title: voteTitle(view, v), url: safeUrl(v.url) })), states: records.senators.states })}`;
   return page(site, { title: 'What Congress did, and who it heard from | SpicyGov Congress', description: 'Follow a bill to the hearings behind it, or a hearing to the bill that came next. Every record links to its source.', path: '', nav: 'Home', body, scripts });
 }
