@@ -80,12 +80,13 @@ test('meetings are not expected in the first weeks, and are after that', () => {
 
 function healthyCongress(congress: number, {
   bills = 17_000, votes = 1_700, meetings = 3_000,
-  lobbyingGroups = 67_000, witnesses = 7_700, documents = 33_800, recordings = 1_441, summaries = 6_700,
+  lobbyingGroups = 67_000, witnesses = 7_700, documents = 33_800, recordings = congress === 117 ? 1_441 : 2_762, summaries = 6_700,
 } = {}): Records {
+  const startYear = 1787 + congress * 2;
   const house = Array.from({ length: 435 }, (_, i) => ({
     ...fresh.lawmakers[0]!,
     id: `H${i}`,
-    terms: [{ chamber: 'House' as const, state: 'OH', district: (i % 15) + 1, party: 'Republican', start: congress === 120 ? '2027-01-03' : '2025-01-03', end: congress === 120 ? '2029-01-03' : '2027-01-03' }],
+    terms: [{ chamber: 'House' as const, state: 'OH', district: (i % 15) + 1, party: 'Republican', start: `${startYear}-01-03`, end: `${startYear + 2}-01-03` }],
   }));
   const billList = Array.from({ length: bills }, (_, i) => ({
     ...fresh.bills[0]!,
@@ -126,10 +127,25 @@ test('lobbying stays in quiet period through day 119 and is enforced starting da
   assert.match(shortfall(congress120, '2027-05-03')!, /^Only 0 lobbying groups for Congress 120/); // day 120
 });
 
+test('witnesses, documents, recordings and summaries stay quiet through day 44 and enforce starting day 45', () => {
+  for (const [overrides, pattern] of [
+    [{ witnesses: 0 }, /^Only 0 witnesses for Congress 120/],
+    [{ documents: 0 }, /^Only 0 meeting documents for Congress 120/],
+    [{ recordings: 0 }, /^Only 0 recordings for Congress 120/],
+    [{ summaries: 0 }, /^Only 0 bill summaries for Congress 120/],
+  ] as [Partial<Parameters<typeof healthyCongress>[1]>, RegExp][]) {
+    const congress120 = healthyCongress(120, overrides);
+    assert.equal(shortfall(congress120, '2027-02-16'), undefined); // day 44
+    assert.match(shortfall(congress120, '2027-02-17')!, pattern); // day 45
+  }
+});
+
 test('settled and mid-Congress checks catch empty or halved lobbying, witnesses, documents, recordings and summaries', () => {
   const settled = healthyCongress(119);
   assert.equal(shortfall(settled, '2027-01-12'), undefined);
   assert.equal(shortfall(settled, '2026-06-15'), undefined);
+  assert.equal(shortfall(healthyCongress(117, { recordings: 1_441 }), '2027-01-12'), undefined);
+  assert.match(shortfall(healthyCongress(117, { recordings: 720 }), '2027-01-12')!, /^Only 720 recordings for Congress 117/);
   const cases: [string, Partial<Parameters<typeof healthyCongress>[1]>, RegExp][] = [
     ['empty lobbying', { lobbyingGroups: 0 }, /^Only 0 lobbying groups for Congress 119/],
     ['halved lobbying', { lobbyingGroups: 33_510 }, /^Only 33510 lobbying groups for Congress 119/],
@@ -138,7 +154,7 @@ test('settled and mid-Congress checks catch empty or halved lobbying, witnesses,
     ['empty documents', { documents: 0 }, /^Only 0 meeting documents for Congress 119/],
     ['halved documents', { documents: 16_905 }, /^Only 16905 meeting documents for Congress 119/],
     ['empty recordings', { recordings: 0 }, /^Only 0 recordings for Congress 119/],
-    ['halved recordings', { recordings: 720 }, /^Only 720 recordings for Congress 119/],
+    ['halved recordings', { recordings: 1_530 }, /^Only 1530 recordings for Congress 119/],
     ['empty summaries', { summaries: 0 }, /^Only 0 bill summaries for Congress 119/],
     ['halved summaries', { summaries: 3_353 }, /^Only 3353 bill summaries for Congress 119/],
   ];

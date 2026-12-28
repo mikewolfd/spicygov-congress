@@ -50,7 +50,8 @@ export function shortfall({ congress, bills, votes, hearings, lawmakers }: Pick<
     ['lobbying groups', lobbyingGroups, days < LOBBYING_QUIET_DAYS ? 0 : 40_000 * share],
     ['witnesses', witnesses, days < QUIET_DAYS ? 0 : 4_500 * share],
     ['meeting documents', documents, days < QUIET_DAYS ? 0 : 20_000 * share],
-    ['recordings', recordings, days < QUIET_DAYS ? 0 : 900 * share],
+    // Congress 117 lacks Senate video URLs in meetings.videos (1,441 recordings vs 2,762–3,060 in 116/118/119).
+    ['recordings', recordings, days < QUIET_DAYS ? 0 : (congress === 117 ? 900 : 1_600) * share],
     ['bill summaries', summaries, days < QUIET_DAYS ? 0 : 4_000 * share],
   ];
   const short = least.find(([, found, needed]) => found < needed);
