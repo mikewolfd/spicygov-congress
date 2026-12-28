@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { billPath, hearingPath, seatedOn } from './facts.ts';
+import type { ByteBreakdown } from './budget.ts';
 import { chaptersOf, lawmakerPath, votesIn } from './lawmakers.ts';
 import type { Lawmaker, Records } from './model.ts';
 import { llmsText, tables } from './pages/ai.ts';
@@ -55,6 +56,16 @@ export interface WriteOptions {
   congresses: readonly number[];
 }
 
+const NAMED_BUCKETS = new Set(['bills/', 'hearings/', 'lawmakers/', 'topics/', 'votes/', 'findings/', 'data/', 'assets/']);
+function bucketOf(path: string): string {
+  const slash = path.indexOf('/');
+  if (slash > 0) {
+    const first = path.slice(0, slash + 1);
+    if (NAMED_BUCKETS.has(first)) return first;
+  }
+  return path.startsWith('sitemap-') ? 'sitemaps' : 'other';
+}
+
 /** Takes one Congress at a time, so only one has to sit in memory. */
 export class SiteWriter {
   pages = 0;
@@ -64,6 +75,8 @@ export class SiteWriter {
   readonly #totals: Totals[] = [];
   readonly #coverage: Coverage[] = [];
   readonly #added = new Set<string>();
+  readonly #byType = new Map<string, number>();
+  readonly #byCongress = new Map<string, number>();
   /** A lawmaker's page covers every Congress, so it is written with the last one. */
   readonly #lawmakers = new Map<string, { person: Lawmaker; chapters: Written[] }>();
 
@@ -83,7 +96,12 @@ export class SiteWriter {
     this.#put('robots.txt', `User-agent: *\nAllow: /\n${newestFirst.map((c) => `Sitemap: ${origin}${base}sitemap-${c}.txt\n`).join('')}`);
   }
 
-  #put(path: string, text: string): void {
+  /** Returns byte totals grouped by page type and by Congress (with unattributed sitewide files under `shared`). */
+  breakdown(): ByteBreakdown {
+    return { byType: Object.fromEntries(this.#byType), byCongress: Object.fromEntries(this.#byCongress) };
+  }
+
+  #put(path: string, text: string, congress?: number): void {
     // Two records with one address would silently replace each other.
     if (this.#added.has(path)) throw new Error(`Two pages have the address ${path}`);
     this.#added.add(path);
@@ -91,7 +109,12 @@ export class SiteWriter {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, text);
     // As GitHub Pages receives it: a tar file gives each file and folder a header and fills up its last block.
-    this.bytes += 512 + Math.ceil(Buffer.byteLength(text) / 512) * 512 + (path.endsWith('/index.html') ? 512 : 0);
+    const size = 512 + Math.ceil(Buffer.byteLength(text) / 512) * 512 + (path.endsWith('/index.html') ? 512 : 0);
+    this.bytes += size;
+    const type = bucketOf(path);
+    this.#byType.set(type, (this.#byType.get(type) ?? 0) + size);
+    const group = congress === undefined ? 'shared' : String(congress);
+    this.#byCongress.set(group, (this.#byCongress.get(group) ?? 0) + size);
     if (path.endsWith('.html')) this.pages += 1;
   }
 
@@ -109,7 +132,7 @@ export class SiteWriter {
       chapters.push({ ...chapter, castRows: castRows(site, view, chapter.latest) });
       this.#lawmakers.set(id, { person: view.lawmakers.get(id)!, chapters });
     }
-    for (const chamber of ['House', 'Senate'] as const) this.#put(`data/${records.congress}/${chamber.toLowerCase()}-votes.json`, JSON.stringify(ballotIndex(view, votes[chamber])));
+    for (const chamber of ['House', 'Senate'] as const) this.#put(`data/${records.congress}/${chamber.toLowerCase()}-votes.json`, JSON.stringify(ballotIndex(view, votes[chamber])), records.congress);
   }
 
   /** Add the newest Congress last: the home page counts the ones before it. */
@@ -122,15 +145,15 @@ export class SiteWriter {
     const lists = { bills: billsPage(site, bills), hearings: hearingsPage(site, hearings), votes: votesPage(site, view), findings: findingsPage(site, view) };
     for (const [kind, text] of Object.entries(lists)) {
       // The numbered address also works for the newest Congress, so links to it last.
-      this.#put(`${kind}/${congress}/index.html`, text);
+      this.#put(`${kind}/${congress}/index.html`, text, congress);
       if (congress === current) this.#put(`${kind}/index.html`, text);
     }
-    this.#put(`data/${congress}/bills.json`, JSON.stringify(bills));
-    this.#put(`data/${congress}/hearings.json`, JSON.stringify(hearings));
-    this.#put(`data/${congress}/votes.json`, JSON.stringify(voteIndex(site, view)));
-    for (const [name, text] of Object.entries(tables(site, view))) this.#put(`data/${congress}/${name}`, text);
-    for (const bill of records.bills) this.#put(`${billPath(bill)}index.html`, billPage(site, view, bill));
-    for (const hearing of records.hearings) this.#put(`${hearingPath(hearing)}index.html`, hearingPage(site, view, hearing));
+    this.#put(`data/${congress}/bills.json`, JSON.stringify(bills), congress);
+    this.#put(`data/${congress}/hearings.json`, JSON.stringify(hearings), congress);
+    this.#put(`data/${congress}/votes.json`, JSON.stringify(voteIndex(site, view)), congress);
+    for (const [name, text] of Object.entries(tables(site, view))) this.#put(`data/${congress}/${name}`, text, congress);
+    for (const bill of records.bills) this.#put(`${billPath(bill)}index.html`, billPage(site, view, bill), congress);
+    for (const hearing of records.hearings) this.#put(`${hearingPath(hearing)}index.html`, hearingPage(site, view, hearing), congress);
     this.#keepLawmakers(site, view);
     const people = congress === current ? [...this.#lawmakers.values()] : [];
     const topics = allTopics(view);
@@ -138,14 +161,14 @@ export class SiteWriter {
       const { slug } = facts.topic;
       const index = indexOfTopic(facts, bills);
       const text = topicPage(site, view, facts, index);
-      this.#put(`topics/${slug}/${congress}/index.html`, text);
+      this.#put(`topics/${slug}/${congress}/index.html`, text, congress);
       if (congress === current) this.#put(`topics/${slug}/index.html`, text);
-      this.#put(`data/${congress}/topics/${slug}.json`, JSON.stringify(index));
+      this.#put(`data/${congress}/topics/${slug}.json`, JSON.stringify(index), congress);
     }
     if (congress === current) this.#put('topics/index.html', topicsPage(site, view, topics));
-    for (const finding of view.findings) this.#put(`${finding.path}index.html`, findingPage(site, view, finding));
+    for (const finding of view.findings) this.#put(`${finding.path}index.html`, findingPage(site, view, finding), congress);
     const paths = [...(congress === current ? ['', 'how-we-know/', 'lawmakers/', ...people.map(({ person }) => lawmakerPath(person.id))] : []), ...(['bills', 'hearings', 'votes', 'findings'] as const).map((kind) => listPath(site, kind)), ...(congress === current ? ['topics/'] : []), ...topics.map((t) => topicPath(site, t.topic.slug)), ...bills.map((b) => b[0]), ...hearings.map((h) => h[0]), ...view.findings.map((f) => f.path)];
-    this.#put(`sitemap-${congress}.txt`, paths.map((p) => `${origin}${base}${p}`).join('\n') + '\n');
+    this.#put(`sitemap-${congress}.txt`, paths.map((p) => `${origin}${base}${p}`).join('\n') + '\n', congress);
     this.#coverage.push(coverageOf(view));
     if (congress === current) {
       this.#put('how-we-know/index.html', howPage(site, [...this.#coverage].sort((a, b) => b.congress - a.congress)));

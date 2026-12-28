@@ -1,5 +1,6 @@
 /** Reads the live tables and writes the whole site to dist/. */
 import { join } from 'node:path';
+import { checkBudget } from './budget.ts';
 import { congressOn } from './facts.ts';
 import { loadRecords, openCatalogs } from './load.ts';
 import type { Records } from './model.ts';
@@ -9,8 +10,6 @@ import { SiteWriter } from './write.ts';
 const root = join(import.meta.dirname, '..');
 /** The first Congress with committee meetings on record for both chambers. */
 const FIRST = 116;
-/** GitHub Pages refuses a larger site. Past this, start from a later Congress or make the pages smaller. */
-const MOST_BYTES = 1_000_000_000;
 const started = Date.now();
 const log = (line: string): void => console.log(`${((Date.now() - started) / 1000).toFixed(0)}s ${line}`);
 
@@ -42,5 +41,7 @@ for (const congress of congresses) {
   if (short) throw new Error(short);
   writer.add(records);
 }
-log(`${writer.pages} pages, ${(writer.bytes / 1e6).toFixed(0)} MB`);
-if (writer.bytes > MOST_BYTES) throw new Error('The site is larger than GitHub Pages allows.');
+const budget = checkBudget(writer.bytes, writer.breakdown());
+log(`${writer.pages} pages, ${(writer.bytes / 1e6).toFixed(0)} MB\n${budget.breakdown}`);
+if (budget.level === 'over') throw new Error(budget.message);
+if (budget.level === 'warn') console.warn(budget.message);
