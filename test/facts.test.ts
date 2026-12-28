@@ -53,6 +53,83 @@ test('text helpers', () => {
   assert.equal(opening('<p>One &amp; two.</p>'), 'One & two.');
   assert.ok(opening('word '.repeat(200)).length < 325);
 });
+test('opening skips abbreviations mid-sentence while keeping real sentence ends', () => {
+  // U.S. mid-sentence must not truncate backward or in forward look-ahead.
+  assert.equal(
+    opening('This bill sets new standards. It directs the U.S. Department of Energy to review grid reliability every year.', 58),
+    'This bill sets new standards.',
+  );
+  assert.equal(
+    opening('This bill directs the U.S. Department of Energy to review grid reliability. It expires in 2030.', 50),
+    'This bill directs the U.S. Department of Energy to review grid reliability.',
+  );
+  // U.S. followed by non-sentence capitalized acronym ("IT") stays mid-sentence.
+  assert.equal(
+    opening('This bill secures the U.S. IT sector against attacks. It requires annual reports.', 40),
+    'This bill secures the U.S. IT sector against attacks.',
+  );
+  // Non-U.S. hyphenated prefix stays mid-sentence.
+  assert.equal(
+    opening('This bill applies to non-U.S. citizens living abroad. It starts in 2027.', 40),
+    'This bill applies to non-U.S. citizens living abroad.',
+  );
+  // U.S. at the real end of a sentence is recognized as a break.
+  assert.equal(
+    opening('This bill protects factories operating in the U.S. It also expands energy credits for small towns across the country.', 65),
+    'This bill protects factories operating in the U.S.',
+  );
+  assert.equal(
+    opening('This bill covers goods manufactured in the U.S. The bill also creates a grant program for domestic suppliers.', 60),
+    'This bill covers goods manufactured in the U.S.',
+  );
+  // Dot landing exactly at limit - 1 keeps the sentence end cleanly.
+  const exact = 'This bill protects factories in the U.S. The bill also funds roads.';
+  assert.equal(opening(exact, exact.indexOf('U.S.') + 4), 'This bill protects factories in the U.S.');
+  // U.S.C., D.C., Sec., Secs., No. mid-sentence vs real sentence ends.
+  assert.equal(
+    opening('This is the first sentence. This bill amends 42 U.S.C. 1395 to adjust Medicare hospital payment rates nationwide.', 58),
+    'This is the first sentence.',
+  );
+  assert.equal(
+    opening('This bill amends 42 U.S.C. 1395. It takes effect in 2027.', 25),
+    'This bill amends 42 U.S.C. 1395.',
+  );
+  assert.equal(
+    opening('This bill amends title 5, U.S.C. This bill also raises pay for rural postal workers across several states.', 45),
+    'This bill amends title 5, U.S.C.',
+  );
+  assert.equal(
+    opening('This bill funds Washington, D.C. officials to modernize water pipes. It applies through 2030.', 45),
+    'This bill funds Washington, D.C. officials to modernize water pipes.',
+  );
+  assert.equal(
+    opening('This bill authorizes funds in Washington, D.C. The bill requires an audit every two years.', 55),
+    'This bill authorizes funds in Washington, D.C.',
+  );
+  assert.equal(
+    opening('This bill updates Sec. 101 and Secs. 201 and 202 of Public Law No. 117-169 to clarify eligibility. It starts soon.', 75),
+    'This bill updates Sec. 101 and Secs. 201 and 202 of Public Law No. 117-169 to clarify eligibility.',
+  );
+  // Titles, corporate suffixes, legal citations, Latin abbreviations, bill/law refs, and initials.
+  const abbrevSummary = 'Dr. Jane F. Doe, Mr. A. Smith, Mrs. B. Lee, Ms. C. Kim, Rep. D. Roy, and Sen. E. Cruz met Acme Inc. and Foo Ltd. and Bar Corp. on St. Louis Ave. with Martin Luther King Jr. and John Sr. about Roe v. Wade, Smith et al. findings, e.g. grants, i.e. loans, H.R. 1234, and P.L. 117-169. It passed.';
+  assert.equal(opening(abbrevSummary, 250), abbrevSummary.slice(0, abbrevSummary.indexOf(' It passed.')));
+  // Normal multi-sentence summary cuts cleanly at the last sentence before limit.
+  assert.equal(
+    opening('First sentence is short. Second sentence adds detail. Third sentence continues for a very long time beyond the limit.', 60),
+    'First sentence is short. Second sentence adds detail.',
+  );
+  // Semicolon break still converts to a period when past 40% of limit.
+  assert.equal(
+    opening('This bill funds grants for rural clinics; it also expands telehealth coverage across underserved states.', 50),
+    'This bill funds grants for rural clinics.',
+  );
+  // No safe sentence break within 1.6x limit falls back to a word boundary with an ellipsis.
+  const noBreak = 'This bill directs the U.S. Department of Energy under Sec. 101 and Public Law No. 117-169 to review U.S. grid standards';
+  const truncated = opening(noBreak, 50);
+  assert.match(truncated, /…$/);
+  assert.ok(!truncated.endsWith('U.S.'));
+  assert.ok(!truncated.endsWith('Sec.'));
+});
 
 const withActions = (type: string, ...actions: [string, string][]) => standingOf({ ...lending, type, actions: actions.map(([date, text]) => ({ date, text })) });
 test('official wording seen in the live tables is read the right way', () => {

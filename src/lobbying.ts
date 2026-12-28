@@ -23,11 +23,12 @@ const CONGRESS = /\b(1[0-2]\d)(?:th|st|nd|rd)\b(?!\s+anniversary)/i;
 export function billsNamed(text: string, congress: number): string[] {
   const found = new Set<string>();
   for (const m of billsIn(text)) {
-    const after = text.slice(m.index + m[0].length, m.index + m[0].length + 60).split(/[;\n]/)[0]!;
-    const stated = CONGRESS.exec(after);
-    if (stated && Number(stated[1]) !== congress) continue;
+    const end = m.index + m[0].length;
+    const rest = text.slice(end).split(/[;\n]/)[0]!;
+    const stated = CONGRESS.exec(rest);
+    if (stated && stated.index < 60 && Number(stated[1]) !== congress) continue;
     // "H.R. 1 of 2017" is another Congress's H.R. 1.
-    const year = /^\s*(?:of\s+|\()(20\d\d)\b/.exec(after)?.[1];
+    const year = /^\s*(?:of\s+|\()(20\d\d)\b/.exec(rest)?.[1];
     if (year && Math.floor((Number(year) - 1789) / 2) + 1 !== congress) continue;
     found.add(`${congress}-${m[1]!.toLowerCase().replace(/[^a-z]/g, '')}-${Number(m[2])}`);
   }
@@ -137,7 +138,7 @@ export type LobbyingByBill = Record<string, { groups: number; list: Lobbying[] }
 /** The most filings first. A page lists this many groups and states the total. */
 export const GROUPS_LISTED = 60;
 /** Raise this when the rules above change, so saved results are worked out again. */
-const RULES = 12;
+const RULES = 13;
 
 const text = (v: unknown): string => String(v ?? '').trim();
 /** Filings give most client names in capitals. They are shown as filed. */

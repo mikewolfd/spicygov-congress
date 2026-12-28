@@ -338,13 +338,40 @@ export function decode(text: string): string {
   return text.includes('&') ? once(once(text)) : text;
 }
 
+// Abbreviations that can legitimately end a sentence when followed by a sentence starter.
+const TERMINAL_ABBREV = /(?:^|[\s("“‘'\[\-/–—])(?:U\.S\.C|U\.S|D\.C|Inc|Ltd|Corp|Jr|Sr|et al)\.$/i;
+// Abbreviations and single-letter initials (e.g. "J.") that continue into the next word or number.
+const NON_TERMINAL_ABBREV = /(?:^|[\s("“‘'\[\-/–—])(?:No|Secs?|Dr|Mr|Mrs|Ms|Rep|Sen|St|v|e\.g|i\.e|H\.R|P\.L|[A-Za-z])\.$/i;
+const SENTENCE_START = /^(?:The|This|It|These|Those|Additionally|Specifically|Furthermore|However|Moreover|Also|Finally|Similarly|Otherwise|Instead|Generally|Notably|Consequently|Accordingly|Therefore|Meanwhile)(?=[\s,])/;
+
+function isSentenceEnd(text: string, dot: number): boolean {
+  const after = text.slice(dot + 2, dot + 24);
+  if (/^[a-z]/.test(after)) return false;
+  const before = text.slice(Math.max(0, dot - 16), dot + 1);
+  if (NON_TERMINAL_ABBREV.test(before)) return false;
+  if (TERMINAL_ABBREV.test(before)) return SENTENCE_START.test(after);
+  return true;
+}
+function lastSentenceEnd(text: string, limit: number): number {
+  for (let at = text.lastIndexOf('. ', limit - 1); at >= 0; at = at >= 1 ? text.lastIndexOf('. ', at - 1) : -1) {
+    if (isSentenceEnd(text, at)) return at;
+  }
+  return -1;
+}
+function firstSentenceEnd(text: string, from: number, to: number): number {
+  for (let at = text.indexOf('. ', from); at >= 0 && at < to; at = text.indexOf('. ', at + 2)) {
+    if (isSentenceEnd(text, at)) return at;
+  }
+  return -1;
+}
+
 /** The start of a longer text, cut at the end of a sentence. */
 export function opening(text: string, limit = 320): string {
   const clean = decode(text.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').replace(/ ([.,;:)])/g, '$1').trim();
   if (clean.length <= limit) return clean;
   const cut = clean.slice(0, limit);
-  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('; '));
-  const later = clean.slice(0, limit * 1.6).indexOf('. ', limit);
+  const end = Math.max(lastSentenceEnd(clean, limit), cut.lastIndexOf('; '));
+  const later = firstSentenceEnd(clean, limit, Math.floor(limit * 1.6));
   if (end <= limit * 0.4 && later > 0) return clean.slice(0, later + 1);
   return end > limit * 0.4 ? cut.slice(0, end + 1).replace(/;$/, '.') : `${cut.slice(0, cut.lastIndexOf(' '))}…`;
 }
