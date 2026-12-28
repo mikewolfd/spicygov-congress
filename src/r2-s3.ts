@@ -17,11 +17,16 @@ export interface PutObjectOptions {
   sha256?: string;
 }
 
+export interface ListedObject {
+  key: string;
+  lastModified?: string;
+}
+
 export interface ObjectStore {
   get(key: string): Promise<StoredObject | null>;
   put(key: string, body: Uint8Array, options?: PutObjectOptions): Promise<{ etag?: string }>;
   delete(key: string): Promise<void>;
-  list(prefix: string): Promise<string[]>;
+  list(prefix: string): Promise<ListedObject[]>;
 }
 
 export class PreconditionError extends Error {
@@ -130,7 +135,8 @@ export function signS3Request(input: {
   }
   outHeaders.authorization = `AWS4-HMAC-SHA256 Credential=${input.accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
 
-  return { url: input.url.toString(), headers: outHeaders, canonicalRequest };
+  const wireUrl = `${input.url.origin}${canonicalUri}${canonicalQuery ? `?${canonicalQuery}` : ''}`;
+  return { url: wireUrl, headers: outHeaders, canonicalRequest };
 }
 
 function unescapeXml(text: string): string {
@@ -145,15 +151,24 @@ function unescapeXml(text: string): string {
   });
 }
 
-export function parseListXml(xml: string): { keys: string[]; nextToken?: string } {
-  const keys: string[] = [];
-  for (const match of xml.matchAll(/<Key>([\s\S]*?)<\/Key>/g)) {
-    keys.push(unescapeXml(match[1]!));
+export function parseListXml(xml: string): { objects: ListedObject[]; nextToken?: string } {
+  const objects: ListedObject[] = [];
+  for (const blockMatch of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
+    const block = blockMatch[1]!;
+    const keyMatch = /<Key>([\s\S]*?)<\/Key>/.exec(block);
+    if (!keyMatch) continue;
+    const modMatch = /<LastModified>([\s\S]*?)<\/LastModified>/.exec(block);
+    const key = unescapeXml(keyMatch[1]!);
+    const lastModified = modMatch ? unescapeXml(modMatch[1]!).trim() : undefined;
+    objects.push(lastModified ? { key, lastModified } : { key });
   }
   const truncated = /<IsTruncated>\s*true\s*<\/IsTruncated>/i.test(xml);
   const tokenMatch = /<NextContinuationToken>([\s\S]*?)<\/NextContinuationToken>/.exec(xml);
-  const nextToken = truncated && tokenMatch ? unescapeXml(tokenMatch[1]!) : undefined;
-  return { keys, ...(nextToken ? { nextToken } : {}) };
+  const nextToken = tokenMatch ? unescapeXml(tokenMatch[1]!).trim() : undefined;
+  if (truncated && !nextToken) {
+    throw new Error('R2 LIST response was truncated without a NextContinuationToken');
+  }
+  return { objects, ...(truncated && nextToken ? { nextToken } : {}) };
 }
 
 export function createS3Store(config: S3StoreConfig): ObjectStore {
@@ -262,7 +277,7 @@ export function createS3Store(config: S3StoreConfig): ObjectStore {
     },
 
     async list(prefix) {
-      const all: string[] = [];
+      const all: ListedObject[] = [];
       let token: string | undefined;
       for (;;) {
         const response = await send('GET', listUrl(prefix, token));
@@ -271,7 +286,7 @@ export function createS3Store(config: S3StoreConfig): ObjectStore {
           throw new Error(`R2 LIST ${prefix} failed with HTTP ${response.status}${detail ? `: ${detail.slice(0, 300)}` : ''}`);
         }
         const parsed = parseListXml(await response.text());
-        for (const key of parsed.keys) all.push(key);
+        for (const obj of parsed.objects) all.push(obj);
         if (!parsed.nextToken) return all;
         token = parsed.nextToken;
       }

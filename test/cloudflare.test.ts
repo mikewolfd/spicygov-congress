@@ -11,27 +11,39 @@ import {
   etagMatches,
   isValidSitePath,
   normalizeRequestPath,
+  parseShard,
   shardId,
   shardIndex,
 } from '../cloudflare/shared.ts';
-import {
+import worker, {
   createSiteHandler,
   type CacheLike,
   type ExecutionContextLike,
   type R2BucketLike,
   type R2ObjectBodyLike,
 } from '../cloudflare/worker.ts';
-import { gcR2, publishR2, rollbackR2 } from '../src/publish-r2.ts';
-import { PreconditionError, createS3Store, parseListXml, s3Encode, signS3Request, type ObjectStore, type PutObjectOptions } from '../src/r2-s3.ts';
+import { DEFAULT_GC_MIN_AGE_MS, gcR2, parseArgs, publishR2, rollbackR2 } from '../src/publish-r2.ts';
+import {
+  PreconditionError,
+  createS3Store,
+  parseListXml,
+  s3Encode,
+  signS3Request,
+  type ListedObject,
+  type ObjectStore,
+  type PutObjectOptions,
+} from '../src/r2-s3.ts';
 import { SiteWriter } from '../src/write.ts';
 import { earlier, records } from './records.ts';
 
 class MemoryR2Store implements ObjectStore, R2BucketLike {
-  readonly objects = new Map<string, { body: Uint8Array; etag: string }>();
+  readonly objects = new Map<string, { body: Uint8Array; etag: string; lastModified?: string }>();
   readonly getCalls: string[] = [];
   readonly putCalls: string[] = [];
   readonly deleteCalls: string[] = [];
   onBeforePut?: (key: string) => void;
+  onBeforeDelete?: (key: string) => void;
+  now?: () => Date;
   #seq = 0;
 
   async get(key: string): Promise<(R2ObjectBodyLike & { body: Uint8Array & ReadableStream<Uint8Array>; etag: string }) | null>;
@@ -82,18 +94,23 @@ class MemoryR2Store implements ObjectStore, R2BucketLike {
     }
     this.#seq += 1;
     const etag = createHash('md5').update(body).update(`:${this.#seq}`).digest('hex');
-    this.objects.set(key, { body: new Uint8Array(body), etag });
+    const lastModified = (this.now ?? (() => new Date()))().toISOString();
+    this.objects.set(key, { body: new Uint8Array(body), etag, lastModified });
     this.putCalls.push(key);
     return { etag };
   }
 
   async delete(key: string): Promise<void> {
+    this.onBeforeDelete?.(key);
     this.objects.delete(key);
     this.deleteCalls.push(key);
   }
 
-  async list(prefix: string): Promise<string[]> {
-    return [...this.objects.keys()].filter((k) => k.startsWith(prefix)).sort();
+  async list(prefix: string): Promise<ListedObject[]> {
+    return [...this.objects.entries()]
+      .filter(([k]) => k.startsWith(prefix))
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, meta]) => (meta.lastModified ? { key, lastModified: meta.lastModified } : { key }));
   }
 }
 
@@ -195,27 +212,61 @@ test('shared sharding, content-types, cache-control, and ETag matching behave de
   assert.equal(etagMatches(null, '"abc"'), false);
 });
 
-test('SigV4 signer encodes S3 URIs and parses paginated ListObjectsV2 XML', () => {
+test('SigV4 signer matches wire query to canonical query and rejects truncated LIST without token', () => {
   assert.equal(s3Encode("a b!'()*~-._"), 'a%20b%21%27%28%29%2A~-._');
   const signed = signS3Request({
-    method: 'PUT',
-    url: new URL('https://acct.r2.cloudflarestorage.com/my-bucket/blobs/abc%20def?partNumber=1&a=b'),
+    method: 'GET',
+    url: new URL("https://acct.r2.cloudflarestorage.com/my-bucket?prefix=a~b*c%20d!'()&list-type=2&continuation-token=tok~1*2"),
     accessKeyId: 'AKIAEXAMPLE',
     secretAccessKey: 'SECRETEXAMPLE',
     date: new Date('2026-12-28T12:00:00Z'),
-    payloadHash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-    extraHeaders: { 'Content-Type': 'application/octet-stream', 'If-None-Match': '*' },
   });
-  assert.match(signed.headers.authorization!, /^AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE\/20261228\/auto\/s3\/aws4_request, SignedHeaders=content-type;host;if-none-match;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$/);
-  assert.match(signed.canonicalRequest, /\na=b&partNumber=1\n/);
+  assert.match(signed.headers.authorization!, /^AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE\/20261228\/auto\/s3\/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$/);
+  const canonicalQuery = signed.canonicalRequest.split('\n')[2]!;
+  const wireQuery = signed.url.slice(signed.url.indexOf('?') + 1);
+  assert.equal(wireQuery, canonicalQuery);
+  assert.equal(
+    wireQuery,
+    'continuation-token=tok~1%2A2&list-type=2&prefix=a~b%2Ac%20d%21%27%28%29',
+  );
 
   const page1 = parseListXml(
     `<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>tok&amp;1</NextContinuationToken>` +
-      `<Contents><Key>blobs/a&amp;b</Key></Contents><Contents><Key>blobs/c</Key></Contents></ListBucketResult>`,
+      `<Contents><Key>blobs/a&amp;b</Key><LastModified>2026-12-27T00:00:00.000Z</LastModified></Contents>` +
+      `<Contents><Key>blobs/c</Key></Contents></ListBucketResult>`,
   );
-  assert.deepEqual(page1, { keys: ['blobs/a&b', 'blobs/c'], nextToken: 'tok&1' });
+  assert.deepEqual(page1, {
+    objects: [
+      { key: 'blobs/a&b', lastModified: '2026-12-27T00:00:00.000Z' },
+      { key: 'blobs/c' },
+    ],
+    nextToken: 'tok&1',
+  });
   const page2 = parseListXml(`<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>blobs/d</Key></Contents></ListBucketResult>`);
-  assert.deepEqual(page2, { keys: ['blobs/d'] });
+  assert.deepEqual(page2, { objects: [{ key: 'blobs/d' }] });
+  assert.throws(
+    () => parseListXml(`<ListBucketResult><IsTruncated>true</IsTruncated><Contents><Key>blobs/x</Key></Contents></ListBucketResult>`),
+    /truncated without a NextContinuationToken/,
+  );
+  assert.throws(
+    () => parseListXml(`<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>   </NextContinuationToken></ListBucketResult>`),
+    /truncated without a NextContinuationToken/,
+  );
+});
+
+test('parseShard uses null prototype and CLI parseArgs rejects missing values and conflicting modes', () => {
+  const hash = 'a'.repeat(64);
+  const shard = parseShard(JSON.parse(`{"__proto__":["${hash}",1],"toString":["${hash}",2]}`));
+  assert.equal(Object.getPrototypeOf(shard), null);
+  assert.deepEqual(shard['__proto__'], [hash, 1]);
+  assert.deepEqual(shard.toString, [hash, 2]);
+
+  assert.throws(() => parseArgs(['--rollback']), /requires a value/);
+  assert.throws(() => parseArgs(['--expect-prior', '--gc']), /requires a value/);
+  assert.throws(() => parseArgs(['--dir']), /requires a value/);
+  assert.throws(() => parseArgs(['--keep', '1']), /--keep must be an integer >= 2/);
+  assert.throws(() => parseArgs(['--rollback', 'rel-1', '--gc']), /mutually exclusive/);
+  assert.deepEqual(parseArgs(['--gc', '--keep', '3', '--apply']).keep, 3);
 });
 
 test('createS3Store handles 412 preconditions, retries transient 503s, and never retries 403', async () => {
@@ -261,6 +312,7 @@ test('end-to-end: SiteWriter -> publishR2 -> Worker routing, caching, incrementa
     const store = new MemoryR2Store();
     const edge = makeCache();
     let clock = Date.parse('2026-12-28T17:00:00Z');
+    store.now = () => new Date(clock);
     const handler = createSiteHandler(store.asBucket(), {
       pointerTtlMs: 60_000,
       now: () => clock,
@@ -329,11 +381,42 @@ test('end-to-end: SiteWriter -> publishR2 -> Worker routing, caching, incrementa
     const dotDot = await handler(new Request('https://congress.spicygov.ai/%2e%2e/secret'));
     assert.ok(dotDot.status === 400 || dotDot.status === 404);
 
-    // Unknown route serves custom 404.html with 404 status.
+    // Unknown route serves custom 404.html with 404 status; Object.prototype names return 404 (never 500).
     const missing = await handler(new Request('https://congress.spicygov.ai/bills/107/hr1/'), edge.ctx);
     assert.equal(missing.status, 404);
     assert.equal(missing.headers.get('content-type'), 'text/html; charset=utf-8');
     assert.match(await missing.text(), /That page isn’t here/);
+    for (const protoPath of ['/toString', '/constructor', '/valueOf', '/hasOwnProperty', '/__proto__']) {
+      const protoRes = await handler(new Request(`https://congress.spicygov.ai${protoPath}`), edge.ctx);
+      assert.equal(protoRes.status, 404, `expected 404 for ${protoPath}`);
+    }
+
+    // Worker default.fetch handles whitespace POINTER_TTL_MS as default 60s and does not retain stale buckets across requests.
+    const envStoreA = store.asBucket();
+    const callsBeforeEnv = store.getCalls.length;
+    await worker.fetch(new Request('https://congress.spicygov.ai/'), { SITE_BUCKET: envStoreA, POINTER_TTL_MS: '   ', R2_PREFIX: 'env-test' }, edge.ctx);
+    const unseededEnv = await worker.fetch(new Request('https://congress.spicygov.ai/'), { SITE_BUCKET: envStoreA, POINTER_TTL_MS: '   ' }, edge.ctx);
+    assert.equal(unseededEnv.status, 200);
+    const afterFirstEnv = store.getCalls.filter((k) => k === 'current.json').length;
+    await worker.fetch(new Request('https://congress.spicygov.ai/'), { SITE_BUCKET: envStoreA, POINTER_TTL_MS: '   ' }, edge.ctx);
+    assert.equal(store.getCalls.filter((k) => k === 'current.json').length, afterFirstEnv, 'whitespace POINTER_TTL_MS should cache pointer instead of using 0ms');
+    assert.ok(store.getCalls.length >= callsBeforeEnv);
+
+    // Edge cache put failure is logged and never causes an unhandled rejection or fails the response.
+    const cacheErrors: Record<string, unknown>[] = [];
+    const failingCacheHandler = createSiteHandler(store.asBucket(), {
+      cache: {
+        match: async () => undefined,
+        put: async () => { throw new Error('cache full'); },
+      },
+      logError: (entry) => cacheErrors.push(entry),
+    });
+    const failCacheEdge = makeCache();
+    const okRes = await failingCacheHandler(new Request('https://congress.spicygov.ai/'), failCacheEdge.ctx);
+    assert.equal(okRes.status, 200);
+    assert.match(await okRes.text(), /SpicyGov Congress/);
+    await failCacheEdge.flush();
+    assert.ok(cacheErrors.some((e) => e.message === 'edge cache put failed'));
 
     // Second publish with zero changes uploads 0 blobs and 0 shards.
     clock += 61_000;
@@ -381,7 +464,7 @@ test('end-to-end: SiteWriter -> publishR2 -> Worker routing, caching, incrementa
     assert.doesNotMatch(await robotsRolledBack.text(), /# updated/);
 
     // GC dry-run deletes nothing; GC apply with keep=2 protects live rollback target + newest 2 releases.
-    const gcDry = await gcR2({ keep: 2, apply: false, log: () => {} }, store);
+    const gcDry = await gcR2({ keep: 2, apply: false, now: () => new Date(clock), log: () => {} }, store);
     assert.equal(store.deleteCalls.length, 0);
     assert.ok(gcDry.protectedReleases.includes(pub1.releaseId));
     assert.ok(gcDry.protectedReleases.includes(pub3.releaseId));
@@ -392,10 +475,80 @@ test('end-to-end: SiteWriter -> publishR2 -> Worker routing, caching, incrementa
     const pub4 = await publishR2({ dir: siteDir, now: () => new Date(clock), log: () => {} }, store);
     // Roll back to pub1 again so newest 2 are [pub4, pub3] AND live is pub1 -> pub2 is stale!
     await rollbackR2({ releaseId: pub1.releaseId, log: () => {} }, store);
-    const gcApplied = await gcR2({ keep: 2, apply: true, log: () => {} }, store);
+
+    // Recent unreferenced orphan blob from an in-flight publish is spared by the default 24h grace window.
+    const orphanHash = 'f'.repeat(64);
+    await store.put(`blobs/${orphanHash}`, new Uint8Array([42]));
+    const gcFresh = await gcR2({ keep: 2, apply: true, now: () => new Date(clock), log: () => {} }, store);
+    assert.equal(gcFresh.deletedBlobs, 0);
+    assert.ok(gcFresh.skippedRecent >= 1);
+    assert.ok(store.objects.has(`blobs/${orphanHash}`), 'fresh in-flight blob must be spared by grace window');
+
+    // Undated objects are spared by the grace window even while aged stale manifests & aged orphans are pruned.
+    const undatedHash = 'e'.repeat(64);
+    store.objects.set(`blobs/${undatedHash}`, { body: new Uint8Array([7]), etag: 'undated-etag' });
+    const gcApplied = await gcR2({ keep: 2, apply: true, now: () => new Date(clock + DEFAULT_GC_MIN_AGE_MS + 1000), log: () => {} }, store);
+    assert.ok(store.objects.has(`blobs/${undatedHash}`), 'undated blob must be spared by grace window');
     assert.ok(gcApplied.protectedReleases.includes(pub1.releaseId));
     assert.ok(gcApplied.protectedReleases.includes(pub4.releaseId));
     assert.ok(gcApplied.deletedManifests >= 1);
+    assert.ok(!store.objects.has(`blobs/${orphanHash}`));
+    store.objects.delete(`blobs/${undatedHash}`);
+
+    // Rollback refuses a target release with a missing shard BEFORE changing current.json.
+    const pub4Manifest = JSON.parse(new TextDecoder().decode(store.objects.get(`manifests/${pub4.releaseId}.json`)!.body)) as { shards: (string | null)[] };
+    const victimShard = pub4Manifest.shards.find((s): s is string => s !== null)!;
+    const savedShard = store.objects.get(`shards/${victimShard}.json`)!;
+    store.objects.delete(`shards/${victimShard}.json`);
+    const ptrBeforeBadRollback = new TextDecoder().decode(store.objects.get('current.json')!.body);
+    await assert.rejects(() => rollbackR2({ releaseId: pub4.releaseId, log: () => {} }, store), /shard missing/);
+    assert.equal(new TextDecoder().decode(store.objects.get('current.json')!.body), ptrBeforeBadRollback);
+    store.objects.set(`shards/${victimShard}.json`, savedShard);
+
+    // GC fails closed if the live release manifest is missing.
+    const savedLiveManifest = store.objects.get(`manifests/${pub1.releaseId}.json`)!;
+    store.objects.delete(`manifests/${pub1.releaseId}.json`);
+    await assert.rejects(() => gcR2({ keep: 2, apply: true, minAgeMs: 0, log: () => {} }, store), /Live release manifest missing/);
+    store.objects.set(`manifests/${pub1.releaseId}.json`, savedLiveManifest);
+
+    // GC aborts before deleting anything if current.json changes between planning and apply.
+    const orphan2 = 'd'.repeat(64);
+    await store.put(`blobs/${orphan2}`, new Uint8Array([9]));
+    let deletedBeforeAbort = store.deleteCalls.length;
+    const savedPtr = store.objects.get('current.json')!;
+    const origGet = store.get.bind(store);
+    let ptrReads = 0;
+    store.get = async (key: string) => {
+      if (key === 'current.json') {
+        ptrReads += 1;
+        if (ptrReads === 2) {
+          store.objects.set('current.json', { ...savedPtr, etag: 'concurrent-change-etag' });
+        }
+      }
+      return origGet(key);
+    };
+    await assert.rejects(() => gcR2({ keep: 2, apply: true, minAgeMs: 0, log: () => {} }, store), /changed during GC/);
+    store.get = origGet;
+    store.objects.set('current.json', savedPtr);
+    assert.equal(store.deleteCalls.length, deletedBeforeAbort);
+    assert.ok(store.objects.has(`blobs/${orphan2}`));
+
+    // 301 Location percent-encodes non-ASCII / space path segments.
+    const encodedDir = makeTempSite({ 'index.html': '<h1>home</h1>', '404.html': '<h1>404</h1>' });
+    const spaceDir = join(encodedDir, 'my dir');
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(spaceDir);
+    writeFileSync(join(spaceDir, 'index.html'), '<h1>space</h1>');
+    try {
+      const spaceStore = new MemoryR2Store();
+      await publishR2({ dir: encodedDir, now: () => new Date(clock), log: () => {} }, spaceStore);
+      const spaceHandler = createSiteHandler(spaceStore.asBucket(), { cache: null, logError: () => {} });
+      const spaceRedir = await spaceHandler(new Request('https://congress.spicygov.ai/my%20dir?x=1'));
+      assert.equal(spaceRedir.status, 301);
+      assert.equal(spaceRedir.headers.get('location'), '/my%20dir/?x=1');
+    } finally {
+      rmSync(encodedDir, { recursive: true, force: true });
+    }
     // HEAD on missing page returns 404 with empty body.
     const headMissing = await handler(new Request('https://congress.spicygov.ai/does-not-exist/', { method: 'HEAD' }), edge.ctx);
     assert.equal(headMissing.status, 404);

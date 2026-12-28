@@ -61,10 +61,13 @@ export interface PublishResult {
   dryRun: boolean;
 }
 
+export const DEFAULT_GC_MIN_AGE_MS = 24 * 60 * 60 * 1000;
+
 export interface RollbackOptions {
   releaseId: string;
   prefix?: string;
   expectPrior?: string;
+  concurrency?: number;
   log?: (line: string) => void;
 }
 
@@ -73,6 +76,8 @@ export interface GcOptions {
   prefix?: string;
   apply?: boolean;
   concurrency?: number;
+  minAgeMs?: number;
+  now?: () => Date;
   log?: (line: string) => void;
 }
 
@@ -81,6 +86,7 @@ export interface GcResult {
   deletedManifests: number;
   deletedShards: number;
   deletedBlobs: number;
+  skippedRecent: number;
   apply: boolean;
 }
 
@@ -140,7 +146,7 @@ function walkSite(root: string): LocalFile[] {
 }
 
 function buildShards(files: readonly LocalFile[]): { slots: (string | null)[]; shards: Map<string, string> } {
-  const buckets: ShardMap[] = Array.from({ length: SHARD_COUNT }, () => ({}));
+  const buckets: ShardMap[] = Array.from({ length: SHARD_COUNT }, () => Object.create(null) as ShardMap);
   for (const file of files) buckets[shardIndex(file.path)]![file.path] = [file.sha256, file.size];
 
   const slots: (string | null)[] = [];
@@ -151,7 +157,7 @@ function buildShards(files: readonly LocalFile[]): { slots: (string | null)[]; s
       slots.push(null);
       continue;
     }
-    const ordered: ShardMap = {};
+    const ordered = Object.create(null) as ShardMap;
     for (const k of keys) ordered[k] = buckets[i]![k]!;
     const json = JSON.stringify(ordered);
     const hash = sha256Hex(json);
@@ -338,6 +344,10 @@ export async function rollbackR2(options: RollbackOptions, store: ObjectStore): 
   const targetRaw = await readJson(store, targetKey);
   if (!targetRaw) throw new Error(`Rollback target manifest not found: ${targetKey}`);
   const target = parseManifest(targetRaw.value);
+  if (target.releaseId !== options.releaseId) {
+    throw new Error(`Rollback target manifest releaseId mismatch: expected ${options.releaseId}, got ${target.releaseId}`);
+  }
+  await collectReferencedFromManifest(store, target, prefix, options.concurrency ?? 32);
 
   const pointer: ReleasePointer = {
     v: SCHEMA_VERSION,
@@ -365,60 +375,117 @@ export async function rollbackR2(options: RollbackOptions, store: ObjectStore): 
   return verified;
 }
 
+function isOlderThan(lastModified: string | undefined, nowMs: number, minAgeMs: number): boolean {
+  if (minAgeMs === 0) return true;
+  if (!lastModified) return false;
+  const modifiedMs = Date.parse(lastModified);
+  if (!Number.isFinite(modifiedMs)) return false;
+  return nowMs - modifiedMs >= minAgeMs;
+}
+
 /** Deletes manifests, shards, and blobs unreferenced by `current.json` and the newest `keep` releases. Dry-run by default. */
 export async function gcR2(options: GcOptions, store: ObjectStore): Promise<GcResult> {
   if (!Number.isInteger(options.keep) || options.keep < 2) {
     throw new Error('GC requires keep >= 2 so rollback targets stay intact');
   }
+  const minAgeMs = options.minAgeMs ?? DEFAULT_GC_MIN_AGE_MS;
+  if (!Number.isFinite(minAgeMs) || minAgeMs < 0) {
+    throw new Error(`GC minAgeMs must be a non-negative finite number, got ${options.minAgeMs}`);
+  }
+  const nowMs = (options.now ?? (() => new Date()))().getTime();
   const prefix = normalizePrefix(options.prefix);
   const apply = options.apply ?? false;
   const concurrency = options.concurrency ?? 32;
   const log = options.log ?? ((line: string) => console.log(line));
+  const pKey = pointerKey(prefix);
 
-  const liveRaw = await readJson(store, pointerKey(prefix));
-  if (!liveRaw) throw new Error(`Cannot GC: ${pointerKey(prefix)} does not exist`);
+  const liveRaw = await readJson(store, pKey);
+  if (!liveRaw) throw new Error(`Cannot GC: ${pKey} does not exist`);
   const live = parsePointer(liveRaw.value);
+  if (apply && !liveRaw.etag) {
+    throw new Error(`Live ${pKey} returned no ETag; refusing unguarded GC deletion`);
+  }
 
-  const manifestKeys = (await store.list(`${prefix}manifests/`)).filter((k) => k.endsWith('.json'));
-  const loaded: { key: string; manifest: ReleaseManifest }[] = [];
-  await mapLimit(manifestKeys, concurrency, async (key) => {
-    const raw = await readJson(store, key);
-    if (!raw) return;
-    loaded.push({ key, manifest: parseManifest(raw.value) });
+  const manifestEntries = (await store.list(`${prefix}manifests/`)).filter((obj) => obj.key.endsWith('.json'));
+  const loaded: { key: string; lastModified?: string; manifest: ReleaseManifest }[] = [];
+  await mapLimit(manifestEntries, concurrency, async (entry) => {
+    const raw = await readJson(store, entry.key);
+    if (!raw) throw new Error(`Manifest missing while loading GC set: ${entry.key}`);
+    loaded.push({
+      key: entry.key,
+      ...(entry.lastModified ? { lastModified: entry.lastModified } : {}),
+      manifest: parseManifest(raw.value),
+    });
   });
   loaded.sort((a, b) => b.manifest.publishedAt.localeCompare(a.manifest.publishedAt) || b.manifest.releaseId.localeCompare(a.manifest.releaseId));
+
+  if (!loaded.some((item) => item.manifest.releaseId === live.releaseId)) {
+    throw new Error(`Live release manifest missing from listing: ${live.manifestKey}`);
+  }
 
   const protectedIds = new Set<string>([live.releaseId]);
   for (const item of loaded.slice(0, options.keep)) protectedIds.add(item.manifest.releaseId);
 
   const protectedShards = new Set<string>();
   const protectedBlobs = new Set<string>();
+  let skippedRecent = 0;
   const staleManifests: string[] = [];
   for (const item of loaded) {
-    if (!protectedIds.has(item.manifest.releaseId)) {
-      staleManifests.push(item.key);
+    if (protectedIds.has(item.manifest.releaseId)) {
+      const refs = await collectReferencedFromManifest(store, item.manifest, prefix, concurrency);
+      for (const s of refs.shards) protectedShards.add(s);
+      for (const b of refs.blobs) protectedBlobs.add(b);
       continue;
     }
-    const refs = await collectReferencedFromManifest(store, item.manifest, prefix, concurrency);
-    for (const s of refs.shards) protectedShards.add(s);
-    for (const b of refs.blobs) protectedBlobs.add(b);
+    if (!isOlderThan(item.lastModified ?? item.manifest.publishedAt, nowMs, minAgeMs)) {
+      skippedRecent += 1;
+      const refs = await collectReferencedFromManifest(store, item.manifest, prefix, concurrency);
+      for (const s of refs.shards) protectedShards.add(s);
+      for (const b of refs.blobs) protectedBlobs.add(b);
+      continue;
+    }
+    staleManifests.push(item.key);
   }
 
   const allShards = await store.list(`${prefix}shards/`);
-  const staleShards = allShards.filter((key) => {
-    const file = key.slice(`${prefix}shards/`.length);
-    return file.endsWith('.json') && !protectedShards.has(file.slice(0, -'.json'.length));
-  });
+  const staleShards: string[] = [];
+  for (const obj of allShards) {
+    const file = obj.key.slice(`${prefix}shards/`.length);
+    if (!file.endsWith('.json')) continue;
+    const hash = file.slice(0, -'.json'.length);
+    if (protectedShards.has(hash)) continue;
+    if (!isOlderThan(obj.lastModified, nowMs, minAgeMs)) {
+      skippedRecent += 1;
+      continue;
+    }
+    staleShards.push(obj.key);
+  }
 
   const allBlobs = await store.list(`${prefix}blobs/`);
-  const staleBlobs = allBlobs.filter((key) => !protectedBlobs.has(key.slice(`${prefix}blobs/`.length)));
+  const staleBlobs: string[] = [];
+  for (const obj of allBlobs) {
+    const hash = obj.key.slice(`${prefix}blobs/`.length);
+    if (protectedBlobs.has(hash)) continue;
+    if (!isOlderThan(obj.lastModified, nowMs, minAgeMs)) {
+      skippedRecent += 1;
+      continue;
+    }
+    staleBlobs.push(obj.key);
+  }
 
   log(
     `[r2] gc ${apply ? 'apply' : 'dry-run'}: protecting ${protectedIds.size} releases; ` +
-      `stale: ${staleManifests.length} manifests, ${staleShards.length} shards, ${staleBlobs.length} blobs`,
+      `stale: ${staleManifests.length} manifests, ${staleShards.length} shards, ${staleBlobs.length} blobs` +
+      (skippedRecent ? `; skipped recent/undated: ${skippedRecent}` : ''),
   );
 
   if (apply) {
+    const recheckRaw = await readJson(store, pKey);
+    if (!recheckRaw) throw new Error(`Cannot GC: ${pKey} disappeared before deletion`);
+    const recheck = parsePointer(recheckRaw.value);
+    if (recheckRaw.etag !== liveRaw.etag || recheck.releaseId !== live.releaseId) {
+      throw new Error(`Live ${pKey} changed during GC (was ${live.releaseId}, now ${recheck.releaseId}); aborting deletions`);
+    }
     await mapLimit(staleManifests, concurrency, (key) => store.delete(key));
     await mapLimit(staleShards, concurrency, (key) => store.delete(key));
     await mapLimit(staleBlobs, concurrency, (key) => store.delete(key));
@@ -429,6 +496,7 @@ export async function gcR2(options: GcOptions, store: ObjectStore): Promise<GcRe
     deletedManifests: staleManifests.length,
     deletedShards: staleShards.length,
     deletedBlobs: staleBlobs.length,
+    skippedRecent,
     apply,
   };
 }
@@ -439,7 +507,15 @@ function requiredEnv(name: string): string {
   return value;
 }
 
-function parseArgs(argv: readonly string[]): {
+function requireFlagValue(argv: readonly string[], index: number, flag: string): string {
+  const value = argv[index];
+  if (!value || value.startsWith('--')) {
+    throw new Error(`Flag ${flag} requires a value`);
+  }
+  return value;
+}
+
+export function parseArgs(argv: readonly string[]): {
   dir: string;
   dryRun: boolean;
   expectPrior?: string;
@@ -457,15 +533,19 @@ function parseArgs(argv: readonly string[]): {
   let apply = false;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]!;
-    if (arg === '--dir') dir = argv[++i] ?? '';
+    if (arg === '--dir') dir = requireFlagValue(argv, ++i, arg);
     else if (arg === '--dry-run') dryRun = true;
-    else if (arg === '--expect-prior') expectPrior = argv[++i] ?? '';
-    else if (arg === '--rollback') rollback = argv[++i] ?? '';
+    else if (arg === '--expect-prior') expectPrior = requireFlagValue(argv, ++i, arg);
+    else if (arg === '--rollback') rollback = requireFlagValue(argv, ++i, arg);
     else if (arg === '--gc') gc = true;
-    else if (arg === '--keep') keep = Number(argv[++i]);
-    else if (arg === '--apply') apply = true;
+    else if (arg === '--keep') {
+      const raw = requireFlagValue(argv, ++i, arg);
+      keep = Number(raw);
+      if (!Number.isInteger(keep) || keep < 2) throw new Error(`--keep must be an integer >= 2, got ${raw}`);
+    } else if (arg === '--apply') apply = true;
     else throw new Error(`Unknown flag: ${arg}`);
   }
+  if (rollback !== undefined && gc) throw new Error('Flags --rollback and --gc are mutually exclusive');
   return { dir, dryRun, ...(expectPrior ? { expectPrior } : {}), ...(rollback ? { rollback } : {}), gc, keep, apply };
 }
 

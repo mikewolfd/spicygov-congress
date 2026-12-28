@@ -215,7 +215,7 @@ export function parseManifest(value: unknown): ReleaseManifest {
 
 export function parseShard(value: unknown): ShardMap {
   if (!isObject(value)) throw new Error('Shard must be an object');
-  const out: ShardMap = {};
+  const out = Object.create(null) as ShardMap;
   for (const [sitePath, entry] of Object.entries(value)) {
     if (!isValidSitePath(sitePath)) throw new Error(`Invalid site path in shard: ${sitePath}`);
     if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== 'string' || !SHA256_HEX.test(entry[0]) || !isNonNegativeInt(entry[1])) {

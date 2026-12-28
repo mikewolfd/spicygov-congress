@@ -33,12 +33,22 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
+      - id: host
+        env:
+          RAW_SITE_HOST: ${{ vars.SITE_HOST || 'pages' }}
+        run: |
+          host="$(printf '%s' "$RAW_SITE_HOST" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          case "$host" in
+            pages|both|r2) ;;
+            *) echo "Invalid SITE_HOST: '$RAW_SITE_HOST' (expected pages, both, or r2)" >&2; exit 1 ;;
+          esac
+          echo "value=$host" >> "$GITHUB_OUTPUT"
       - run: npm ci
       - run: npm run check
       - run: npm test
       - run: npm run build
         env:
-          SITE_HOST: ${{ vars.SITE_HOST || 'pages' }}
+          SITE_HOST: ${{ steps.host.outputs.value }}
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run test:browser
         env:
@@ -60,12 +70,8 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
-          SITE_HOST: ${{ vars.SITE_HOST || 'pages' }}
+          SITE_HOST: ${{ steps.host.outputs.value }}
         run: |
-          case "$SITE_HOST" in
-            pages|both|r2) ;;
-            *) echo "Invalid SITE_HOST: $SITE_HOST (expected pages, both, or r2)" >&2; exit 1 ;;
-          esac
           r2=false
           pages=false
           if [ "$SITE_HOST" = "r2" ] || [ "$SITE_HOST" = "both" ]; then r2=true; fi

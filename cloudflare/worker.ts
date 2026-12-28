@@ -55,12 +55,21 @@ export interface Env {
   POINTER_TTL_MS?: string;
 }
 
+export interface ReleaseMetadataCache {
+  activeRelease: ActiveRelease | null;
+  manifests: Map<string, ReleaseManifest>;
+}
+
+export function createMetadataCache(): ReleaseMetadataCache {
+  return { activeRelease: null, manifests: new Map<string, ReleaseManifest>() };
+}
+
 export interface SiteHandlerOptions {
   prefix?: string;
   pointerTtlMs?: number;
   now?: () => number;
   cache?: CacheLike | null;
-  log?: (entry: Record<string, unknown>) => void;
+  metadataCache?: ReleaseMetadataCache;
   logError?: (entry: Record<string, unknown>) => void;
 }
 
@@ -91,9 +100,14 @@ function jsonError(method: string, status: number, message: string, extraHeaders
 }
 
 function parsePositiveMs(raw: string | undefined, fallback: number): number {
-  if (!raw) return fallback;
-  const parsed = Number(raw);
+  const trimmed = raw?.trim();
+  if (!trimmed) return fallback;
+  const parsed = Number(trimmed);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
+function lookupShardEntry(shard: ShardMap | null, key: string): ShardEntry | undefined {
+  return shard && Object.hasOwn(shard, key) ? shard[key] : undefined;
 }
 
 function cacheRequest(key: string): Request {
@@ -111,9 +125,8 @@ export function createSiteHandler(bucket: R2BucketLike, options: SiteHandlerOpti
   const pointerTtlMs = options.pointerTtlMs ?? 60_000;
   const now = options.now ?? (() => Date.now());
   const logError = options.logError ?? ((entry) => console.error(JSON.stringify(entry)));
-  // Only public, non-user-specific release metadata is cached across requests inside this handler instance.
-  let activeRelease: ActiveRelease | null = null;
-  const manifestCache = new Map<string, ReleaseManifest>();
+  // Only public, non-user-specific release metadata is cached across requests.
+  const metadata = options.metadataCache ?? createMetadataCache();
 
   function getEdgeCache(): CacheLike | null {
     return options.cache === undefined ? defaultCache() : options.cache;
@@ -121,11 +134,11 @@ export function createSiteHandler(bucket: R2BucketLike, options: SiteHandlerOpti
 
   async function loadRelease(): Promise<ActiveRelease | null> {
     const t = now();
-    if (activeRelease && t < activeRelease.expiresAt) return activeRelease;
+    if (metadata.activeRelease && t < metadata.activeRelease.expiresAt) return metadata.activeRelease;
     const pointerObj = await bucket.get(pointerKey(prefix));
     if (!pointerObj) return null;
     const pointer = parsePointer(await pointerObj.json());
-    let manifest = manifestCache.get(pointer.releaseId);
+    let manifest = metadata.manifests.get(pointer.releaseId);
     if (!manifest) {
       const manifestObj = await bucket.get(pointer.manifestKey);
       if (!manifestObj) throw new Error(`Active manifest missing from R2: ${pointer.manifestKey}`);
@@ -133,14 +146,14 @@ export function createSiteHandler(bucket: R2BucketLike, options: SiteHandlerOpti
       if (manifest.releaseId !== pointer.releaseId) {
         throw new Error(`Manifest releaseId mismatch: expected ${pointer.releaseId}, got ${manifest.releaseId}`);
       }
-      if (manifestCache.size >= MAX_CACHED_MANIFESTS) {
-        const oldest = manifestCache.keys().next().value;
-        if (oldest !== undefined) manifestCache.delete(oldest);
+      if (metadata.manifests.size >= MAX_CACHED_MANIFESTS) {
+        const oldest = metadata.manifests.keys().next().value;
+        if (oldest !== undefined) metadata.manifests.delete(oldest);
       }
-      manifestCache.set(pointer.releaseId, manifest);
+      metadata.manifests.set(pointer.releaseId, manifest);
     }
-    activeRelease = { pointer, manifest, expiresAt: t + pointerTtlMs };
-    return activeRelease;
+    metadata.activeRelease = { pointer, manifest, expiresAt: t + pointerTtlMs };
+    return metadata.activeRelease;
   }
 
   async function loadShard(manifest: ReleaseManifest, index: number, ctx: ExecutionContextLike | undefined): Promise<ShardMap | null> {
@@ -158,9 +171,13 @@ export function createSiteHandler(bucket: R2BucketLike, options: SiteHandlerOpti
     const text = new TextDecoder().decode(await obj.arrayBuffer());
     const parsed = parseShard(JSON.parse(text));
     if (cache && ctx) {
-      ctx.waitUntil(cache.put(req, new Response(text, {
-        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': IMMUTABLE_CACHE_CONTROL },
-      })));
+      ctx.waitUntil(
+        cache.put(req, new Response(text, {
+          headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': IMMUTABLE_CACHE_CONTROL },
+        })).catch((error: unknown) => {
+          logError({ message: 'edge cache put failed', key, error: error instanceof Error ? error.message : String(error) });
+        }),
+      );
     }
     return parsed;
   }
@@ -201,13 +218,17 @@ export function createSiteHandler(bucket: R2BucketLike, options: SiteHandlerOpti
     headers.set('content-length', String(obj.size));
     if (cache && ctx) {
       const [clientBody, cacheBody] = obj.body.tee();
-      ctx.waitUntil(cache.put(req, new Response(cacheBody, {
-        headers: {
-          'content-type': 'application/octet-stream',
-          'cache-control': IMMUTABLE_CACHE_CONTROL,
-          'content-length': String(obj.size),
-        },
-      })));
+      ctx.waitUntil(
+        cache.put(req, new Response(cacheBody, {
+          headers: {
+            'content-type': 'application/octet-stream',
+            'cache-control': IMMUTABLE_CACHE_CONTROL,
+            'content-length': String(obj.size),
+          },
+        })).catch((error: unknown) => {
+          logError({ message: 'edge cache put failed', key, error: error instanceof Error ? error.message : String(error) });
+        }),
+      );
       return new Response(clientBody, { status, headers });
     }
     return new Response(obj.body, { status, headers });
@@ -215,7 +236,7 @@ export function createSiteHandler(bucket: R2BucketLike, options: SiteHandlerOpti
 
   async function serveNotFound(request: Request, manifest: ReleaseManifest, ctx: ExecutionContextLike | undefined): Promise<Response> {
     const shard = await loadShard(manifest, shardIndex('404.html'), ctx);
-    const entry = shard?.['404.html'];
+    const entry = lookupShardEntry(shard, '404.html');
     if (entry) return serveEntry(request, '404.html', entry, 404, ctx);
     return jsonError(request.method, 404, 'Page not found');
   }
@@ -240,19 +261,20 @@ export function createSiteHandler(bucket: R2BucketLike, options: SiteHandlerOpti
       if (trailingSlash) {
         const target = path ? `${path}/index.html` : 'index.html';
         const shard = await loadShard(manifest, shardIndex(target), ctx);
-        const entry = shard?.[target];
+        const entry = lookupShardEntry(shard, target);
         if (entry) return await serveEntry(request, target, entry, 200, ctx);
         return await serveNotFound(request, manifest, ctx);
       }
 
       const exactShard = await loadShard(manifest, shardIndex(path), ctx);
-      const exactEntry = exactShard?.[path];
+      const exactEntry = lookupShardEntry(exactShard, path);
       if (exactEntry) return await serveEntry(request, path, exactEntry, 200, ctx);
 
       const indexPath = `${path}/index.html`;
       const indexShard = shardIndex(indexPath) === shardIndex(path) ? exactShard : await loadShard(manifest, shardIndex(indexPath), ctx);
-      if (indexShard?.[indexPath]) {
-        const location = `/${path}/${url.search}`;
+      if (lookupShardEntry(indexShard, indexPath)) {
+        const encodedPath = path.split('/').map(encodeURIComponent).join('/');
+        const location = `/${encodedPath}/${url.search}`;
         return new Response(null, {
           status: 301,
           headers: withSecurityHeaders({
@@ -275,24 +297,31 @@ export function createSiteHandler(bucket: R2BucketLike, options: SiteHandlerOpti
   };
 }
 
-let cachedHandlerKey = '';
-let cachedHandler: ReturnType<typeof createSiteHandler> | null = null;
-let cachedBucket: R2BucketLike | null = null;
+const MAX_CACHED_PREFIXES = 4;
+const metadataByPrefix = new Map<string, ReleaseMetadataCache>();
 
-function handlerForEnv(env: Env): ReturnType<typeof createSiteHandler> {
-  const prefix = env.R2_PREFIX ?? '';
-  const ttl = parsePositiveMs(env.POINTER_TTL_MS, 60_000);
-  const key = `${prefix}|${ttl}`;
-  if (!cachedHandler || cachedBucket !== env.SITE_BUCKET || cachedHandlerKey !== key) {
-    cachedBucket = env.SITE_BUCKET;
-    cachedHandlerKey = key;
-    cachedHandler = createSiteHandler(env.SITE_BUCKET, { prefix, pointerTtlMs: ttl });
+function metadataForPrefix(prefix: string): ReleaseMetadataCache {
+  const key = normalizePrefix(prefix);
+  let cache = metadataByPrefix.get(key);
+  if (!cache) {
+    if (metadataByPrefix.size >= MAX_CACHED_PREFIXES) {
+      const oldest = metadataByPrefix.keys().next().value;
+      if (oldest !== undefined) metadataByPrefix.delete(oldest);
+    }
+    cache = createMetadataCache();
+    metadataByPrefix.set(key, cache);
   }
-  return cachedHandler;
+  return cache;
 }
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContextLike): Promise<Response> {
-    return handlerForEnv(env)(request, ctx);
+    const prefix = env.R2_PREFIX ?? '';
+    const pointerTtlMs = parsePositiveMs(env.POINTER_TTL_MS, 60_000);
+    return createSiteHandler(env.SITE_BUCKET, {
+      prefix,
+      pointerTtlMs,
+      metadataCache: metadataForPrefix(prefix),
+    })(request, ctx);
   },
 };
