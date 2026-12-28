@@ -24,7 +24,7 @@ export function billsNamed(text: string, congress: number): string[] {
   const found = new Set<string>();
   for (const m of billsIn(text)) {
     const end = m.index + m[0].length;
-    const rest = text.slice(end).split(/[;\n]/)[0]!;
+    const rest = text.slice(end, end + 96).split(/[;\n]/)[0]!;
     const stated = CONGRESS.exec(rest);
     if (stated && stated.index < 60 && Number(stated[1]) !== congress) continue;
     // "H.R. 1 of 2017" is another Congress's H.R. 1.

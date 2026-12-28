@@ -68,10 +68,10 @@ test('opening skips abbreviations mid-sentence while keeping real sentence ends'
     opening('This bill secures the U.S. IT sector against attacks. It requires annual reports.', 40),
     'This bill secures the U.S. IT sector against attacks.',
   );
-  // Non-U.S. hyphenated prefix stays mid-sentence.
+  // Non-U.S. hyphenated prefix stays mid-sentence even before a capitalized word.
   assert.equal(
-    opening('This bill applies to non-U.S. citizens living abroad. It starts in 2027.', 40),
-    'This bill applies to non-U.S. citizens living abroad.',
+    opening('This bill applies to non-U.S. Entities operating abroad. It starts in 2027.', 40),
+    'This bill applies to non-U.S. Entities operating abroad.',
   );
   // U.S. at the real end of a sentence is recognized as a break.
   assert.equal(
@@ -99,8 +99,8 @@ test('opening skips abbreviations mid-sentence while keeping real sentence ends'
     'This bill amends title 5, U.S.C.',
   );
   assert.equal(
-    opening('This bill funds Washington, D.C. officials to modernize water pipes. It applies through 2030.', 45),
-    'This bill funds Washington, D.C. officials to modernize water pipes.',
+    opening('This bill funds Washington, D.C. Public Schools to modernize classrooms. It applies through 2030.', 45),
+    'This bill funds Washington, D.C. Public Schools to modernize classrooms.',
   );
   assert.equal(
     opening('This bill authorizes funds in Washington, D.C. The bill requires an audit every two years.', 55),
@@ -110,9 +110,64 @@ test('opening skips abbreviations mid-sentence while keeping real sentence ends'
     opening('This bill updates Sec. 101 and Secs. 201 and 202 of Public Law No. 117-169 to clarify eligibility. It starts soon.', 75),
     'This bill updates Sec. 101 and Secs. 201 and 202 of Public Law No. 117-169 to clarify eligibility.',
   );
-  // Titles, corporate suffixes, legal citations, Latin abbreviations, bill/law refs, and initials.
-  const abbrevSummary = 'Dr. Jane F. Doe, Mr. A. Smith, Mrs. B. Lee, Ms. C. Kim, Rep. D. Roy, and Sen. E. Cruz met Acme Inc. and Foo Ltd. and Bar Corp. on St. Louis Ave. with Martin Luther King Jr. and John Sr. about Roe v. Wade, Smith et al. findings, e.g. grants, i.e. loans, H.R. 1234, and P.L. 117-169. It passed.';
-  assert.equal(opening(abbrevSummary, 250), abbrevSummary.slice(0, abbrevSummary.indexOf(' It passed.')));
+  // Every abbreviation branch is exercised with a capitalized/digit follower and dot strictly in (limit * 0.4, limit).
+  const midSentenceCases: [abbrev: string, sample: string][] = [
+    ['H.Res.', 'This measure expresses support under H.Res. 123 for clean water. It ends soon.'],
+    ['S.Res.', 'This measure expresses support under S.Res. 5 for rural transit. It ends soon.'],
+    ['H.J.Res.', 'This measure disapproves a rule under H.J.Res. 10 from the agency. It ends soon.'],
+    ['S.J.Res.', 'This measure disapproves a rule under S.J.Res. 12 from the agency. It ends soon.'],
+    ['H.Con.Res.', 'This measure adopts the budget in H.Con.Res. 14 for next year. It ends soon.'],
+    ['H. Con. Res.', 'This measure adopts the budget in H. Con. Res. 14 for next year. It ends soon.'],
+    ['S.Con.Res.', 'This measure adopts the budget in S.Con.Res. 7 for next year. It ends soon.'],
+    ['Pub. L.', 'This measure amends provisions of Pub. L. 118-50 on veterans care. It ends soon.'],
+    ['Sept.', 'This program remains authorized until Sept. 30, 2026 under current law. It ends soon.'],
+    ['Sep.', 'This program remains authorized until Sep. 30, 2026 under current law. It ends soon.'],
+    ['Jan.', 'This program remains authorized until Jan. 3, 2027 under current law. It ends soon.'],
+    ['Feb.', 'This program remains authorized until Feb. 14, 2027 under current law. It ends soon.'],
+    ['Aug.', 'This program remains authorized until Aug. 1, 2027 under current law. It ends soon.'],
+    ['Oct.', 'This program remains authorized until Oct. 1, 2027 under current law. It ends soon.'],
+    ['Nov.', 'This program remains authorized until Nov. 5, 2027 under current law. It ends soon.'],
+    ['Dec.', 'This program remains authorized until Dec. 31, 2027 under current law. It ends soon.'],
+    ['Sec.', 'This bill modifies provisions under Sec. 101 of the current statute. It ends soon.'],
+    ['Secs.', 'This bill modifies provisions under Secs. 201 and 202 of current law. It ends soon.'],
+    ['No.', 'This bill revises terms in Public Law No. 117-169 on tax reporting. It ends soon.'],
+    ['Dr.', 'This bill honors medical pioneer Dr. Jane Doe for public service. It ends soon.'],
+    ['Mr.', 'This bill names a post office for Mr. John Smith in Ohio towns. It ends soon.'],
+    ['Mrs.', 'This bill names a post office for Mrs. Jane Lee in Maine towns. It ends soon.'],
+    ['Ms.', 'This bill names a post office for Ms. Carla Kim in Texas towns. It ends soon.'],
+    ['Rep.', 'This bill cites the proposal from Rep. Chip Roy on federal debt. It ends soon.'],
+    ['Sen.', 'This bill cites the proposal from Sen. Ted Cruz on space flight. It ends soon.'],
+    ['St.', 'This bill funds flood protection in St. Louis along the river. It ends soon.'],
+    ['v.', 'This bill responds to the ruling Roe v. Wade from earlier years. It ends soon.'],
+    ['F.', 'This bill honors former President John F. Kennedy at the center. It ends soon.'],
+    ['e.g.', 'This bill funds local support, e.g. Grants for rural clinics. It ends soon.'],
+    ['i.e.', 'This bill funds direct relief, i.e. Loans for small farms. It ends soon.'],
+    ['H.R.', 'This bill incorporates language from H.R. 1234 on water systems. It ends soon.'],
+    ['P.L.', 'This bill extends authorization from P.L. 117-169 for two years. It ends soon.'],
+    ['Inc.', 'This bill awards a contract to Acme Inc. Board for grid repairs. It ends soon.'],
+    ['Ltd.', 'This bill awards a contract to Foo Ltd. Partners for rail work. It ends soon.'],
+    ['Corp.', 'This bill awards a contract to Bar Corp. Holdings for dam work. It ends soon.'],
+    ['Jr.', 'This bill funds programs at King Jr. Center for civic studies. It ends soon.'],
+    ['Sr.', 'This bill funds programs at John Sr. Center for civic studies. It ends soon.'],
+    ['et al.', 'This bill cites studies by Smith et al. Report on water quality. It ends soon.'],
+    ['...', 'This bill reviews several key topics... Additional rules follow. It ends soon.'],
+    ['Ave.', 'This bill restores transit along Oak Ave. with new bike lanes. It ends soon.'],
+  ];
+  for (const [abbrev, sample] of midSentenceCases) {
+    const dot = sample.indexOf(abbrev) + abbrev.length - 1;
+    const limit = dot + 10;
+    assert.ok(dot > limit * 0.4 && dot < limit, `${abbrev}: dot=${dot} limit=${limit}`);
+    assert.equal(opening(sample, limit), sample.slice(0, sample.indexOf(' It ends soon.')), abbrev);
+  }
+  // Lowercase "no." and uppercase single-letter endings still allow a real sentence break before a sentence starter.
+  assert.equal(
+    opening('The committee voted no. It rejected the amendment after lengthy floor debate.', 30),
+    'The committee voted no.',
+  );
+  assert.equal(
+    opening('This bill updates Medicare Part B. The bill also lowers out-of-pocket drug costs.', 40),
+    'This bill updates Medicare Part B.',
+  );
   // Normal multi-sentence summary cuts cleanly at the last sentence before limit.
   assert.equal(
     opening('First sentence is short. Second sentence adds detail. Third sentence continues for a very long time beyond the limit.', 60),

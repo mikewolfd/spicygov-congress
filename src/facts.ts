@@ -340,16 +340,19 @@ export function decode(text: string): string {
 
 // Abbreviations that can legitimately end a sentence when followed by a sentence starter.
 const TERMINAL_ABBREV = /(?:^|[\s("“‘'\[\-/–—])(?:U\.S\.C|U\.S|D\.C|Inc|Ltd|Corp|Jr|Sr|et al)\.$/i;
-// Abbreviations and single-letter initials (e.g. "J.") that continue into the next word or number.
-const NON_TERMINAL_ABBREV = /(?:^|[\s("“‘'\[\-/–—])(?:No|Secs?|Dr|Mr|Mrs|Ms|Rep|Sen|St|v|e\.g|i\.e|H\.R|P\.L|[A-Za-z])\.$/i;
+const CASE_TERMINAL = /(?:^|[\s("“‘'\[\-/–—])(?:[A-Z]|no)\.$/;
+// Abbreviations that continue into the next word or number.
+const NON_TERMINAL_ABBREV = /(?:^|[\s("“‘'\[\-/–—])(?:Secs?|Dr|Mr|Mrs|Ms|Rep|Sen|St|v|e\.g|i\.e|H\.R|P\.L|(?:[HS]\.(?:J\.|Con\.)?)?Res|Con|Pub|Jan|Feb|Aug|Sept?|Oct|Nov|Dec)\.$/i;
+// Case-sensitive continuations so lowercase "no." can still end a sentence.
+const CASE_NON_TERMINAL = /(?:^|[\s("“‘'\[\-/–—])(?:No|[a-z])\.$/;
 const SENTENCE_START = /^(?:The|This|It|These|Those|Additionally|Specifically|Furthermore|However|Moreover|Also|Finally|Similarly|Otherwise|Instead|Generally|Notably|Consequently|Accordingly|Therefore|Meanwhile)(?=[\s,])/;
 
 function isSentenceEnd(text: string, dot: number): boolean {
   const after = text.slice(dot + 2, dot + 24);
   if (/^[a-z]/.test(after)) return false;
   const before = text.slice(Math.max(0, dot - 16), dot + 1);
-  if (NON_TERMINAL_ABBREV.test(before)) return false;
-  if (TERMINAL_ABBREV.test(before)) return SENTENCE_START.test(after);
+  if (before.endsWith('..') || NON_TERMINAL_ABBREV.test(before) || CASE_NON_TERMINAL.test(before)) return false;
+  if (TERMINAL_ABBREV.test(before) || CASE_TERMINAL.test(before)) return SENTENCE_START.test(after);
   return true;
 }
 function lastSentenceEnd(text: string, limit: number): number {
