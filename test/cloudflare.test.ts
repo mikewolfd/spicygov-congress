@@ -595,3 +595,44 @@ test('publishR2 fails closed on missing required files or symlinks', async () =>
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('publishR2 reuses every unchanged page blob when only catalog release IDs change', async () => {
+  const dirA = mkdtempSync(join(tmpdir(), 'sgc-rel-a-'));
+  const dirB = mkdtempSync(join(tmpdir(), 'sgc-rel-b-'));
+  try {
+    const releasesA = [
+      { catalog: 'SpicyGov', id: 'aaaa111111110000' },
+      { catalog: 'Congressional Tech', id: 'bbbb222222220000' },
+    ];
+    const releasesB = [
+      { catalog: 'SpicyGov', id: 'cccc333333330000' },
+      { catalog: 'Congressional Tech', id: 'dddd444444440000' },
+    ];
+    const writerA = new SiteWriter({ out: dirA, congresses: [118, 119] });
+    writerA.add({ ...earlier, releases: releasesA });
+    writerA.add({ ...records, releases: releasesA });
+    const writerB = new SiteWriter({ out: dirB, congresses: [118, 119] });
+    writerB.add({ ...earlier, releases: releasesB });
+    writerB.add({ ...records, releases: releasesB });
+
+    const store = new MemoryR2Store();
+    const pubA = await publishR2({ dir: dirA, log: () => {} }, store);
+    const pubB = await publishR2({ dir: dirB, expectPrior: pubA.releaseId, log: () => {} }, store);
+
+    assert.equal(pubB.uploadedBlobs, 2);
+    assert.equal(pubB.reusedBlobs, pubA.uniqueBlobs - 2);
+    assert.ok(pubB.uploadedShards <= 2);
+
+    const handler = createSiteHandler(store.asBucket(), { cache: null, logError: () => {} });
+    const meta = await (await handler(new Request('https://congress.spicygov.ai/data/meta.json'))).json() as { releases: { catalog: string; id: string }[] };
+    assert.deepEqual(meta.releases, [
+      { catalog: 'Congressional Tech', id: 'dddd444444440000' },
+      { catalog: 'SpicyGov', id: 'cccc333333330000' },
+    ]);
+    const how = await (await handler(new Request('https://congress.spicygov.ai/how-we-know/'))).text();
+    assert.match(how, /Congressional Tech release <span class="num">dddd44444444<\/span> · SpicyGov release <span class="num">cccc33333333<\/span>/);
+  } finally {
+    rmSync(dirA, { recursive: true, force: true });
+    rmSync(dirB, { recursive: true, force: true });
+  }
+});

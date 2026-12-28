@@ -15,7 +15,7 @@ import { hearingPage } from './pages/hearing.ts';
 import { coverageOf, howPage, type Coverage } from './pages/how.ts';
 import { homePage, totalsOf, type Totals } from './pages/home.ts';
 import { ballotIndex, castRows, lawmakerIndex, lawmakerPage, lawmakersPage, type Written } from './pages/lawmaker.ts';
-import { listPath, topicPath, type Site } from './pages/layout.ts';
+import { listPath, sortedReleases, topicPath, type Site } from './pages/layout.ts';
 import { billIndex, billsPage, hearingIndex, hearingsPage, notFoundPage, searchPage, voteIndex, votesPage } from './pages/lists.ts';
 import { indexOfTopic, topicPage, topicsPage } from './pages/topics.ts';
 import { allTopics } from './topics.ts';
@@ -177,6 +177,7 @@ export class SiteWriter {
       for (const [prefix, group] of zips) this.#put(`data/zips/${prefix}.json`, JSON.stringify(group));
       this.#put('lawmakers/index.html', lawmakersPage(site, everyone));
       this.#put('data/lawmakers.json', JSON.stringify(lawmakerIndex(everyone, seatedOn(current, asOf))));
+      this.#put('data/meta.json', JSON.stringify({ asOf, current, congresses: [...site.congresses], releases: sortedReleases(releases) }));
       for (const { person, chapters } of people) this.#put(`${lawmakerPath(person.id)}index.html`, lawmakerPage(site, person, chapters.sort((a, b) => b.congress - a.congress)));
       this.#put('index.html', homePage(site, view, [...this.#totals].sort((a, b) => b.congress - a.congress)));
       this.#put('search/index.html', searchPage(site));

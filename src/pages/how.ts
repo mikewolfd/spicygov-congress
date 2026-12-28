@@ -4,7 +4,7 @@ import { html, type Html } from '../html.ts';
 import type { View } from '../view.ts';
 import { WORDS } from '../words.ts';
 import { isHearing, onFile } from './hearing.ts';
-import { out, page, type Site } from './layout.ts';
+import { out, page, sortedReleases, type Site } from './layout.ts';
 
 /** How much of one Congress has each part on record, for the table of gaps. */
 export interface Coverage {
@@ -71,6 +71,7 @@ const REPO = 'https://github.com/mikewolfd/spicygov-congress';
 
 export function howPage(site: Site, coverage: readonly Coverage[]): string {
   const first = site.congresses.at(-1)!;
+  const releases = sortedReleases(site.releases);
   const words = [...WORDS].sort((a, b) => a.word.localeCompare(b.word));
   const contents: [string, string][] = [['sources', 'Where records come from'], ['rules', 'What we work out'], ['gaps', 'What’s missing'], ['limits', 'What the records can’t tell you'], ['cite', 'Citing a page'], ['words', 'Words Congress uses']];
   const cell = (label: string, part: number, whole: number): Html => html`<td><span class="only">${label}: </span>${share(part, whole)}</td>`;
@@ -79,7 +80,7 @@ export function howPage(site: Site, coverage: readonly Coverage[]): string {
 <nav class="acts" aria-label="On this page">${contents.map(([id, name]) => html`<a class="lk" href="#${id}">${name}</a>`)}</nav></div>
 <section class="sunk" id="sources"><div class="k band"><h2>Where the records come from</h2><p class="lead">The site is set to rebuild from these records once a day. The date at the bottom of a page is that of the newest bill step or vote we have.</p>
 <dl class="rows wide">${SOURCES.map(([part, from, by, url]) => html`<div><dt>${part}</dt><dd>${from} ${out(url, by, '')}</dd></div>`)}</dl>
-<p class="s after">The records reach us through two public collections: SpicyGov’s tables for bills, votes and lobbying, and the <a href="https://github.com/civictechdc/congressional-tech">Congressional Tech archive</a> for hearings. If an update is missing a large share of the bills, summaries, votes, House members, meetings, witnesses, documents, recordings or lobbying, the last good version of the site stays up. That check doesn’t cover cost estimates or transcripts.</p></div></section>
+<p class="s after">The records reach us through two public collections: SpicyGov’s tables for bills, votes and lobbying, and the <a href="https://github.com/civictechdc/congressional-tech">Congressional Tech archive</a> for hearings. If an update is missing a large share of the bills, summaries, votes, House members, meetings, witnesses, documents, recordings or lobbying, the last good version of the site stays up. That check doesn’t cover cost estimates or transcripts.</p>${releases.length > 0 && html`<p class="s after">${releases.map((r, i) => html`${i ? ' · ' : ''}${r.catalog} release <span class="num">${r.id.slice(0, 12)}</span>`)}</p>`}</div></section>
 <section class="k band" id="rules"><h2>What we work out ourselves</h2><p class="lead">These parts aren’t in the official record in the form you see here. Fixed rules produce them, the same way for every record.</p>
 <table class="stk"><thead><tr><th>What you see</th><th>How we get it</th><th>How it can be wrong</th></tr></thead><tbody>${RULES.map(([what, how, wrong]) => html`<tr><td><span class="t">${what}</span></td><td>${how}</td><td>${wrong}</td></tr>`)}</tbody></table></section>
 <section class="sunk" id="gaps"><div class="k band"><h2>What’s missing</h2><p class="lead">The site starts in ${yearsOf(first).slice(0, 4)}.${first === 116 ? ' Senate meetings start in June 2019.' : ''} This table counts how much we have for each Congress, as of the last update.</p>

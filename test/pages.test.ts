@@ -264,3 +264,55 @@ test('free-prose bill summaries and lobbying excerpts are wrapped in .no-words w
   const skip = /const SKIP = '([^']+)'/.exec(wordsClient)?.[1] ?? '';
   assert.ok(skip.split(',').includes('.no-words'), `words-client SKIP missing .no-words: ${skip}`);
 });
+
+test('changing only catalog releases leaves ended-Congress HTML byte-identical and updates only how-we-know and meta.json', () => {
+  const releasesA = [
+    { catalog: 'SpicyGov', id: '111111111111aaaa' },
+    { catalog: 'Congressional Tech', id: '222222222222bbbb' },
+  ];
+  const releasesB = [
+    { catalog: 'Congressional Tech', id: '444444444444dddd' },
+    { catalog: 'SpicyGov', id: '333333333333cccc' },
+  ];
+  const dirA = mkdtempSync(join(tmpdir(), 'congress-rel-a-'));
+  const dirB = mkdtempSync(join(tmpdir(), 'congress-rel-b-'));
+  const writerA = new SiteWriter({ out: dirA, base: '/x/', congresses: [118, 119] });
+  writerA.add({ ...earlier, releases: releasesA });
+  writerA.add({ ...records, releases: releasesA });
+  const writerB = new SiteWriter({ out: dirB, base: '/x/', congresses: [118, 119] });
+  writerB.add({ ...earlier, releases: releasesB });
+  writerB.add({ ...records, releases: releasesB });
+
+  const allFiles = readdirSync(dirA, { recursive: true }).map(String).filter((p) => p.endsWith('.html') || p.endsWith('.json'));
+  const changed = allFiles.filter((p) => !readFileSync(join(dirA, p)).equals(readFileSync(join(dirB, p))));
+  assert.deepEqual(changed.sort(), ['data/meta.json', 'how-we-know/index.html']);
+
+  for (const endedPage of ['bills/118/index.html', 'bills/118/hr7866/index.html', 'hearings/118/index.html', 'hearings/115522/index.html', 'votes/118/index.html', 'findings/118/index.html']) {
+    assert.ok(readFileSync(join(dirA, endedPage)).equals(readFileSync(join(dirB, endedPage))), endedPage);
+  }
+  for (const htmlFile of allFiles.filter((p) => p.endsWith('.html'))) {
+    const footer = /<footer[\s\S]*?<\/footer>/.exec(readFileSync(join(dirA, htmlFile), 'utf8'))?.[0] ?? '';
+    assert.doesNotMatch(footer, /release <span class="num">/, htmlFile);
+  }
+
+  assert.deepEqual(JSON.parse(readFileSync(join(dirA, 'data/meta.json'), 'utf8')), {
+    asOf: records.asOf,
+    current: 119,
+    congresses: [119, 118],
+    releases: [
+      { catalog: 'Congressional Tech', id: '222222222222bbbb' },
+      { catalog: 'SpicyGov', id: '111111111111aaaa' },
+    ],
+  });
+  assert.deepEqual(JSON.parse(readFileSync(join(dirB, 'data/meta.json'), 'utf8')), {
+    asOf: records.asOf,
+    current: 119,
+    congresses: [119, 118],
+    releases: [
+      { catalog: 'Congressional Tech', id: '444444444444dddd' },
+      { catalog: 'SpicyGov', id: '333333333333cccc' },
+    ],
+  });
+  assert.match(readFileSync(join(dirA, 'how-we-know/index.html'), 'utf8'), /Congressional Tech release <span class="num">222222222222<\/span> · SpicyGov release <span class="num">111111111111<\/span>/);
+  assert.match(readFileSync(join(dirB, 'how-we-know/index.html'), 'utf8'), /Congressional Tech release <span class="num">444444444444<\/span> · SpicyGov release <span class="num">333333333333<\/span>/);
+});

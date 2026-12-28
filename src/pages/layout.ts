@@ -23,6 +23,9 @@ export interface Site {
   assets: { css: string; js: string };
 }
 
+export const sortedReleases = (releases: readonly { catalog: string; id: string }[]): { catalog: string; id: string }[] =>
+  releases.map(({ catalog, id }) => ({ catalog, id })).sort((a, b) => (a.catalog < b.catalog ? -1 : a.catalog > b.catalog ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
 /** The Congress the site opens on has the short address. */
 export const listPath = (site: Site, kind: 'bills' | 'hearings' | 'votes' | 'findings', congress = site.congress): string => (congress === site.current ? `${kind}/` : `${kind}/${congress}/`);
 
@@ -56,7 +59,7 @@ export function page(site: Site, info: PageInfo): string {
 <a class="skip" href="#main">Skip to the page</a>
 <header class="mast"><div class="k"><a class="logo" href="${site.base}" aria-label="SpicyGov Congress, home"><span class="wordmark">SpicyGov</span>${MARK}<span class="section">Congress</span></a><nav aria-label="Main">${NAV.map(([name, path]) => html`<a href="${site.base}${path}"${name === info.nav ? raw(' aria-current="page"') : ''}>${name}</a>`)}</nav></div></header>
 <main id="main">${info.body}</main>
-<footer class="foot"><div class="k"><p>${site.ended ? `The ${ordinal(site.congress)} Congress ended on ${longDate(congressYears(site.congress).end)}.` : html`Records as of <span id="as-of">${longDate(site.asOf)}</span>.`} Not run by Congress or the U.S. government. <a href="${site.base}how-we-know/">How we know</a> <a href="${site.base}how-we-know/#words">Words Congress uses</a></p><p>${site.releases.map((r) => html`${r.catalog} release <span class="num">${r.id.slice(0, 12)}</span> `)}</p></div></footer>
+<footer class="foot"><div class="k"><p>${site.ended ? `The ${ordinal(site.congress)} Congress ended on ${longDate(congressYears(site.congress).end)}.` : html`Records as of <span id="as-of">${longDate(site.asOf)}</span>.`} Not run by Congress or the U.S. government. <a href="${site.base}how-we-know/">How we know</a> <a href="${site.base}how-we-know/#words">Words Congress uses</a></p></div></footer>
 ${info.scripts ?? ''}
 <script type="module" src="${site.base}${site.assets.js}"></script>
 </body>

@@ -48,4 +48,17 @@ test('the page explains every word', () => {
   const site: Site = { congress: 119, ended: false, current: 119, congresses: [119, 118], base: '/', origin: 'https://x', asOf: '2026-12-23', releases: [], assets: { css: '', js: '' } };
   const page = howPage(site, [records, earlier].map((r) => coverageOf(viewOf(r))));
   for (const w of WORDS) assert.ok(page.includes(`id="word-${w.id}"`), w.id);
+  assert.doesNotMatch(page, /release <span class="num">/);
+
+  const withReleases = howPage({
+    ...site,
+    releases: [
+      { catalog: 'SpicyGov', id: 'abcdef0123456789' },
+      { catalog: 'Congressional Tech', id: '9876543210fedcba' },
+    ],
+  }, [records, earlier].map((r) => coverageOf(viewOf(r))));
+  const sources = /<section[^>]*id="sources"[\s\S]*?<\/section>/.exec(withReleases)?.[0] ?? '';
+  const footer = /<footer[\s\S]*?<\/footer>/.exec(withReleases)?.[0] ?? '';
+  assert.match(sources, /Congressional Tech release <span class="num">9876543210fe<\/span> · SpicyGov release <span class="num">abcdef012345<\/span>/);
+  assert.doesNotMatch(footer, /release <span class="num">/);
 });
