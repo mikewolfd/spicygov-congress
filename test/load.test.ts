@@ -60,6 +60,51 @@ test('the House needs two-thirds to expel a member or change the Constitution', 
   assert.equal(houseNeeds(agree, 'whether sufficient grounds exist to exercise its Constitutional power to impeach'), '1/2');
   assert.equal(houseNeeds('On Ordering the Previous Question', 'Providing for the expulsion of Representative George Santos'), '');
 });
+test('House Clerk vote_type sets 2/3, 3/5 and quorum directly and falls back otherwise', () => {
+  assert.equal(houseNeeds('On Agreeing to the Resolution', 'Same-day consideration', '2/3 YEA-AND-NAY'), '2/3');
+  assert.equal(houseNeeds('On Passage', 'Overriding the veto', '2/3 RECORDED VOTE'), '2/3');
+  assert.equal(houseNeeds('On Passage', 'Tax rate increase', '3/5 YEA-AND-NAY'), '3/5');
+  assert.equal(houseNeeds('On Passage', 'Tax rate increase', '3/5 RECORDED VOTE'), '3/5');
+  assert.equal(houseNeeds('On Passage', 'Any Act', 'QUORUM'), '');
+  assert.equal(houseNeeds('On Passage', 'Any Act', 'quorum'), '');
+  assert.equal(houseNeeds('On Ordering the Previous Question', 'Procedural motion', 'YEA-AND-NAY'), '');
+  assert.equal(houseNeeds('On Motion to Recommit', 'Procedural motion', 'RECORDED VOTE'), '');
+  assert.equal(houseNeeds('On Passage', 'Regular bill', 'YEA-AND-NAY'), '1/2');
+  assert.equal(houseNeeds('On Motion to Suspend the Rules and Pass', 'Clerk omitted label', 'YEA-AND-NAY'), '2/3');
+  assert.equal(houseNeeds('On Motion to Suspend the Rules and Pass', 'Older snapshot', ''), '2/3');
+  assert.equal(houseNeeds('On Passage', 'Proposing an amendment to the Constitution of the United States', ''), '2/3');
+
+  const base = { vote_id: '119-house-2-10', chamber: 'house', roll_number: '10', vote_day: '2026-06-10', question: 'On Passage', result: 'Passed', yea: 250, nay: 166 };
+  const parsed = votesFrom([
+    { ...base, vote_id: '119-house-2-10', vote_type: '2/3 YEA-AND-NAY', question: 'On Agreeing to the Resolution', vote_desc: 'Same-day rule' },
+    { ...base, vote_id: '119-house-2-11', vote_type: '2/3 RECORDED VOTE', question: 'On Passage', vote_desc: 'Expulsion' },
+    { ...base, vote_id: '119-house-2-12', vote_type: '3/5 YEA-AND-NAY', vote_desc: 'Tax rate increase' },
+    { ...base, vote_id: '119-house-2-13', vote_type: '3/5 RECORDED VOTE', vote_desc: 'Tax rate increase' },
+    { ...base, vote_id: '119-house-2-14', vote_type: 'QUORUM', question: 'On Quorum Call' },
+    { ...base, vote_id: '119-house-2-15', vote_type: 'quorum', question: 'On Passage' },
+    { ...base, vote_id: '119-house-2-16', vote_type: 'YEA-AND-NAY', question: 'On Ordering the Previous Question' },
+    { ...base, vote_id: '119-house-2-17', vote_type: 'YEA-AND-NAY', question: 'On Motion to Suspend the Rules and Pass' },
+    { ...base, vote_id: '119-house-2-18', vote_type: null, question: 'On Motion to Suspend the Rules and Pass' },
+    { ...base, vote_id: '119-house-2-19', question: 'On Passage' },
+  ], 119, TODAY);
+  assert.deepEqual(
+    parsed.map((v) => [v.id, v.required]),
+    [
+      ['119-house-2-10', '2/3'],
+      ['119-house-2-11', '2/3'],
+      ['119-house-2-12', '3/5'],
+      ['119-house-2-13', '3/5'],
+      ['119-house-2-16', ''],
+      ['119-house-2-17', '2/3'],
+      ['119-house-2-18', '2/3'],
+      ['119-house-2-19', '1/2'],
+    ],
+  );
+  // Senate rows are not filtered by House Clerk quorum labels.
+  const senate = votesFrom([{ ...base, chamber: 'senate', vote_id: '119-senate-2-1', vote_type: 'QUORUM', majority_requirement: '1/2' }], 119, TODAY);
+  assert.equal(senate.length, 1);
+  assert.equal(senate[0]!.required, '1/2');
+});
 test('a filing names a bill only when its words say so', () => {
   assert.deepEqual(billsNamed('Consumer finance; H.R. 7866 - the American Lending Fairness Act. S.3889 and S. J. Res. 12', 119), ['119-hr-7866', '119-s-3889', '119-sjres-12']);
   assert.deepEqual(billsNamed('U.S. 2026 budget; H.R. 1234 (118th Congress); FY2027; $5 million for S. 5 million', 119), []);

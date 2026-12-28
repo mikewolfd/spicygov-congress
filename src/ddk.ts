@@ -96,25 +96,26 @@ export class Catalog {
   }
 
   /** Reads one stretch of rows at a time, so a large table never sits in memory whole. */
-  async *batches(table: string, columns: string[], filter?: Filter): AsyncGenerator<Row[]> {
+  async *batches(table: string, columns: string[], filter?: Filter, optional: readonly string[] = []): AsyncGenerator<Row[]> {
     for (const member of this.#members(table)) {
       const file = await asyncBufferFromFile(await this.#file(member));
       const metadata = await parquetMetadataAsync(file);
       const present = new Set(metadata.schema.map((s) => s.name));
       const missing = columns.filter((c) => !present.has(c));
       if (missing.length) throw new Error(`${this.name} table ${table} no longer has: ${missing.join(', ')}`);
+      const readColumns = [...columns, ...optional.filter((c) => present.has(c) && !columns.includes(c))];
       let rowStart = 0;
       for (const group of metadata.row_groups) {
         const rowEnd = rowStart + Number(group.num_rows);
-        yield await parquetReadObjects({ file, metadata, columns, compressors, rowStart, rowEnd, ...(filter ? { filter } : {}) });
+        yield await parquetReadObjects({ file, metadata, columns: readColumns, compressors, rowStart, rowEnd, ...(filter ? { filter } : {}) });
         rowStart = rowEnd;
       }
     }
   }
 
-  async rows(table: string, columns: string[], filter?: Filter): Promise<Row[]> {
+  async rows(table: string, columns: string[], filter?: Filter, optional: readonly string[] = []): Promise<Row[]> {
     const all: Row[] = [];
-    for await (const batch of this.batches(table, columns, filter)) for (const row of batch) all.push(row);
+    for await (const batch of this.batches(table, columns, filter, optional)) for (const row of batch) all.push(row);
     return all;
   }
 }

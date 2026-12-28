@@ -37,6 +37,8 @@ test('dates outside this Congress, or in the future, are dropped', () => {
 });
 test('the votes needed follow the rule the record states', () => {
   assert.equal(votesNeeded({ chamber: 'House', required: '2/3', yes: 250, no: 173 }), 282);
+  assert.equal(votesNeeded({ chamber: 'House', required: '3/5', yes: 250, no: 165 }), 249);
+  assert.equal(votesNeeded({ chamber: 'House', required: '3/5', yes: 250, no: 166 }), 250);
   assert.equal(votesNeeded({ chamber: 'Senate', required: '3/5', yes: 56, no: 42 }), 60);
   assert.equal(votesNeeded({ chamber: 'House', required: 'YEA-AND-NAY', yes: 218, no: 205 }), 212);
   assert.equal(votesNeeded({ chamber: 'House', required: '', yes: 218, no: 205 }), undefined);

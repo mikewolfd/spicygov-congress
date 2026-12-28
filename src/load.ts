@@ -113,8 +113,12 @@ export const withoutTitle = (summary: string): string =>
     // A title can be split in two, which leaves "of 2025" behind.
     .replace(/^(?:\s|<[^>]+>)*(?:of )?(?:19|20)\d\d\b(?=\s*(?:<|This|The|A))(?:\s|<[^>]+>)*/, '');
 
-/** The share of votes a House question needs. The House leaves it out of its data, so this follows the Constitution and the House's rules. */
-export function houseNeeds(question: string, description: string): '2/3' | '1/2' | '' {
+/** The share of votes a House question needs. Uses the Clerk's vote-type when it states 2/3, 3/5 or quorum; otherwise falls back to the question and description. */
+export function houseNeeds(question: string, description: string, voteType = ''): '2/3' | '3/5' | '1/2' | '' {
+  const kind = voteType.trim();
+  if (/^quorum$/i.test(kind)) return '';
+  if (/^2\/3\b/.test(kind)) return '2/3';
+  if (/^3\/5\b/.test(kind)) return '3/5';
   if (/suspend the rules|objections of the president/i.test(question)) return '2/3';
   if (!isPassage({ question })) return '';
   return /^proposing an amendment to the constitution\b|\b(?:expulsion of|expelling) (?:representative|delegate|resident commissioner|the honorable)\b/i.test(description) ? '2/3' : '1/2';
@@ -126,11 +130,12 @@ export function votesFrom(rows: Row[], congress: number, today: string): Vote[] 
     if (!date || row.yea === null || row.yea === undefined || row.nay === null || row.nay === undefined) return [];
     const chamber: Chamber = text(row.chamber).toLowerCase() === 'senate' ? 'Senate' : 'House';
     const [asked, about] = [text(row.question), text(row.vote_title)];
-    if (/^call (?:of|by)\b/i.test(asked)) return [];
+    const voteType = text(row.vote_type);
+    if ((chamber === 'House' && /^quorum$/i.test(voteType)) || /^call (?:of|by)\b/i.test(asked)) return [];
     // The Senate files "accept the House's changes" as a plain motion, and names it in the title.
     const question = chamber === 'Senate' && /^on the motion$/i.test(asked) && /^motion to concur\b/i.test(about) ? about : asked;
     const document = list(row.documents)[0];
-    const required = text(row.majority_requirement) || (chamber === 'House' ? houseNeeds(question, text(row.vote_desc)) : '');
+    const required = text(row.majority_requirement) || (chamber === 'House' ? houseNeeds(question, text(row.vote_desc), voteType) : '');
     return [{
       id: text(row.vote_id), chamber, number: Number(row.roll_number), date, question, required,
       subject: text(row.vote_desc) || text(document?.title) || text(row.vote_title), result: text(row.result), yes: Number(row.yea), no: Number(row.nay),
@@ -505,7 +510,7 @@ export async function loadRecords({ gov, archive, congress, newest, today, cache
   const { laws, asked, waiting } = await findLaws(bills, today);
   log(`${bills.length} bills, ${laws} public laws. Asked for the text of ${asked}${waiting.length ? `, and not out yet: ${waiting.join(', ')}` : ''}`);
 
-  const votes = votesFrom(await gov.rows('roll_call_votes', ['vote_id', 'congress', 'chamber', 'roll_number', 'vote_day', 'question', 'result', 'yea', 'nay', 'bill_id', 'vote_desc', 'vote_title', 'majority_requirement', 'documents', 'source_url'], ofCongress), congress, today);
+  const votes = votesFrom(await gov.rows('roll_call_votes', ['vote_id', 'congress', 'chamber', 'roll_number', 'vote_day', 'question', 'result', 'yea', 'nay', 'bill_id', 'vote_desc', 'vote_title', 'majority_requirement', 'documents', 'source_url'], ofCongress, ['vote_type']), congress, today);
   const passage = senatePassage(votes);
   const [shown, notable] = [passage, votes.filter(standsOut)].map((list) => new Set(list.map((v) => v.id))) as [Set<string>, Set<string>];
   const [box, senateRows, notableRows]: [BallotBox, Row[], Row[]] = [new BallotBox(votes), [], []];
