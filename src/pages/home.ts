@@ -75,7 +75,7 @@ function picker(site: Site, view: View, bills: readonly Bill[]): Html {
   return html`<div class="pick" data-picker><div class="pl" role="group" aria-label="Bills">${bills.map((b, i) => html`<button type="button" aria-pressed="${i === 0 ? 'true' : 'false'}" data-pick="${b.id}"><b>${b.title}</b><span>${view.standings.get(b.id)!.label}</span></button>`)}</div><div class="pb" aria-live="polite">${bills.map((b, i) => {
     const s = view.standings.get(b.id)!;
     const row = steps({ ...s, steps: s.steps.slice(1) }, view.votes);
-    return html`<div data-panel="${b.id}"${i ? raw(' hidden') : ''}><div class="pbh"><h3>${b.title}</h3><span class="num">${billLabel(b)}</span></div>${rows(b.summary ? [summaryLabel(b), summaryOf(b, 300)] : false, ['Where it stands', withLaw(s.sentence, b)], interest(view, b) ? ['Who took an interest', interest(view, b)] : false)}${row}${row.text.includes('class="bar"') && BAR_KEY}<p class="acts"><a class="btn" href="${site.base}${billPath(b)}">Open the full bill page</a>${out(congressGovUrl(b), 'Official bill record')}</p></div>`;
+    return html`<div data-panel="${b.id}"${i ? raw(' hidden') : ''}><div class="pbh"><h3>${b.title}</h3><span class="num">${billLabel(b)}</span></div>${rows(b.summary ? [summaryLabel(b), summaryOf(b, 300)] : false, ['Where it stands', withLaw(s.sentence, b)], interest(view, b) ? ['Who took an interest', interest(view, b)] : false)}${row}${row.text.includes('<u ') && BAR_KEY}<p class="acts"><a class="btn" href="${site.base}${billPath(b)}">Open the full bill page</a>${out(congressGovUrl(b), 'Official bill record')}</p></div>`;
   })}</div></div>`;
 }
 
