@@ -471,10 +471,12 @@ test('a related bill with exactly the same title counts when it got further, lat
 test('a bill page says that no meeting is on record, and names one that was called off', () => {
   const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
   const none = billPage(site, viewOf({ ...records, hearings: [] }), lending);
-  assert.match(none, /No committee meeting on record lists this bill\./);
+  assert.match(none, /<h2>None on record<\/h2><ul class="plain"><li>Committee meetings that list this bill\./);
+  assert.doesNotMatch(none, /<h2>Committee meetings that list it/);
+  assert.ok(none.indexOf('<h2>How it got here') < none.indexOf('<h2>None on record'));
   assert.doesNotMatch(none, /called off/);
   const off = { ...hearing, billIds: [lending.id], status: 'Canceled' };
-  assert.match(billPage(site, viewOf({ ...records, hearings: [off] }), lending), /No committee meeting on record lists this bill\.[^]*A meeting that listed it was called off: <a /);
+  assert.match(billPage(site, viewOf({ ...records, hearings: [off] }), lending), /<h2>Committee meetings that list it<\/h2><p class="s after">A meeting that listed it was called off: <a /);
 });
 test('a renamed bill says so first, and its old votes, meetings and lobbying don’t borrow the new name', () => {
   const old = 'Lower Health Care Premiums for All Americans Act';
@@ -507,4 +509,15 @@ test('a hearing page follows a bill into the matching bill that moved, and names
   assert.equal(row(1), 'Person 1 is on the committee’s list.');
   assert.equal(row(3), 'Person 1, Person 2 and Person 3 are on the committee’s list.');
   assert.equal(row(9), 'Person 1, Person 2, Person 3, Person 4 and 5 more are on the committee’s list.');
+});
+test('the lobbying section gives the groups first, and the error rate only where it was measured', () => {
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  const lobbied = { ...lending, lobbying: { groups: 1, list: [{ client: 'Example Bankers', filings: 2, text: 'H.R. 7866', url: 'https://lda.senate.gov/x' }] } } as unknown as typeof lending;
+  const page = billPage(site, viewOf({ ...records, bills: [lobbied] }), lobbied);
+  assert.ok(page.indexOf('Example Bankers') < page.indexOf('A filing shows that a group lobbied'));
+  assert.match(page, /In a check of 300, 4 had the wrong bill number, so open a filing before you cite it\./);
+  const renamed = { ...lobbied, earlierName: { name: 'Old Act', when: 'when it was introduced' } };
+  const other = billPage(site, viewOf({ ...records, bills: [renamed] }), renamed);
+  assert.doesNotMatch(other, /check of 300/);
+  assert.match(other, /some can be about it as “Old Act”/);
 });

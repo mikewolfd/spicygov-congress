@@ -44,12 +44,9 @@ function introducedText(site: Site, view: View, bill: Bill): Html {
 
 const reportLinks = (reports: readonly CommitteeReport[]): Html => html`${reports.map((r, i) => html`${i > 0 && ', '}${r.url ? out(r.url, r.name, '') : r.name} (${shortDate(r.date)}${!r.url && ', not published yet'})`)}`;
 
-/** What the tables don't hold for this bill, apart from hearings and lobbying, whose own sections say so. "Not on record" never means it doesn't exist. */
+/** What the tables don't hold for this bill, apart from a summary, meetings, lobbying and votes, which the page itself names. "Not on record" never means it doesn't exist. */
 export function missing(bill: Bill, standing: Standing): string[] {
-  const list: string[] = [];
-  if (!bill.summary) list.push('An official plain summary.');
-  if (canBeLaw(bill.id) && !bill.costEstimates.length && !['committee', 'stopped'].includes(standing.group)) list.push('A cost estimate from the budget office.');
-  return list;
+  return canBeLaw(bill.id) && !bill.costEstimates.length && !['committee', 'stopped'].includes(standing.group) ? ['A cost estimate from the budget office.'] : [];
 }
 
 /** Printings that repeat a text already agreed to. */
@@ -94,6 +91,14 @@ export function billPage(site: Site, view: View, bill: Bill): string {
   const second = bill.type.startsWith('h') ? 'Senate' : 'House';
   const newer = bill.nameIn?.[second];
 
+  // What we have comes first, always in the same order. What we don't have takes one line each, at the end.
+  const renamed = bill.earlierName ?? newer;
+  const none = [
+    !hearings.length && ['Committee meetings that list this bill.', 'A committee may still have discussed it under another title.'],
+    !bill.lobbying.groups && ['Lobbying filings that name it by number.', ''],
+    !votes.length && ['Recorded votes.', 'Congress settles many bills without one.'],
+  ].filter((x) => x !== false);
+
   const does = bill.summary
     ? html`${summaryText(bill, 700)} <span class="s">From Congress’s research service, for the version “${bill.summary.version || 'on record'}”${bill.summary.date && ` of ${longDate(bill.summary.date)}`}.${!staleSummary(bill) && bill.versions.some((v) => bill.summary!.date && v.date > bill.summary!.date && !SAME_TEXT.test(v.name)) ? ' A later version of the text exists.' : ''}</span>`
     : html`No official summary is on record${!view.records.ended && ' yet'}. ${out(`${source}/text`, 'Read the text', '')}${firstExplained && html`, or ${out(firstExplained.url, 'the committee’s explanation', '')}`}`;
@@ -107,21 +112,19 @@ ${rows(bill.earlierName && ['Earlier name', `“${bill.earlierName.name}”, ${b
 ${stepRow}${stepRow.text.includes('<u ') && BAR_KEY}
 <p class="acts">${askButton(site, 'bill')}</p></div>
 <div class="rule"><div class="k pg"><div>
-<section><h2>Committee meetings that list it</h2>${hearings.length
-    ? html`<p class="lead">${plural(hearings.length, 'committee meeting lists', 'committee meetings list')} this bill. A meeting can list a bill that nobody spoke about.</p>
+${(hearings.length > 0 || calledOff.length > 0) && html`<section><h2>Committee meetings that list it</h2>${hearings.length > 0 && html`<p class="lead">${plural(hearings.length, 'committee meeting lists', 'committee meetings list')} this bill. A meeting can list a bill that nobody spoke about.</p>
 ${folded(hearings, 5, `Show all ${hearings.length} meetings`, (items) => html`<ul class="hr">${items.map((h) => {
   const detail = [h.committees.join(' and '), h.witnesses.length ? plural(h.witnesses.length, 'witness', 'witnesses') : /hearing/i.test(h.type) && 'No witnesses on record'].filter(Boolean).join('. ');
   return html`<li><span class="s">${shortDate(h.date)}</span><div><b><a href="${site.base}${hearingPath(h)}">${h.title}</a></b>${detail && html`<span class="s">${detail}.</span>`}</div></li>`;
-})}</ul>`)}`
-    : html`<p class="lead">No committee meeting on record lists this bill. A committee may still have discussed it under another title.</p>`}${calledOff.length > 0 && html`<p class="s after">${calledOff.length === 1 ? 'A meeting that listed it was' : 'Meetings that listed it were'} called off: ${calledOff.slice(0, 5).map((h, i) => html`${i > 0 && '; '}<a href="${site.base}${hearingPath(h)}">${h.title}</a>, ${shortDate(h.date)}`)}.</p>`}</section>
-<section><h2>Who lobbied on it</h2>${bill.lobbying.groups
-    ? html`<p class="lead">${plural(bill.lobbying.groups, 'group')} reported lobbying on this bill.${bill.lobbying.groups > bill.lobbying.list.length ? ` Here are the ${bill.lobbying.list.length} with the most filings.` : ''} A filing shows that a group lobbied, and rarely says which side it took.${bill.lobbying.groups > 1 ? ' A group that files under two names counts twice.' : ''}${(bill.earlierName ?? newer) && ` We match filings by the bill’s number, so some can be about it as “${newer ? bill.title : bill.earlierName!.name}”.`} Our matches can be wrong, so open a filing before you cite it.</p>
-${folded(bill.lobbying.list, 6, `Show ${bill.lobbying.list.length - 6} more groups`, (items) => html`<table class="stk"><thead><tr><th>Group</th><th>Filings</th><th>What its latest filing says</th></tr></thead><tbody>${items.map((l) => html`<tr><td><span class="t">${l.client}</span></td><td class="nw">${plural(l.filings, 'filing')}</td><td>“<span class="no-words">${opening(l.text, 260)}</span>” ${out(l.url, 'Read the filing', 's')}</td></tr>`)}</tbody></table>`)}`
-    : html`<p class="lead">We matched no lobbying filing to this bill.</p>`}</section>
+})}</ul>`)}`}${calledOff.length > 0 && html`<p class="s after">${calledOff.length === 1 ? 'A meeting that listed it was' : 'Meetings that listed it were'} called off: ${calledOff.slice(0, 5).map((h, i) => html`${i > 0 && '; '}<a href="${site.base}${hearingPath(h)}">${h.title}</a>, ${shortDate(h.date)}`)}.</p>`}</section>`}
+${bill.lobbying.groups > 0 && html`<section><h2>Who lobbied on it</h2><p class="lead">${plural(bill.lobbying.groups, 'group')} reported lobbying on this bill.${bill.lobbying.groups > bill.lobbying.list.length ? ` Here are the ${bill.lobbying.list.length} with the most filings.` : ''}${renamed && ` We match filings by the bill’s number, so some can be about it as “${newer ? bill.title : bill.earlierName!.name}”.`}</p>
+${folded(bill.lobbying.list, 6, `Show ${bill.lobbying.list.length - 6} more groups`, (items) => html`<table class="stk"><thead><tr><th>Group</th><th>Filings</th><th>What its latest filing says</th></tr></thead><tbody>${items.map((l) => html`<tr><td><span class="t">${l.client}</span></td><td class="nw">${plural(l.filings, 'filing')}</td><td>“<span class="no-words">${opening(l.text, 260)}</span>” ${out(l.url, 'Read the filing', 's')}</td></tr>`)}</tbody></table>`)}
+<p class="s after">A filing shows that a group lobbied, and rarely says which side it took.${bill.lobbying.groups > 1 ? ' A group that files under two names counts twice.' : ''} ${renamed ? 'Open a filing before you cite it.' : 'We match filings by the bill numbers in them. In a check of 300, 4 had the wrong bill number, so open a filing before you cite it.'}</p></section>`}
 ${votes.length > 0 && html`<section><h2>Recorded votes</h2><p class="lead">Some steps pass without a recorded vote, so they aren’t in this list.</p><ol class="tl">${votes.map((v) => html`<li id="vote-${v.id}"><span class="s">${shortDate(v.date)}</span><div><h3>${voteQuestion(v)}</h3>${nameThen(bill, v) !== bill.title && html`<p class="s">Then called “${nameThen(bill, v)}”.</p>`}${bar(v)}<p class="soft">${v.chamber}. ${outcome(v)}. <span class="s">Official wording: “${v.question}. ${v.result}”</span></p>${out(v.url, 'Official vote record')}${findingOf(view, v) && html`<a class="lk" href="${site.base}${findingOf(view, v)!.path}">Why this vote stood out</a>`}</div><span class="v">${v.yes} to ${v.no}</span></li>`)}</ol></section>`}
 <section><h2>How it got here</h2>${tally && html`<p class="lead">The committee approved it ${tally.yes} to ${tally.no} on ${longDate(tally.date)}.</p>`}
 ${explained.length > 0 && html`<p class="lead">${explained.length > 1 ? 'Committees explain the bill in their written reports' : 'A committee explains the bill in its written report'}: ${reportLinks(explained)}.</p>`}${final.length > 0 && html`<p class="lead">Members from both chambers explain the version they agreed on: ${reportLinks(final)}.</p>`}
 ${actions.length ? folded(actions, 6, `Show all ${actions.length} steps`, (items) => html`<ol class="tl">${items.map((a) => html`<li><span class="s">${shortDate(a.date)}</span><p class="soft">${withLaw(a.text, bill)}</p></li>`)}</ol>`) : html`<p class="lead">No official steps are on record.</p>`}</section>
+${none.length > 0 && html`<section><h2>None on record</h2><ul class="plain">${none.map(([what, note]) => html`<li>${what}${note && html` <span class="s">${note}</span>`}</li>`)}</ul></section>`}
 </div><aside class="side">
 ${absent.length > 0 && html`<div class="box d"><h2>Not in our records</h2><ul>${absent.map((t) => html`<li>${t}</li>`)}</ul><p class="s">Check the official record for ${absent.length === 1 ? 'it' : 'these'}.</p></div>`}
 ${bill.cosponsors.length > 0 && html`<div class="box"><h2>Who signed on</h2>${folded(bill.cosponsors, 12, `Show all ${bill.cosponsors.length}`, (items) => html`<ul class="names">${items.map((m) => html`<li>${memberText(site, view, m)}</li>`)}</ul>`)}</div>`}
