@@ -11,7 +11,7 @@ export const PLACES: Record<string, string> = { ...STATES, ...Object.fromEntries
 export const isDelegate = (t: Pick<Term, 'state' | 'chamber'>): boolean => t.chamber === 'House' && t.state in TERRITORIES;
 
 /** The votes give a party's letter, and the member list its name. */
-export const PARTY_NAME: Record<string, string> = { R: 'Republican', D: 'Democrat', I: 'Independent' };
+export const PARTY_NAME: Record<string, string> = { R: 'Republican', D: 'Democrat', I: 'Independent', L: 'Libertarian', ID: 'Independent' };
 const PARTY_PLURAL: Record<string, string> = { Republican: 'Republicans', Democrat: 'Democrats' };
 export const hasSides = (party: string): boolean => party in PARTY_PLURAL;
 /** Who a vote "against most of the party" went against, or nothing for someone outside the two parties. */
