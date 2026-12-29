@@ -44,7 +44,7 @@ const top = (title: string, lead?: string, right?: Html): Html =>
   html`<div class="top"><div><h2>${title}</h2>${lead && html`<p class="lead">${lead}</p>`}</div>${right}</div>`;
 
 export const voteTitle = (view: View, v: Vote): string => {
-  const bill = nameOf(view, v.billId);
+  const bill = nameOf(view, v);
   const asked = voteQuestion(v);
   return bill ? `${asked}: ${bill}` : v.subject && v.subject !== v.question ? `${asked}: ${v.subject}` : asked;
 };
@@ -59,7 +59,7 @@ export function voteRows(site: Site, view: View, votes: readonly Vote[], linked 
   return html`${votes.map((v) => {
     const bill = v.billId ? view.bills.get(v.billId) : undefined;
     const passed = didPass(v);
-    return html`<tr${linked ? html` id="vote-${v.id}"` : ''} data-kind="${v.chamber}${passed ? '' : ' Failed'}"><td class="nw">${shortDate(v.date)}</td><td>${v.chamber}</td><td>${bill ? html`<a class="t" href="${site.base}${billPath(bill)}">${nameOf(view, v.billId)}</a>` : html`<span class="t">${v.subject && v.subject !== v.question ? v.subject : voteQuestion(v)}</span>`}${(bill || (v.subject && v.subject !== v.question)) && html`<span class="s ask">${voteQuestion(v)}</span>`}</td><td class="nw">${v.yes} to ${v.no}</td><td><span class="nw"><i class="sq${passed ? ' y' : ''}"></i>${outcome(v)}${short(v)}</span>${tieBroken(v) && ', on a tie the vice president broke'} ${out(v.url, 'Vote record', 's')}</td></tr>`;
+    return html`<tr${linked ? html` id="vote-${v.id}"` : ''} data-kind="${v.chamber}${passed ? '' : ' Failed'}"><td class="nw">${shortDate(v.date)}</td><td>${v.chamber}</td><td>${bill ? html`<a class="t" href="${site.base}${billPath(bill)}">${nameOf(view, v)}</a>` : html`<span class="t">${v.subject && v.subject !== v.question ? v.subject : voteQuestion(v)}</span>`}${(bill || (v.subject && v.subject !== v.question)) && html`<span class="s ask">${voteQuestion(v)}</span>`}</td><td class="nw">${v.yes} to ${v.no}</td><td><span class="nw"><i class="sq${passed ? ' y' : ''}"></i>${outcome(v)}${short(v)}</span>${tieBroken(v) && ', on a tie the vice president broke'} ${out(v.url, 'Vote record', 's')}</td></tr>`;
   })}`;
 }
 

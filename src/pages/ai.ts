@@ -1,5 +1,6 @@
 /** Files for AI tools and spreadsheets: a guide to the site, and every record in plain tables. */
-import { billLabel, billPath, hearingPath, longDate, ordinal, outcome, voteQuestion, votesNeeded, yearsOf } from '../facts.ts';
+import { billLabel, billPath, hearingPath, longDate, nameThen, ordinal, outcome, voteQuestion, votesNeeded, yearsOf } from '../facts.ts';
+import type { Vote } from '../model.ts';
 import { roleOf, type View } from '../view.ts';
 import type { Site } from './layout.ts';
 
@@ -10,9 +11,9 @@ const cell = (value: Cell): string => {
 };
 const csv = (header: readonly string[], rows: readonly (readonly Cell[])[]): string => [header, ...rows].map((r) => `${r.map(cell).join(',')}\n`).join('');
 
-const BILLS = ['bill', 'title', 'status', 'status_date', 'introduced', 'sponsor', 'sponsor_party', 'sponsor_state', 'cosponsors', 'topic', 'law', 'recorded_votes', 'committee_meetings', 'lobbying_groups', 'page'] as const;
+const BILLS = ['bill', 'title', 'status', 'status_date', 'introduced', 'sponsor', 'sponsor_party', 'sponsor_state', 'cosponsors', 'topic', 'law', 'recorded_votes', 'committee_meetings', 'lobbying_groups', 'page', 'earlier_name'] as const;
 const HEARINGS = ['date', 'kind', 'status', 'title', 'committees', 'witnesses', 'bills', 'documents', 'recordings', 'page'] as const;
-const VOTES = ['date', 'chamber', 'number', 'bill', 'subject', 'question', 'official_question', 'result', 'official_result', 'yes', 'no', 'yes_needed', 'official_record'] as const;
+const VOTES = ['date', 'chamber', 'number', 'bill', 'subject', 'question', 'official_question', 'result', 'official_result', 'yes', 'no', 'yes_needed', 'official_record', 'bill_name_then'] as const;
 
 const newest = <T extends { date: string }>(items: readonly T[]): T[] => [...items].sort((a, b) => b.date.localeCompare(a.date));
 
@@ -24,14 +25,18 @@ export function tables(site: Site, view: View): Record<string, string> {
     const bill = view.bills.get(id);
     return bill && billLabel(bill);
   };
+  const then = (v: Vote): string | undefined => {
+    const bill = v.billId ? view.bills.get(v.billId) : undefined;
+    return bill && nameThen(bill, v);
+  };
   return {
     'bills.csv': csv(BILLS, bills.map((b) => {
       const s = view.standings.get(b.id)!;
-      return [billLabel(b), b.title, s.label, s.since, b.introduced, b.sponsor?.name, b.sponsor?.party, b.sponsor?.state, b.cosponsors.length, b.policyArea, s.law, view.votesOf.get(b.id)?.length ?? 0, view.hearingsOf.get(b.id)?.length ?? 0, b.lobbying.groups, address(billPath(b))];
+      return [billLabel(b), b.title, s.label, s.since, b.introduced, b.sponsor?.name, b.sponsor?.party, b.sponsor?.state, b.cosponsors.length, b.policyArea, s.law, view.votesOf.get(b.id)?.length ?? 0, view.hearingsOf.get(b.id)?.length ?? 0, b.lobbying.groups, address(billPath(b)), b.earlierName?.name];
     })),
     'hearings.csv': csv(HEARINGS, newest(hearings).map((h) => [h.date, h.type, h.status, h.title, h.committees.join('; '),
       h.witnesses.map((w) => [w.name, roleOf(w)].filter(Boolean).join(', ')).join('; '), h.billIds.map(label).filter(Boolean).join('; '), h.documents.length, h.recordings.length, address(hearingPath(h))])),
-    'votes.csv': csv(VOTES, newest(votes).map((v) => [v.date, v.chamber, v.number, v.billId && label(v.billId), v.subject, voteQuestion(v), v.question, outcome(v), v.result, v.yes, v.no, votesNeeded(v), v.url])),
+    'votes.csv': csv(VOTES, newest(votes).map((v) => [v.date, v.chamber, v.number, v.billId && label(v.billId), v.subject, voteQuestion(v), v.question, outcome(v), v.result, v.yes, v.no, votesNeeded(v), v.url, then(v)])),
   };
 }
 
@@ -67,6 +72,7 @@ ${site.congresses.map((c) => `- ${ordinal(c)} Congress, ${yearsOf(c)}: [bills]($
 - Link to the page or the official record for each fact, so that people can check it.
 - A blank means that nothing is on record here. By itself it doesn't prove "no" or "didn't happen". For whether a bill itself is law, read "status". Its text can still have become law inside another bill. A count of 0 means that none is on record here.
 - Don't fill gaps from memory. Say what is missing.
+- A chamber can put new text and a new name under a number that was voted on before. For an old vote, use "bill_name_then", not the bill's title today. "earlier_name" in the bills table flags these. Lobbying filings can be about the earlier text.
 - "status" in the bills table is worked out from the bill's official steps and votes. "status_date" is when it got there.
 - Some bills pass a chamber without a recorded vote. No recorded vote doesn't mean that it didn't pass.
 - "yes_needed" applies the rule in the vote's record, or the one its question calls for. It is blank where the record doesn't say enough, or nobody voted yes or no.

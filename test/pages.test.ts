@@ -352,7 +352,7 @@ test('a summary of replaced text says so first, and a newer summary doesn’t', 
     const v = viewOf({ ...records, bills: [lending, files, b, defense] });
     return [billPage(site, v, v.bills.get(b.id)!), homePage(site, v)];
   };
-  const note = 'The Senate has since replaced the text, and we have no summary of the new version.';
+  const note = 'The Senate has since changed the text, and we have no summary of the new version.';
   for (const text of pagesOf({ ...nasa, replaced: true, summary })) {
     assert.ok(text.includes('What an earlier version did') && text.includes(note) && text.indexOf(note) < text.indexOf(summary.text));
   }
@@ -454,6 +454,46 @@ test('a held conferee meeting with no committee or witnesses omits an empty deta
   const page = billPage(site, view, lending);
   assert.match(page, /Conferees meeting<\/a><\/b><\/div><\/li>/);
   assert.doesNotMatch(page, /<span class="s">\.<\/span>/);
+});
+test('a related bill with exactly the same title counts when it got further, later', () => {
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  const passed = { ...defense, id: '119-s-5600', type: 's', number: 5600, title: nasa.title, related: [{ id: nasa.id, tie: 'other' as const }], actions: [{ date: '2025-06-01', text: 'Passed/agreed to in Senate: Passed Senate without amendment by Unanimous Consent.' }] };
+  const view = viewOf({ ...records, votes: [], bills: [passed, nasa] });
+  assert.equal(carriedBy(view, passed)?.bill.id, nasa.id);
+  const page = billPage(site, view, passed);
+  assert.match(page, /Same title, further along<\/dt><dd><a [^>]*>H\.R\. 7273<\/a> has the same title and got further: it went to the president[^<]*\. The texts may differ\./);
+  assert.ok(page.indexOf('Same title, further along') < page.indexOf('Where it stands'));
+  // Another title, or a bill the chambers left behind, is only related.
+  for (const b of [{ ...passed, title: 'Another Act' }, { ...passed, related: [] }]) {
+    assert.equal(carriedBy(viewOf({ ...records, votes: [], bills: [b, nasa] }), b), undefined);
+  }
+});
+test('a bill page says that no meeting is on record, and names one that was called off', () => {
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  const none = billPage(site, viewOf({ ...records, hearings: [] }), lending);
+  assert.match(none, /No committee meeting on record lists this bill\./);
+  assert.doesNotMatch(none, /called off/);
+  const off = { ...hearing, billIds: [lending.id], status: 'Canceled' };
+  assert.match(billPage(site, viewOf({ ...records, hearings: [off] }), lending), /No committee meeting on record lists this bill\.[^]*A meeting that listed it was called off: <a /);
+});
+test('a renamed bill says so first, and its old votes, meetings and lobbying don’t borrow the new name', () => {
+  const old = 'Lower Health Care Premiums for All Americans Act';
+  const passed = { ...votes[0]!, id: 'house-1-349', number: 349, date: '2025-12-17', question: 'On Passage', result: 'Passed', yes: 216, no: 211, required: '1/2', billId: '119-hr-6703' };
+  const parks = { ...lending, id: '119-hr-6703', number: 6703, title: 'America the Beautiful Act', replaced: true, nameIn: { House: old }, earlierName: { name: old, when: 'when the House passed it' }, summary: { text: 'It funds national parks.', date: '2026-12-15', version: 'Passed Senate' },
+    actions: [{ date: '2025-12-17', text: 'Passed/agreed to in House: On passage Passed by the Yeas and Nays: 216 - 211 (Roll no. 349).' }, { date: '2026-12-15', text: 'Passed/agreed to in Senate: Passed Senate with an amendment by Voice Vote.' }] };
+  const view = viewOf({ ...records, bills: [parks], votes: [passed], hearings: [{ ...hearing, date: '2025-12-16', billIds: [parks.id] }] });
+  const page = billPage(site, view, parks);
+  assert.ok(page.indexOf('Earlier name</dt>') > 0 && page.indexOf('Earlier name</dt>') < page.indexOf('What it does</dt>'));
+  assert.match(page, new RegExp(`Then called “${old}”`));
+  assert.match(page, new RegExp(`some can be about it as “${old}”`));
+  const finding = findingPage(site, view, view.findings[0]!);
+  assert.match(finding, new RegExp(`<h1>The ${old} passed the House, 216 to 211</h1>`));
+  assert.match(finding, /America the Beautiful Act, H\.R\. 6703<\/a>\. This vote was on it as/);
+  assert.doesNotMatch(finding, /national parks/);
+  assert.match(finding, /What the bill did at the time\./);
+  assert.match(homePage(site, view), new RegExp(`${old} \\(now America the Beautiful Act\\) \\(H\\.R\\. 6703\\)`));
+  assert.equal(ballotIndex(view, [passed])[0]![1], `${old} (now America the Beautiful Act)`);
+  assert.match(hearingPage(site, view, view.records.hearings[0]!), new RegExp(`Then called “${old}”`));
 });
 test('a hearing page follows a bill into the matching bill that moved, and names the witnesses at the top', () => {
   const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
