@@ -55,6 +55,14 @@ test('a hearing never lists something as missing that its page links to', () => 
   assert.ok(gaps({ ...hearing, coverage, recordings: [] }).includes('A recording.'));
   assert.ok(gaps({ ...hearing, recordings: [] }).includes('A link to the recording. One exists.'));
 });
+test('a bill page names its Congress for searchers, and lists as missing only what could be there', () => {
+  assert.match(read('bills/118/hr7866/index.html'), /<title>An Earlier Lending Act \(H\.R\. 7866, 118th Congress\)[\s\S]*content="H\.R\. 7866, 118th Congress: /);
+  const page = read('bills/119/hr7866/index.html');
+  assert.doesNotMatch(page, /A date for a vote|It may exist elsewhere|A few file/);
+  const resolution = { ...nasa, id: '119-hres-900', type: 'hres', number: 900, actions: [{ date: '2026-05-06', text: 'Passed/agreed to in House: On agreeing to the resolution Agreed to without objection.' }] };
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  assert.doesNotMatch(billPage(site, viewOf({ ...records, bills: [resolution] }), resolution), /cost estimate/i);
+});
 test('a veto finding says what became of the bill the same day', () => {
   const next = (path: string): string => read(path).split('What happened next</h2>')[1]!.split('</section>')[0]!;
   assert.match(next('findings/119/veto-hr185/index.html'), /law/i);
