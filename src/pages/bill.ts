@@ -2,7 +2,7 @@ import { billLabel, billPath, canBeLaw, committeeTally, congressGovUrl, hearingP
 import { html, safeUrl, type Html } from '../html.ts';
 import type { Action, Bill, Member, Tie } from '../model.ts';
 import { topicNamed } from '../topics.ts';
-import { findingOf, carriedBy, type View } from '../view.ts';
+import { findingOf, carriedBy, sameTitle, type View } from '../view.ts';
 import { askButton, BAR_KEY, bar, crumb, folded, lawmakerName, listPath, out, page, plural, rows, staleSummary, steps, summaryLabel, summaryText, topicPath, withLaw, type Site } from './layout.ts';
 
 const PARTY: Record<string, string> = { R: 'Republican', D: 'Democrat', I: 'Independent' };
@@ -59,7 +59,9 @@ const TIE: Record<Tie, string> = { same: 'Listed as identical. ', within: 'Holds
 /** What happened to another bill, without the closing words about what it still needs. */
 const firstSentence = ({ sentence }: Standing): string => `${sentence[0]!.toLowerCase()}${sentence.slice(1).replace(/\. [A-Z].*$/, '.')}`;
 /** Some bills have no short name, only a long description that starts with "To" or "Providing". */
-const named = (b: Bill): string => (/^(?:to|providing|making|a (?:bill|joint resolution)|an act)\b/i.test(b.title) ? billLabel(b) : `${b.title} (${billLabel(b)})`);
+const named = (link: (b: Bill, words: string) => Html, b: Bill): Html => (/^(?:to|providing|making|a (?:bill|joint resolution)|an act)\b/i.test(b.title)
+  ? link(b, billLabel(b))
+  : html`${/\bact\b/i.test(b.title) && !/^the /i.test(b.title) && 'the '}${link(b, `${b.title} (${billLabel(b)})`)}`);
 
 export function billPage(site: Site, view: View, bill: Bill): string {
   const label = billLabel(bill);
@@ -84,9 +86,9 @@ export function billPage(site: Site, view: View, bill: Bill): string {
 <p class="num">${label}, ${ordinal(bill.congress)} Congress</p><h1>${bill.title}</h1>
 ${rows([summaryLabel(bill), does], view.records.ended
     ? ['How it ended', html`${withLaw(standing.sentence, bill)}${canBeLaw(bill.id) && standing.group !== 'law' && html` <span class="s">A bill that isn’t finished ends with its Congress. Parts of it can still have passed inside another bill.</span>`}`]
-    : ['Where it stands', withLaw(standing.sentence, bill)], carrier && [carrier.tie === 'same' ? 'Matching bill' : 'Inside another law', html`${carrier.tie === 'same'
+    : ['Where it stands', withLaw(standing.sentence, bill)], carrier && [carrier.tie === 'same' || sameTitle(carrier.bill.title, bill.title) ? 'Matching bill' : 'Inside another law', html`${carrier.tie === 'same'
     ? html`${billLink(carrier.bill)}, listed as identical to this one, got further:`
-    : html`Congress’s research service lists this bill’s text as part of ${billLink(carrier.bill, named(carrier.bill))}:`} ${withLaw(firstSentence(view.standings.get(carrier.bill.id)!), carrier.bill)} <span class="s">The final wording can be quite different.</span>`], bill.officialTitle ? ['Official title', bill.officialTitle] : false, ['Who introduced it', introducedText(site, view, bill)], bill.policyArea ? ['Topic', topic ? html`<a href="${site.base}${topicPath(site, topic.slug)}">${topic.name}</a>` : bill.policyArea] : false)}
+    : html`Congress’s research service lists this bill’s text as part of ${sameTitle(carrier.bill.title, bill.title) ? html`${billLink(carrier.bill)}, which has the same title` : named(billLink, carrier.bill)}:`} ${withLaw(firstSentence(view.standings.get(carrier.bill.id)!), carrier.bill)} <span class="s">The final wording can be quite different.</span>`], bill.officialTitle ? ['Official title', bill.officialTitle] : false, ['Who introduced it', introducedText(site, view, bill)], bill.policyArea ? ['Topic', topic ? html`<a href="${site.base}${topicPath(site, topic.slug)}">${topic.name}</a>` : bill.policyArea] : false)}
 ${stepRow}${stepRow.text.includes('class="bar"') && BAR_KEY}
 <p class="acts">${askButton(site, 'bill')}</p></div>
 <div class="rule"><div class="k pg"><div>

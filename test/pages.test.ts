@@ -338,7 +338,7 @@ test('a bill says when an identical bill, or a law that holds its text, got furt
   assert.match(page, /Matching bill<\/dt><dd><a href="\/bills\/119\/hr185\/">H\.R\. 185<\/a>, listed as identical to this one, got further: it became <a [^>]*>Public Law 119-164/);
   assert.match(page, /<h2>Related bills<\/h2>[^]*H\.R\. 185[^]*Listed as identical\. Law, over a veto\.[^]*H\.R\. 7273/);
   assert.doesNotMatch(page, /99999/);
-  assert.match(billPage(site, view, inside), /Inside another law<\/dt><dd>[^]*part of <a [^>]*>Epstein Files Transparency Act II \(H\.R\. 185\)<\/a>: it became <a/);
+  assert.match(billPage(site, view, inside), /Inside another law<\/dt><dd>[^]*part of the <a [^>]*>Epstein Files Transparency Act II \(H\.R\. 185\)<\/a>: it became <a/);
   const law = billPage(site, view, files);
   assert.doesNotMatch(law, /Matching bill|Inside another law/);
   assert.match(law, /H\.R\. 11244[^]*<br><span class=\"s\">Its text is in this law\. On its own: /);
@@ -369,5 +369,12 @@ test('a listed match needs a bill that passed a chamber, and never comes from a 
   const view = viewOf({ ...records, bills: [censure, other, waiting, named, lending, files] });
   for (const b of [censure, waiting]) assert.equal(carriedBy(view, b), undefined);
   assert.deepEqual(view.relatedOf.get(censure.id)?.map((r) => r.tie), ['other']);
-  assert.equal(carriedBy(view, named)?.tie, 'same');
+  // The record says only that the text is in the law, so the page must not call the two identical.
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  assert.match(billPage(site, view, named), /Matching bill<\/dt><dd>Congress’s research service lists this bill’s text as part of <a [^>]*>H\.R\. 185<\/a>, which has the same title: it became/);
+  assert.doesNotMatch(billPage(site, view, named), /Listed as identical|, listed as identical/);
+});
+test('a vetoed bill is not behind a twin that only reached the president', () => {
+  const vetoed = { ...defense, id: '119-s-9', type: 's', number: 9, title: nasa.title, related: [{ id: nasa.id, tie: 'same' as const }], actions: [{ date: '2026-02-01', text: 'Passed/agreed to in Senate: Passed Senate.' }, { date: '2026-02-02', text: 'Passed/agreed to in House: On passage Passed.' }, { date: '2026-03-01', text: 'Vetoed by President.' }] };
+  assert.equal(carriedBy(viewOf({ ...records, bills: [vetoed, nasa] }), vetoed), undefined);
 });

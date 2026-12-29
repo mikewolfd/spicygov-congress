@@ -34,7 +34,8 @@ function groupBy<T>(items: readonly T[], keys: (item: T) => readonly string[]): 
 
 const FAR = { committee: 0, floor: 1, one: 2, both: 3, president: 4, law: 5 } as const;
 /** How far a bill got. One that was stopped counts for the chambers that had passed it by then. */
-function far({ group, steps }: Standing): number {
+function far({ group, steps, label }: Standing): number {
+  if (label === 'Vetoed') return FAR.president;
   if (group !== 'stopped') return FAR[group];
   const passed = steps.filter((s) => /^(?:House|Senate)$/.test(s.name) && s.state === 'done').length;
   return passed ? passed + 1 : Number(steps[0]?.state === 'done');
@@ -49,16 +50,16 @@ export function sameSubject(a: string, b: string): boolean {
   // One word in two is not enough: "College Affordability" is not "Community College Student Success".
   return a === b || (least > 0 && [...x].filter((w) => y.has(w)).length >= (least <= 2 ? least : least / 2));
 }
-const sameTitle = (a: string, b: string): boolean => [...significant(a)].join() === [...significant(b)].join();
+/** Two titles that differ only in small words or a year. */
+export const sameTitle = (a: string, b: string): boolean => [...significant(a)].join() === [...significant(b)].join();
 
 /**
  * What a listed tie can be trusted to say. Resolutions listed as identical are often for another year, person or event, and most
- * end with one chamber. A law with the bill's own title is its match, not a larger law around it.
+ * end with one chamber.
  */
 function settled(tie: Tie, from: Bill, to: Bill): Tie {
   if (tie === 'other' || !canBeLaw(from.id) || !canBeLaw(to.id)) return 'other';
-  if (tie === 'same') return sameSubject(from.title, to.title) ? 'same' : 'other';
-  return sameTitle(from.title, to.title) ? 'same' : tie;
+  return tie === 'same' && !sameSubject(from.title, to.title) ? 'other' : tie;
 }
 
 const FIRST: Record<Tie, number> = { same: 0, within: 1, holds: 2, other: 3 };
