@@ -1,4 +1,4 @@
-import { billLabel, billPath, canBeLaw, committeeTally, congressGovUrl, decode, hearingPath, longDate, opening, ordinal, shortDate, outcome, STATES, voteQuestion, type Standing } from '../facts.ts';
+import { billLabel, billPath, canBeLaw, committeeTally, congressGovUrl, decode, hearingPath, longDate, nameThen, opening, ordinal, shortDate, outcome, STATES, voteQuestion, type Standing } from '../facts.ts';
 import { html, safeUrl, type Html } from '../html.ts';
 import type { Action, Bill, CommitteeReport, Member, Tie } from '../model.ts';
 import { topicNamed } from '../topics.ts';
@@ -89,6 +89,8 @@ export function billPage(site: Site, view: View, bill: Bill): string {
   const related = view.relatedOf.get(bill.id) ?? [];
   const carrier = carriedBy(view, bill);
   const absent = missing(bill, standing);
+  const second = bill.type.startsWith('h') ? 'Senate' : 'House';
+  const newer = bill.nameIn?.[second];
 
   const does = bill.summary
     ? html`${summaryText(bill, 700)} <span class="s">From Congress’s research service, for the version “${bill.summary.version || 'on record'}”${bill.summary.date && ` of ${longDate(bill.summary.date)}`}.${!staleSummary(bill) && bill.versions.some((v) => bill.summary!.date && v.date > bill.summary!.date && !SAME_TEXT.test(v.name)) ? ' A later version of the text exists.' : ''}</span>`
@@ -96,7 +98,8 @@ export function billPage(site: Site, view: View, bill: Bill): string {
 
   const body = html`<div class="k ph">${crumb(site, 'Bills', listPath(site, 'bills'), label)}
 <p class="num">${label}, ${ordinal(bill.congress)} Congress</p><h1>${bill.title}</h1>
-${rows([summaryLabel(bill), does], carrier && [carrier.tie === 'same' || sameTitle(carrier.bill.title, bill.title) ? 'Matching bill' : 'Inside another law', html`${carriedText(site, view, bill, carrier)} <span class="s">The final wording can be quite different.</span>`], view.records.ended
+${rows(bill.earlierName && ['Earlier name', `“${bill.earlierName.name}”, ${bill.earlierName.when}.${bill.replaced ? ' The text has changed since, and can be about something else.' : ''}`],
+    newer !== undefined && [`Name in the ${second}’s version`, `“${newer}”. The ${second} passed different text under this number, and Congress.gov still lists the bill by its first name.`], [summaryLabel(bill), does], carrier && [carrier.tie === 'same' || sameTitle(carrier.bill.title, bill.title) ? 'Matching bill' : 'Inside another law', html`${carriedText(site, view, bill, carrier)} <span class="s">The final wording can be quite different.</span>`], view.records.ended
     ? ['How it ended', html`${withLaw(standing.sentence, bill)}${canBeLaw(bill.id) && standing.group !== 'law' && html` <span class="s">A bill that isn’t finished ends with its Congress.${!carrier && ' Parts of it can still have passed inside another bill.'}</span>`}`]
     : ['Where it stands', withLaw(standing.sentence, bill)], bill.officialTitle ? ['Official title', bill.officialTitle] : false, ['Who introduced it', introducedText(site, view, bill)], bill.policyArea ? ['Topic', topic ? html`<a href="${site.base}${topicPath(site, topic.slug)}">${topic.name}</a>` : bill.policyArea] : false)}
 ${stepRow}${stepRow.text.includes('<u ') && BAR_KEY}
@@ -110,10 +113,10 @@ ${folded(hearings, 5, `Show all ${hearings.length} meetings`, (items) => html`<u
 })}</ul>`)}`
     : html`<p class="lead">Apart from any that were called off, no committee meeting we have lists this bill. A committee may still have discussed it under another title.</p>`}</section>
 <section><h2>Who lobbied on it</h2>${bill.lobbying.groups
-    ? html`<p class="lead">${plural(bill.lobbying.groups, 'group')} reported lobbying on this bill.${bill.lobbying.groups > bill.lobbying.list.length ? ` Here are the ${bill.lobbying.list.length} with the most filings.` : ''} A filing shows that a group lobbied, and rarely says which side it took.${bill.lobbying.groups > 1 ? ' A group that files under two names counts twice.' : ''} Our matches can be wrong, so open a filing before you cite it.</p>
+    ? html`<p class="lead">${plural(bill.lobbying.groups, 'group')} reported lobbying on this bill.${bill.lobbying.groups > bill.lobbying.list.length ? ` Here are the ${bill.lobbying.list.length} with the most filings.` : ''} A filing shows that a group lobbied, and rarely says which side it took.${bill.lobbying.groups > 1 ? ' A group that files under two names counts twice.' : ''}${(bill.earlierName ?? newer) && ` We match filings by the bill’s number, so some can be about it as “${newer ? bill.title : bill.earlierName!.name}”.`} Our matches can be wrong, so open a filing before you cite it.</p>
 ${folded(bill.lobbying.list, 6, `Show ${bill.lobbying.list.length - 6} more groups`, (items) => html`<table class="stk"><thead><tr><th>Group</th><th>Filings</th><th>What its latest filing says</th></tr></thead><tbody>${items.map((l) => html`<tr><td><span class="t">${l.client}</span></td><td class="nw">${plural(l.filings, 'filing')}</td><td>“<span class="no-words">${opening(l.text, 260)}</span>” ${out(l.url, 'Read the filing', 's')}</td></tr>`)}</tbody></table>`)}`
     : html`<p class="lead">We matched no lobbying filing to this bill.</p>`}</section>
-${votes.length > 0 && html`<section><h2>Recorded votes</h2><p class="lead">Some steps pass without a recorded vote, so they aren’t in this list.</p><ol class="tl">${votes.map((v) => html`<li id="vote-${v.id}"><span class="s">${shortDate(v.date)}</span><div><h3>${voteQuestion(v)}</h3>${bar(v)}<p class="soft">${v.chamber}. ${outcome(v)}. <span class="s">Official wording: “${v.question}. ${v.result}”</span></p>${out(v.url, 'Official vote record')}${findingOf(view, v) && html`<a class="lk" href="${site.base}${findingOf(view, v)!.path}">Why this vote stood out</a>`}</div><span class="v">${v.yes} to ${v.no}</span></li>`)}</ol></section>`}
+${votes.length > 0 && html`<section><h2>Recorded votes</h2><p class="lead">Some steps pass without a recorded vote, so they aren’t in this list.</p><ol class="tl">${votes.map((v) => html`<li id="vote-${v.id}"><span class="s">${shortDate(v.date)}</span><div><h3>${voteQuestion(v)}</h3>${nameThen(bill, v) !== bill.title && html`<p class="s">Then called “${nameThen(bill, v)}”.</p>`}${bar(v)}<p class="soft">${v.chamber}. ${outcome(v)}. <span class="s">Official wording: “${v.question}. ${v.result}”</span></p>${out(v.url, 'Official vote record')}${findingOf(view, v) && html`<a class="lk" href="${site.base}${findingOf(view, v)!.path}">Why this vote stood out</a>`}</div><span class="v">${v.yes} to ${v.no}</span></li>`)}</ol></section>`}
 <section><h2>How it got here</h2>${tally && html`<p class="lead">The committee approved it ${tally.yes} to ${tally.no} on ${longDate(tally.date)}.</p>`}
 ${explained.length > 0 && html`<p class="lead">${explained.length > 1 ? 'Committees explain the bill in their written reports' : 'A committee explains the bill in its written report'}: ${reportLinks(explained)}.</p>`}${final.length > 0 && html`<p class="lead">Members from both chambers explain the version they agreed on: ${reportLinks(final)}.</p>`}
 ${actions.length ? folded(actions, 6, `Show all ${actions.length} steps`, (items) => html`<ol class="tl">${items.map((a) => html`<li><span class="s">${shortDate(a.date)}</span><p class="soft">${withLaw(a.text, bill)}</p></li>`)}</ol>`) : html`<p class="lead">No official steps are on record.</p>`}</section>

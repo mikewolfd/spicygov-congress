@@ -164,6 +164,21 @@ export function committeeTally(actions: readonly Action[]): { yes: number; no: n
   return undefined;
 }
 
+/** The name of the text a vote was on. A chamber can put different text, and a new name, under a number that members voted on before. */
+export function nameThen(bill: Pick<Bill, 'type' | 'title' | 'nameIn' | 'actions'>, on: Pick<Vote, 'date'> & Partial<Pick<Vote, 'chamber' | 'question'>>): string {
+  if (!bill.nameIn) return bill.title;
+  const origin = originOf(bill.type);
+  const second = other(origin);
+  const changed = bill.actions.some((a) => a.date < on.date && PASSED[second].test(a.text));
+  return bill.nameIn[on.chamber === second || changed || (on.question && isConcurrence({ question: on.question })) ? second : origin] ?? bill.title;
+}
+/** The same, with today's title after it when the two differ. */
+export function nameThenAndNow(bill: Parameters<typeof nameThen>[0], on: Parameters<typeof nameThen>[1]): string {
+  const name = nameThen(bill, on);
+  if (name === bill.title) return name;
+  return `${name} (${name === bill.nameIn?.[originOf(bill.type)] ? 'now' : 'listed as'} ${bill.title})`;
+}
+
 const originOf = (type: string): Chamber => (type.startsWith('h') ? 'House' : 'Senate');
 const other = (c: Chamber): Chamber => (c === 'House' ? 'Senate' : 'House');
 

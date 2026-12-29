@@ -32,10 +32,10 @@ test('a majority that falls short of two-thirds says what it needed', () => {
   assert.equal(f!.figure, '250 to 173.');
   assert.equal(f!.text, 'It needed two-thirds, which was 282 votes.');
 });
-test('a vote on the Senate’s changes says when they replaced the whole bill', () => {
+test('a vote on the Senate’s changes says when they changed what the bill is', () => {
   const v = like({ required: '2/3', result: 'Failed', question: 'On Motion to Suspend the Rules and Concur in the Senate Amendment', yes: 182, no: 150, billId: nasa.id });
   const textWith = (replaced: boolean): string => findingsIn(119, [v], new Map([[nasa.id, { ...nasa, replaced }]]))[0]!.text;
-  assert.match(textWith(true), /^It needed two-thirds, which was 222 votes\. The Senate had replaced the bill’s text\.$/);
+  assert.match(textWith(true), /^It needed two-thirds, which was 222 votes\. The Senate had changed the bill’s text\.$/);
   assert.doesNotMatch(textWith(false), /replaced/);
 });
 test('a failed override says it was one, and a rule the vote met is never given as the reason', () => {

@@ -352,7 +352,7 @@ test('a summary of replaced text says so first, and a newer summary doesn’t', 
     const v = viewOf({ ...records, bills: [lending, files, b, defense] });
     return [billPage(site, v, v.bills.get(b.id)!), homePage(site, v)];
   };
-  const note = 'The Senate has since replaced the text, and we have no summary of the new version.';
+  const note = 'The Senate has since changed the text, and we have no summary of the new version.';
   for (const text of pagesOf({ ...nasa, replaced: true, summary })) {
     assert.ok(text.includes('What an earlier version did') && text.includes(note) && text.indexOf(note) < text.indexOf(summary.text));
   }
@@ -454,4 +454,24 @@ test('a held conferee meeting with no committee or witnesses omits an empty deta
   const page = billPage(site, view, lending);
   assert.match(page, /Conferees meeting<\/a><\/b><\/div><\/li>/);
   assert.doesNotMatch(page, /<span class="s">\.<\/span>/);
+});
+
+test('a renamed bill says so first, and its old votes, meetings and lobbying don’t borrow the new name', () => {
+  const old = 'Lower Health Care Premiums for All Americans Act';
+  const passed = { ...votes[0]!, id: 'house-1-349', number: 349, date: '2025-12-17', question: 'On Passage', result: 'Passed', yes: 216, no: 211, required: '1/2', billId: '119-hr-6703' };
+  const parks = { ...lending, id: '119-hr-6703', number: 6703, title: 'America the Beautiful Act', replaced: true, nameIn: { House: old }, earlierName: { name: old, when: 'when the House passed it' }, summary: { text: 'It funds national parks.', date: '2026-12-15', version: 'Passed Senate' },
+    actions: [{ date: '2025-12-17', text: 'Passed/agreed to in House: On passage Passed by the Yeas and Nays: 216 - 211 (Roll no. 349).' }, { date: '2026-12-15', text: 'Passed/agreed to in Senate: Passed Senate with an amendment by Voice Vote.' }] };
+  const view = viewOf({ ...records, bills: [parks], votes: [passed], hearings: [{ ...hearing, date: '2025-12-16', billIds: [parks.id] }] });
+  const page = billPage(site, view, parks);
+  assert.ok(page.indexOf('Earlier name</dt>') > 0 && page.indexOf('Earlier name</dt>') < page.indexOf('What it does</dt>'));
+  assert.match(page, new RegExp(`Then called “${old}”`));
+  assert.match(page, new RegExp(`some can be about it as “${old}”`));
+  const finding = findingPage(site, view, view.findings[0]!);
+  assert.match(finding, new RegExp(`<h1>The ${old} passed the House, 216 to 211</h1>`));
+  assert.match(finding, /America the Beautiful Act, H\.R\. 6703<\/a>\. This vote was on it as/);
+  assert.doesNotMatch(finding, /national parks/);
+  assert.match(finding, /What the bill did at the time\./);
+  assert.match(homePage(site, view), new RegExp(`${old} \\(now America the Beautiful Act\\) \\(H\\.R\\. 6703\\)`));
+  assert.equal(ballotIndex(view, [passed])[0]![1], `${old} (now America the Beautiful Act)`);
+  assert.match(hearingPage(site, view, view.records.hearings[0]!), new RegExp(`Then called “${old}”`));
 });
