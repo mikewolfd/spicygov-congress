@@ -24,7 +24,7 @@ export function gaps(h: Hearing): string[] {
 
 function billRow(site: Site, view: View, h: Hearing): Html {
   const linked = h.billIds.map((id) => view.bills.get(id)).filter((b) => b !== undefined);
-  return folded(linked, 6, `Show all ${linked.length} bills`, (items) => html`<ul class="plain">${items.map((b) => html`<li><a href="${site.base}${billPath(b)}">${b.title}, ${billLabel(b)}</a>. ${view.standings.get(b.id)!.label}.</li>`)}</ul>`);
+  return folded(linked, 6, `Show all ${linked.length} bills`, (items) => html`<ul class="plain">${items.map((b) => html`<li><a href="${site.base}${billPath(b)}">${b.title}, ${billLabel(b)}</a>. ${withLaw(view.standings.get(b.id)!.sentence, b)}</li>`)}</ul>`);
 }
 
 export function hearingPage(site: Site, view: View, h: Hearing): string {
