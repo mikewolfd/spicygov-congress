@@ -9,7 +9,7 @@ import { html, safeUrl } from '../src/html.ts';
 import { billPage } from '../src/pages/bill.ts';
 import { findingPage } from '../src/pages/finding.ts';
 import { gaps, hearingPage } from '../src/pages/hearing.ts';
-import { featuredHearing, homePage } from '../src/pages/home.ts';
+import { featuredHearing, homePage, voteRows } from '../src/pages/home.ts';
 import { ballotIndex } from '../src/pages/lawmaker.ts';
 import { withLaw, type Site } from '../src/pages/layout.ts';
 import { carriedBy, guestsFirst, sameSubject, sameTitle, viewOf } from '../src/view.ts';
@@ -140,9 +140,9 @@ test('every public law number opens the law', () => {
   }
   assert.equal(withLaw('Became Private Law No: 118-1. <b>', {}).text, 'Became Private Law No: 118-1. &lt;b&gt;');
 });
-test('the home page goes from what Congress did to who it heard from, with totals near the end', () => {
+test('the home page opens on looking up a bill, then what moved, who was heard and which votes stood out, with totals near the end', () => {
   const home = read('index.html');
-  const at = ['data-search', 'id="yours"', 'id="bills"', 'id="findings"', 'id="hearings"', 'id="ask"', 'id="start"', 'id="earlier"'].map((s) => home.indexOf(s));
+  const at = ['data-search', 'id="yours"', 'id="bills"', 'id="hearings"', 'id="findings"', 'id="ask"', 'id="start"', 'id="earlier"'].map((s) => home.indexOf(s));
   assert.ok(at.every((n, i) => n > (at[i - 1] ?? 0)), at.join());
 });
 test('two records cannot take one address', () => assert.throws(() => writer.add(earlier), /Two pages/));
@@ -495,7 +495,7 @@ test('a renamed bill says so first, and its old votes, meetings and lobbying don
   assert.match(finding, /America the Beautiful Act, H\.R\. 6703<\/a>\. This vote was on it as/);
   assert.doesNotMatch(finding, /national parks/);
   assert.match(finding, /What the bill did at the time\./);
-  assert.match(homePage(site, view), new RegExp(`${old} \\(now America the Beautiful Act\\) \\(H\\.R\\. 6703\\)`));
+  assert.match(voteRows(site, view, [passed]).text, new RegExp(`${old} \\(now America the Beautiful Act\\) \\(H\\.R\\. 6703\\)`));
   assert.equal(ballotIndex(view, [passed])[0]![1], `${old} (now America the Beautiful Act)`);
   assert.match(hearingPage(site, view, view.records.hearings[0]!), new RegExp(`Then called “${old}”`));
 });
