@@ -77,5 +77,9 @@ test('turning down more changes is not a close vote on the bill', () => {
 test('a tie the vice president broke agrees with a history that counts that vote', () => {
   const v = like({ chamber: 'Senate', number: 372, date: '2026-07-01', result: 'Passed', yes: 50, no: 50 });
   const bill = { ...nasa, actions: [{ date: v.date, text: 'Passed/agreed to in Senate: Passed Senate with an amendment by Yea-Nay Vote. 51 - 50. Record Vote Number: 372.' }] };
-  assert.equal(checksOf(v, [], bill)[2]!.verdict, 'agrees');
+  assert.equal(checksOf(v, [], bill)[1]!.verdict, 'agrees');
+});
+test('a tie the vice president broke isn’t listed as a check of itself', () => {
+  const tie = { ...votes[0]!, chamber: 'Senate' as const, question: 'On Passage of the Bill', required: '1/2', yes: 50, no: 50, result: 'Bill Passed' };
+  assert.deepEqual(checksOf(tie, []).map((c) => c.verdict), ['none']);
 });

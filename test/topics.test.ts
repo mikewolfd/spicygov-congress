@@ -49,3 +49,12 @@ test('the topic list holds that topic’s bills, and an empty topic says so', ()
   assert.match(read('topics/index.html'), /2 bills in this Congress have none on record/);
   assert.match(read('sitemap-118.txt'), /topics\/animals\/118\//);
 });
+test('topic pages and lists promise only what the records hold', () => {
+  for (const path of ['topics/index.html', 'topics/animals/index.html', 'topics/finance-and-financial-sector/index.html', 'hearings/index.html']) assert.doesNotMatch(read(path), /who spoke|they spoke for/, path);
+  // With no bills, one line says it, and four empty sections don't repeat it.
+  assert.doesNotMatch(read('topics/animals/index.html'), /What moved<|What was lobbied on most/);
+  assert.match(read('topics/finance-and-financial-sector/index.html'), /What moved<[\s\S]*What was lobbied on most/);
+  assert.match(read('bills/index.html'), /<title>Every bill in the 119th Congress \|/);
+  assert.match(read('bills/index.html'), /See where each one stands[\s\S]*Newest step first/);
+  assert.match(read('votes/118/index.html'), /We have no recorded votes from this Congress\./);
+});

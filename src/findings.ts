@@ -29,7 +29,7 @@ export const CLOSE = 3;
 export const KINDS: Record<FindingKind, { name: string; rule: string }> = {
   veto: { name: 'Veto overridden', rule: 'Both chambers voted by two-thirds to make a bill law over the president’s veto.' },
   rejected: { name: 'Nominee rejected', rule: 'The Senate voted down someone the president had nominated.' },
-  short: { name: 'Majority not enough', rule: 'A measure failed although more members voted yes than no.' },
+  short: { name: 'Majority not enough', rule: 'A vote on passing a measure failed, although more members voted yes than no. Senate votes to end debate aren’t counted.' },
   close: { name: 'Close vote', rule: `A vote on passing a bill would have gone the other way if ${CLOSE} or fewer members had switched sides.` },
 };
 const ORDER = Object.keys(KINDS) as FindingKind[];
@@ -164,12 +164,12 @@ export function checksOf(v: Vote, ballots: readonly Ballot[], bill?: Bill): Chec
   const [yes, no] = [count(ballots, 'yes'), count(ballots, 'no')];
   checks.push(ballots.length
     ? { source: 'Each member’s own vote', verdict: same(yes, no), text: `Counting them one by one gives ${yes} to ${no}. The official total is ${v.yes} to ${v.no}.` }
-    : { source: 'Each member’s own vote', verdict: 'none', text: 'Our tables don’t list how each member voted.' });
+    : { source: 'Each member’s own vote', verdict: 'none', text: 'We have no names to count.' });
 
   const need = votesNeeded(v);
-  checks.push(need === undefined
+  // A tie that passed is how we know the vice president voted, so it can't check itself.
+  if (!tieBroken(v)) checks.push(need === undefined
     ? { source: 'The rule for passing', verdict: 'none', text: 'The record doesn’t say what share of the votes was needed.' }
-    : tieBroken(v) ? { source: 'The rule for passing', verdict: 'agrees', text: 'A tie fails in the Senate unless the vice president votes yes. The record says it passed.' }
     : { source: 'The rule for passing', verdict: v.yes >= need === didPass(v) ? 'agrees' : 'differs', text: `With ${v.yes + v.no} voting yes or no, it needed ${need} yes votes and got ${v.yes}. The official result is “${v.result}”.` });
 
   if (bill) {

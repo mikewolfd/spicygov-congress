@@ -43,34 +43,36 @@ export const named = (site: Site): string => (site.congress === site.current ? '
 const recordRows = (site: Site, index: readonly IndexRow[]): Html =>
   html`${index.slice(0, FIRST).map(([path, title, detail, date]) => html`<li><span class="s">${date && shortDate(date)}</span><a href="${site.base}${path}">${title}</a><span class="s">${detail}</span></li>`)}`;
 
-function listPage(site: Site, info: { kind: 'bills' | 'hearings'; nav: 'Bills' | 'Hearings'; title: string; lead: string; label: string; groupLabel: string; groups: [string, string][]; index: IndexRow[] }): string {
+function listPage(site: Site, info: { kind: 'bills' | 'hearings'; nav: 'Bills' | 'Hearings'; title: string; lead: string; note?: string; label: string; groupLabel: string; groups: [string, string][]; index: IndexRow[] }): string {
   const body = html`<div class="k band"><h1>${info.title}</h1><p class="lead">${info.lead}</p>${congressLinks(site, info.kind)}
 <form class="filters" data-list="${info.kind}" data-congress="${site.congress}"><div><label for="find">${info.label}</label><input id="find" type="search" autocomplete="off"></div><div><label for="group">${info.groupLabel}</label><select id="group"><option value="">All</option>${info.groups.map(([k, t]) => html`<option value="${k}">${t}</option>`)}</select></div></form>
-<p class="s" data-count aria-live="polite">${info.index.length ? `${info.index.length.toLocaleString('en-US')} on record. The newest ${Math.min(FIRST, info.index.length)} are shown.` : 'Nothing is on record yet.'}</p>
+<p class="s" data-count aria-live="polite">${info.index.length ? `${info.index.length.toLocaleString('en-US')} on record. The newest ${Math.min(FIRST, info.index.length)} are shown.` : 'Nothing is on record yet.'}</p>${info.note && html`<p class="s">${info.note}</p>`}
 <ul class="reclist" data-rows>${recordRows(site, info.index)}</ul><button type="button" class="btn o after" data-next hidden>Show more</button></div>`;
-  return page(site, { title: `${info.title} | SpicyGov Congress`, description: info.lead, path: listPath(site, info.kind), nav: info.nav, body });
+  // A search result shows neither the year nor the row of Congresses.
+  return page(site, { title: `${info.title.replace(/this Congress$/, `the ${ordinal(site.congress)} Congress`)} | SpicyGov Congress`, description: info.lead, path: listPath(site, info.kind), nav: info.nav, body });
 }
 
 export const billsPage = (site: Site, index: IndexRow[]): string => listPage(site, {
   kind: 'bills', nav: 'Bills', title: `Every bill in ${named(site)}`,
-  lead: site.ended ? 'Newest step first. The date is when the bill got as far as it did.' : 'Newest step first. The date is when the bill reached where it stands now.',
+  lead: `See ${site.ended ? 'how far each one got' : 'where each one stands'}, how it was voted on and who lobbied on it.`,
+  note: `Newest step first. The date is when the bill reached ${site.ended ? 'its furthest point' : 'where it stands now'}.`,
   label: 'Title, number, sponsor or topic', groupLabel: site.ended ? 'How far it got' : 'Where it stands', groups: billGroups(site.ended), index,
 });
 
 export function hearingsPage(site: Site, index: IndexRow[]): string {
   const types = [...new Set(index.map((r) => r[4]).filter(Boolean))].sort();
   return listPage(site, {
-    kind: 'hearings', nav: 'Hearings', title: `Every committee meeting in ${named(site)}`, lead: `Search by title, committee, witness or the group they spoke for. Meetings that were postponed or called off are included and marked.${site.congress === 116 ? ' Senate meetings are on record from June 2019.' : ''}`,
+    kind: 'hearings', nav: 'Hearings', title: `Every committee meeting in ${named(site)}`, lead: `Search by title, committee, witness or the witness’s group. Meetings that were postponed or called off are included and marked.${site.congress === 116 ? ' Senate meetings are on record from June 2019.' : ''}`,
     label: 'Title, committee, witness or group', groupLabel: 'Kind of meeting', groups: types.map((t) => [t, t]), index,
   });
 }
 
 export function votesPage(site: Site, view: View): string {
   const votes = [...view.records.votes].sort((a, b) => b.date.localeCompare(a.date) || a.chamber.localeCompare(b.chamber) || b.number - a.number);
-  const body = html`<div class="k band"><div class="top"><div><h1>Every recorded vote in ${named(site)}</h1><p class="lead">Some bills pass without a recorded vote, so they aren’t in this list. Attendance calls and the election of the Speaker aren’t either.</p>${congressLinks(site, 'votes')}
+  const body = html`<div class="k band"><div class="top"><div><h1>Every recorded vote in ${named(site)}</h1><p class="lead">House and Senate votes, newest first, with links to the official records. Some bills pass without a recorded vote, so they aren’t in this list. Attendance calls and the election of the Speaker aren’t either.</p>${congressLinks(site, 'votes')}
 <form class="filters"><div><label for="find">Bill, nominee or question</label><input id="find" type="search" autocomplete="off" data-find="allvotes"></div></form><p class="s" data-found aria-live="polite"></p></div><div class="pills" role="group" aria-label="Show" data-filter="allvotes">${['All', 'House', 'Senate', 'Failed'].map((k, i) => html`<button type="button" aria-pressed="${i ? 'false' : 'true'}" data-show="${k}">${k}</button>`)}</div></div>
-<table class="stk votes" id="allvotes" data-page="50">${VOTE_HEAD}<tbody>${voteRows(site, view, votes, true)}</tbody></table><button type="button" class="btn o after" data-more="allvotes" hidden>Show more votes</button></div>`;
-  return page(site, { title: `Every recorded vote in ${named(site)} | SpicyGov Congress`, description: `House and Senate votes in ${named(site)}, with the count and a link to each official record.`, path: listPath(site, 'votes'), nav: 'Votes', body });
+<table class="stk votes" id="allvotes" data-page="50">${VOTE_HEAD}<tbody>${voteRows(site, view, votes, true)}</tbody></table>${!votes.length && html`<p class="lead">We have no recorded votes from this Congress${!site.ended && ' yet'}.</p>`}<button type="button" class="btn o after" data-more="allvotes" hidden>Show more votes</button></div>`;
+  return page(site, { title: `Every recorded vote in the ${ordinal(site.congress)} Congress | SpicyGov Congress`, description: `House and Senate votes in the ${ordinal(site.congress)} Congress, with the count and links to the official records.`, path: listPath(site, 'votes'), nav: 'Votes', body });
 }
 
 export function searchPage(site: Site): string {
