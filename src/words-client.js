@@ -64,12 +64,9 @@ function mark(root) {
 // Without this the words stay plain text, and the page at how-we-know/ still explains them.
 if ('popover' in HTMLElement.prototype) mark(document.getElementById('main'));
 
-const ordinal = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 function citation() {
   const url = document.querySelector('link[rel=canonical]').href;
-  // Bill numbers start again with each Congress, so the number alone could mean several bills.
-  const congress = /\/bills\/(\d+)\/[a-z]/.exec(url)?.[1];
-  const title = document.title.replace(/ \| SpicyGov Congress$/, '') + (congress ? `, ${ordinal(Number(congress))} Congress` : '');
+  const title = document.title.replace(/ \| SpicyGov Congress$/, '');
   const asOf = document.getElementById('as-of')?.textContent;
   const today = new Date().toLocaleDateString('en-US', { dateStyle: 'long' });
   const official = document.querySelector('a.official')?.href;
