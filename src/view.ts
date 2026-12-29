@@ -145,5 +145,6 @@ export const guestsFirst = (witnesses: readonly Witness[]): Witness[] => [...wit
 /** What a vote was on: the bill's name at the time, its number, and today's title when that has changed. */
 export const nameOf = (view: View, v: Vote): string | undefined => {
   const bill = v.billId ? view.bills.get(v.billId) : undefined;
-  return bill && `${nameThenAndNow(bill, v)} (${billLabel(bill)})`;
+  const name = bill && nameThenAndNow(bill, v, billLabel(bill));
+  return name === bill?.title ? bill && `${name} (${billLabel(bill)})` : name;
 };

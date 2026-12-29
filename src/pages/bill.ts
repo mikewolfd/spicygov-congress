@@ -1,4 +1,4 @@
-import { billLabel, billPath, canBeLaw, committeeTally, congressGovUrl, decode, hearingPath, longDate, nameThen, opening, ordinal, shortDate, outcome, STATES, voteQuestion, type Standing } from '../facts.ts';
+import { billLabel, billPath, canBeLaw, committeeTally, congressGovUrl, decode, hearingPath, listedByFirstName, longDate, nameThen, opening, ordinal, shortDate, outcome, STATES, voteQuestion, type Standing } from '../facts.ts';
 import { html, safeUrl, type Html } from '../html.ts';
 import type { Action, Bill, CommitteeReport, Member, Tie } from '../model.ts';
 import { topicNamed } from '../topics.ts';
@@ -89,7 +89,7 @@ export function billPage(site: Site, view: View, bill: Bill): string {
   const carrier = carriedBy(view, bill);
   const absent = missing(bill, standing);
   const second = bill.type.startsWith('h') ? 'Senate' : 'House';
-  const newer = bill.nameIn?.[second];
+  const newer = listedByFirstName(bill) ? bill.nameIn![second] : undefined;
 
   // What we have comes first, always in the same order. What we don't have takes one line each, at the end.
   const renamed = bill.earlierName ?? newer;
@@ -105,7 +105,7 @@ export function billPage(site: Site, view: View, bill: Bill): string {
 
   const body = html`<div class="k ph">${crumb(site, 'Bills', listPath(site, 'bills'), label)}
 <p class="num">${label}, ${ordinal(bill.congress)} Congress</p><h1>${bill.title}</h1>
-${rows(bill.earlierName && ['Earlier name', `“${bill.earlierName.name}”, ${bill.earlierName.when}.${bill.replaced ? ' The text has changed since, and can be about something else.' : ''}`],
+${rows(bill.earlierName && ['Earlier name', `“${bill.earlierName.name}”, ${bill.earlierName.when}.${bill.replaced ? ' The text has changed since, and may be about something else.' : ''}`],
     newer !== undefined && [`Name in the ${second}’s version`, `“${newer}”. The ${second} passed different text under this number, and Congress.gov still lists the bill by its first name.`], [summaryLabel(bill), does], carrier && [carrier.tie === 'other' ? 'Same title, further along' : carrier.tie === 'same' || sameTitle(carrier.bill.title, bill.title) ? 'Matching bill' : 'Inside another law', html`${carriedText(site, view, bill, carrier)}${carrier.tie !== 'other' && html` <span class="s">The final wording can be quite different.</span>`}`], view.records.ended
     ? ['How it ended', html`${withLaw(standing.sentence, bill)}${canBeLaw(bill.id) && standing.group !== 'law' && html` <span class="s">A bill that isn’t finished ends with its Congress.${!carrier && ' Parts of it can still have passed inside another bill.'}</span>`}`]
     : ['Where it stands', withLaw(standing.sentence, bill)], bill.officialTitle ? ['Official title', bill.officialTitle] : false, ['Who introduced it', introducedText(site, view, bill)], bill.policyArea ? ['Topic', topic ? html`<a href="${site.base}${topicPath(site, topic.slug)}">${topic.name}</a>` : bill.policyArea] : false)}

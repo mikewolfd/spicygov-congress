@@ -490,10 +490,10 @@ test('a renamed bill says so first, and its old votes, meetings and lobbying don
   assert.match(page, new RegExp(`some can be about it as “${old}”`));
   const finding = findingPage(site, view, view.findings[0]!);
   assert.match(finding, new RegExp(`<h1>The ${old} passed the House, 216 to 211</h1>`));
-  assert.match(finding, /America the Beautiful Act, H\.R\. 6703<\/a>\. This vote was on it as/);
+  assert.match(finding, /America the Beautiful Act, H\.R\. 6703<\/a>\. At this vote it was called/);
   assert.doesNotMatch(finding, /national parks/);
   assert.match(finding, /What the bill did at the time\./);
-  assert.match(homePage(site, view), new RegExp(`${old} \\(now America the Beautiful Act\\) \\(H\\.R\\. 6703\\)`));
+  assert.match(homePage(site, view), new RegExp(`${old} \\(H\\.R\\. 6703, now America the Beautiful Act\\)`));
   assert.equal(ballotIndex(view, [passed])[0]![1], `${old} (now America the Beautiful Act)`);
   assert.match(hearingPage(site, view, view.records.hearings[0]!), new RegExp(`Then called “${old}”`));
 });
