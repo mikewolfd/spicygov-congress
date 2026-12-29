@@ -8,10 +8,10 @@ import { html, safeUrl } from '../src/html.ts';
 import { billPage } from '../src/pages/bill.ts';
 import { findingPage } from '../src/pages/finding.ts';
 import { gaps } from '../src/pages/hearing.ts';
-import { featuredHearing, guestsFirst, homePage } from '../src/pages/home.ts';
+import { featuredHearing, homePage } from '../src/pages/home.ts';
 import { ballotIndex } from '../src/pages/lawmaker.ts';
 import { withLaw, type Site } from '../src/pages/layout.ts';
-import { viewOf } from '../src/view.ts';
+import { guestsFirst, viewOf } from '../src/view.ts';
 import { SiteWriter } from '../src/write.ts';
 import { defense, earlier, files, hearing, lending, nasa, records, votes } from './records.ts';
 
@@ -54,6 +54,10 @@ test('a hearing never lists something as missing that its page links to', () => 
   assert.deepEqual(gaps({ ...hearing, coverage }), ['A transcript. They often come out months later.']);
   assert.ok(gaps({ ...hearing, coverage, recordings: [] }).includes('A recording.'));
   assert.ok(gaps({ ...hearing, recordings: [] }).includes('A link to the recording. One exists.'));
+});
+test('a veto finding says what became of the bill the same day', () => {
+  const next = (path: string): string => read(path).split('What happened next</h2>')[1]!.split('</section>')[0]!;
+  assert.match(next('findings/119/veto-hr185/index.html'), /law/i);
 });
 test('an earlier Congress has its own lists, and its unfinished bills are over', () => {
   const page = read('bills/118/hr7866/index.html');
@@ -102,9 +106,9 @@ test('every public law number opens the law', () => {
   }
   assert.equal(withLaw('Became Private Law No: 118-1. <b>', {}).text, 'Became Private Law No: 118-1. &lt;b&gt;');
 });
-test('the home page goes from search and a ZIP code to who was heard, then findings, with totals near the end', () => {
+test('the home page goes from what Congress did to who it heard from, with totals near the end', () => {
   const home = read('index.html');
-  const at = ['data-search', 'id="yours"', 'id="hearings"', 'id="findings"', 'id="bills"', 'id="ask"', 'id="start"', 'id="earlier"'].map((s) => home.indexOf(s));
+  const at = ['data-search', 'id="yours"', 'id="bills"', 'id="findings"', 'id="hearings"', 'id="ask"', 'id="start"', 'id="earlier"'].map((s) => home.indexOf(s));
   assert.ok(at.every((n, i) => n > (at[i - 1] ?? 0)), at.join());
 });
 test('two records cannot take one address', () => assert.throws(() => writer.add(earlier), /Two pages/));
@@ -134,19 +138,10 @@ test('unsafe vote URLs are stripped from serialized JSON and never turned into l
   const badRecords = {
     ...records,
     votes: badVotes,
-    senators: {
-      voteIds: badVotes.map((v) => v.id),
-      states: { FL: [{ id: 'S001217', name: 'Rick Scott', votes: badVotes.map(() => 'Yea') }] },
-    },
   };
   const badView = viewOf(badRecords);
 
   const home = homePage(site, badView);
-  const json = /<script type="application\/json" id="senators">([\s\S]*?)<\/script>/.exec(home)?.[1];
-  assert.ok(json);
-  const payload = JSON.parse(json) as { votes: { title: string; url?: string }[] };
-  for (let i = 0; i < badUrls.length; i += 1) assert.equal(payload.votes[i]!.url, undefined);
-  assert.equal(payload.votes.at(-1)!.url, validUrl);
   assert.doesNotMatch(home, /javascript:|data:text\/html/i);
 
   const index = ballotIndex(badView, badVotes);
@@ -179,7 +174,6 @@ test('unsafe vote URLs are stripped from serialized JSON and never turned into l
     const own = node.tag === 'a' && typeof node.href === 'string' ? [node.href] : [];
     return [...own, ...node.children.flatMap(findLinks)];
   };
-  const senatorBox = makeNode('div');
   const castBody = makeNode('tbody');
   const olderBtn = makeNode('button');
   const foundNote = makeNode('p');
@@ -189,12 +183,6 @@ test('unsafe vote URLs are stripped from serialized JSON and never turned into l
   const clientUrls = [...badUrls, validUrl];
   const elements: Record<string, unknown> = {
     '.logo': { getAttribute: () => '/x/' },
-    '[data-state]': { value: 'FL', addEventListener() {} },
-    '[data-senators]': senatorBox,
-    '#senators': { textContent: JSON.stringify({
-      votes: clientUrls.map((url, i) => ({ title: `Vote ${i}`, url })),
-      states: { FL: [{ id: 'S001217', name: 'Rick Scott', votes: clientUrls.map(() => 'Yea') }] },
-    }) },
     '[data-ballots]': ballotBox,
     '#ballots': { textContent: JSON.stringify({ 119: { House: 'Y'.repeat(clientUrls.length) } }) },
     '[data-cast]': castBody,
@@ -219,7 +207,6 @@ test('unsafe vote URLs are stripped from serialized JSON and never turned into l
     setTimeout,
     clearTimeout,
   });
-  assert.deepEqual(findLinks(senatorBox), ['/x/lawmakers/S001217/', validUrl]);
   listeners.get('older')!();
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.deepEqual(findLinks(castBody), [validUrl]);
@@ -326,13 +313,17 @@ test('the featured hearing needs no bill, and names guests before members of Con
   assert.equal(featuredHearing(viewOf({ ...records, hearings: [onlyMembers, hearing] }))?.id, hearing.id);
 });
 
-test('a replaced bill says so before its summary, wherever the summary is shown', () => {
-  const summary = { text: 'It is about something else.', date: '2026-03-10', version: 'Introduced in House' };
-  const swapped = { ...nasa, replaced: true, summary };
-  const v = viewOf({ ...records, bills: [lending, files, swapped, defense] });
-  const note = 'The Senate has since replaced this bill’s text, so this summary may describe a different bill.';
-  for (const text of [billPage(site, v, swapped), homePage(site, v)]) {
-    assert.ok(text.includes(note) && text.indexOf(note) < text.indexOf(summary.text));
+test('a summary of replaced text says so first, and a newer summary doesn’t', () => {
+  const summary = { text: 'It is about something else.', date: '2026-03-10', version: 'Reported to House' };
+  const pagesOf = (b: typeof nasa): string[] => {
+    const v = viewOf({ ...records, bills: [lending, files, b, defense] });
+    return [billPage(site, v, v.bills.get(b.id)!), homePage(site, v)];
+  };
+  const note = 'The Senate has since replaced the text, and we have no summary of the new version.';
+  for (const text of pagesOf({ ...nasa, replaced: true, summary })) {
+    assert.ok(text.includes('What an earlier version did') && text.includes(note) && text.indexOf(note) < text.indexOf(summary.text));
   }
-  assert.ok(!billPage(site, v, { ...swapped, replaced: false }).includes(note));
+  for (const b of [{ ...nasa, summary }, { ...nasa, replaced: true, summary: { ...summary, version: 'Passed Senate' } }]) {
+    for (const text of pagesOf(b)) assert.ok(text.includes(summary.text) && !text.includes(note));
+  }
 });

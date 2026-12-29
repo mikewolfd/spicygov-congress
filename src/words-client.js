@@ -30,7 +30,7 @@ function explain(word, label, className) {
   return button;
 }
 
-const SKIP = 'button,select,script,h1,h2,h3,summary,form,nav,[data-rows],[data-hits],[data-senators],.pl,.words,.no-words';
+const SKIP = 'button,select,script,h1,h2,h3,summary,form,nav,[data-rows],[data-hits],.pl,.words,.no-words';
 function mark(root) {
   const seen = new Set();
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, (node) => (node.parentElement.closest(SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT));

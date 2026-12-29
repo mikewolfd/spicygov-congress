@@ -59,7 +59,7 @@ export function page(site: Site, info: PageInfo): string {
 <a class="skip" href="#main">Skip to the page</a>
 <header class="mast"><div class="k"><a class="logo" href="${site.base}" aria-label="SpicyGov Congress, home"><span class="wordmark">SpicyGov</span>${MARK}<span class="section">Congress</span></a><nav aria-label="Main">${NAV.map(([name, path]) => html`<a href="${site.base}${path}"${name === info.nav ? raw(' aria-current="page"') : ''}>${name}</a>`)}</nav></div></header>
 <main id="main">${info.body}</main>
-<footer class="foot"><div class="k"><p>${site.ended ? `The ${ordinal(site.congress)} Congress ended on ${longDate(congressYears(site.congress).end)}.` : html`Records as of <span id="as-of">${longDate(site.asOf)}</span>.`} Not run by Congress or the U.S. government. <a href="${site.base}how-we-know/">How we know</a> <a href="${site.base}how-we-know/#words">Words Congress uses</a></p></div></footer>
+<footer class="foot"><div class="k"><p>${site.ended ? `The ${ordinal(site.congress)} Congress ended on ${longDate(congressYears(site.congress).end)}.` : html`Records as of <span id="as-of">${longDate(site.asOf)}</span>.`} Made by SpicyGov. Not run by Congress or the U.S. government. <a href="${site.base}how-we-know/">How we know</a> <a href="${site.base}how-we-know/#words">Words Congress uses</a></p></div></footer>
 ${info.scripts ?? ''}
 <script type="module" src="${site.base}${site.assets.js}"></script>
 </body>
@@ -109,12 +109,16 @@ export const BAR_KEY = html`<p class="s key">In each bar, green is yes, gray is 
 export const crumb = (site: Site, section: string, path: string, here: string): Html =>
   html`<nav class="crumb" aria-label="Where you are"><a href="${site.base}">Home</a><span>/</span><a href="${site.base}${path}">${section}</a><span>/</span><span>${here}</span></nav>`;
 
-/** Said before the summary, because it changes how to read it. */
-export const replacedNote = (bill: Pick<Bill, 'replaced' | 'type'>): Html | false =>
-  Boolean(bill.replaced) && html`<b>The ${bill.type.startsWith('h') ? 'Senate' : 'House'} has since replaced this bill’s text, so this summary may describe a different bill.</b> `;
-/** The start of the official summary, for pages that aren’t the bill’s own. */
-export const summaryOf = (bill: Bill, limit: number): Html =>
-  html`${replacedNote(bill)}<span class="no-words">${opening(bill.summary!.text, limit)}</span> <span class="s">Official summary.</span>`;
+/** The other chamber put new text under this number, and the summary on record is of the old text. */
+export const staleSummary = (bill: Pick<Bill, 'replaced' | 'type' | 'summary'>): boolean =>
+  Boolean(bill.replaced && bill.summary) && !(bill.type.startsWith('h') ? /senate|public law/i : /house|public law/i).test(bill.summary!.version);
+export const summaryLabel = (bill: Bill): string => (staleSummary(bill) ? 'What an earlier version did' : 'What it does');
+/** The start of the official summary. A summary of old text says so first, and is quoted, because its "this bill" isn't this one. */
+export const summaryText = (bill: Bill, limit: number): Html => {
+  const text = html`<span class="no-words">${opening(bill.summary!.text, limit)}</span>`;
+  return staleSummary(bill) ? html`<b>The ${bill.type.startsWith('h') ? 'Senate' : 'House'} has since replaced the text, and we have no summary of the new version.</b> The old one: “${text}”` : text;
+};
+export const summaryOf = (bill: Bill, limit: number): Html => html`${summaryText(bill, limit)} <span class="s">Official summary.</span>`;
 
 /** The first few items, with the rest one click away and still in the page for search and print. */
 export function folded<T>(items: readonly T[], shown: number, label: string, wrap: (items: readonly T[]) => Html): Html {

@@ -28,13 +28,22 @@ test('a vote is close by how many would have to switch, under its own rule', () 
 test('a majority that falls short of two-thirds says what it needed', () => {
   const [f] = findingsIn(119, [like({ required: '2/3', result: 'Failed', question: 'On Motion to Suspend the Rules and Pass', yes: 250, no: 173 })], bills);
   assert.equal(f!.kind, 'short');
-  assert.equal(f!.figure, '250 to 173. It needed 282.');
+  assert.match(f!.title, /^More House members voted yes than no on .+, and it still failed$/);
+  assert.equal(f!.figure, '250 to 173.');
+  assert.equal(f!.text, 'It needed two-thirds, which was 282 votes.');
 });
 test('a vote on the Senate’s changes says when they replaced the whole bill', () => {
   const v = like({ required: '2/3', result: 'Failed', question: 'On Motion to Suspend the Rules and Concur in the Senate Amendment', yes: 182, no: 150, billId: nasa.id });
   const textWith = (replaced: boolean): string => findingsIn(119, [v], new Map([[nasa.id, { ...nasa, replaced }]]))[0]!.text;
-  assert.match(textWith(true), /needed two-thirds\. The Senate had replaced the bill’s text\.$/);
+  assert.match(textWith(true), /^It needed two-thirds, which was 222 votes\. The Senate had replaced the bill’s text\.$/);
   assert.doesNotMatch(textWith(false), /replaced/);
+});
+test('a failed override says it was one, and a rule the vote met is never given as the reason', () => {
+  const one = (over: Partial<Vote>) => findingsIn(119, [like({ result: 'Failed', yes: 248, no: 177, ...over })], bills)[0]!;
+  const veto = one({ required: '2/3', question: 'Passage, Objections of the President To The Contrary Notwithstanding' });
+  assert.match(veto.title, /voted yes than no on overriding the veto of .+, and it still failed$/);
+  assert.equal(veto.text, 'It needed two-thirds, which was 284 votes.');
+  assert.equal(one({ required: '1/2' }).text, 'The record doesn’t show why that wasn’t enough.');
 });
 test('the home page shows one of each kind before a second of any', () => {
   const day = '2026-12-20';

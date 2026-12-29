@@ -35,19 +35,16 @@ try {
     const [first = ''] = bills[0]!;
     await page.fill('#q', first.split('/')[2]!);
     await page.waitForSelector(`.hits a[href$="${first}"]`);
-    // In its first weeks, a Congress can have no bill on the move and no Senate vote on passing one.
+    // In its first weeks, a Congress can have no bill on the move.
     const picks = page.locator('[data-pick]');
     if (await picks.count() > 1) {
       await picks.nth(1).click();
       assert.equal(await page.locator('[data-panel]:visible').count(), 1);
       assert.equal(await picks.nth(1).getAttribute('aria-pressed'), 'true');
     } else assert.ok(young, 'the home page has bills to pick from');
-    if (await page.locator('[data-state]').count()) {
-      await page.selectOption('[data-state]', 'FL');
-      assert.equal(await page.locator('[data-senators] thead th').count(), 3);
-    } else assert.ok(young, 'the home page shows how senators voted');
+    await page.goto(`${base}votes/`);
     await page.click('[data-filter] [data-show="Senate"]');
-    assert.equal(await page.locator('#week tbody tr:visible:not([data-kind^="Senate"])').count(), 0);
+    assert.equal(await page.locator('#allvotes tbody tr:visible:not([data-kind^="Senate"])').count(), 0);
     await page.goto(`${base}search/?q=H.R.+7866&in=119`);
     await page.waitForSelector('.hits a[href$="bills/119/hr7866/"]');
     await page.goto(`${base}search/?q=kraninger&in=119`);

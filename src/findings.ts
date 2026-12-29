@@ -4,7 +4,7 @@
  * A finding rests only on its own votes, never on the week it is shown in or on other findings.
  * So each build finds it again, under the same address, for as long as the votes are on record.
  */
-import { canBeLaw, didPass, isConcurrence, isFinalText, isOverride, isPassage, tieBroken, votesNeeded, voteQuestion } from './facts.ts';
+import { billLabel, canBeLaw, didPass, isConcurrence, isFinalText, isOverride, isPassage, tieBroken, votesNeeded, neededText, voteQuestion } from './facts.ts';
 import type { Action, Ballot, Bill, Vote } from './model.ts';
 
 export type FindingKind = 'veto' | 'rejected' | 'short' | 'close';
@@ -84,7 +84,9 @@ export function findingsIn(congress: number, votes: readonly Vote[], bills: Read
   const found: Finding[] = [];
   const nameOf = (v: Vote): string => {
     const bill = v.billId ? bills.get(v.billId) : undefined;
-    return plainName(bill?.title ?? (v.subject || 'a measure'));
+    const name = plainName(bill?.title ?? (v.subject || 'a measure'));
+    // A legal title cut off partway says less than the bill's number.
+    return bill && /^a bill .*…$/.test(name) ? billLabel(bill) : name;
   };
   const own = (id: string): string => `findings/${congress}/${id.replace(`${congress}-`, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}/`;
 
@@ -116,9 +118,9 @@ export function findingsIn(congress: number, votes: readonly Vote[], bills: Read
       });
     } else if (isShort(v)) {
       found.push({
-        ...base, kind: 'short', title: `${what(v, name)} failed in the ${v.chamber} with a majority in favor`,
-        text: `${need && need > Math.floor((v.yes + v.no) / 2) + 1 ? `More members voted yes than no, but the vote needed ${/2\s*\/\s*3|two.?thirds/i.test(v.required) ? 'two-thirds' : 'three-fifths'}.` : 'More members voted yes than no, but the vote needed more than that.'}${swapped}`,
-        figure: `${v.yes} to ${v.no}.${need ? ` It needed ${need}.` : ''}`,
+        ...base, kind: 'short', title: `More ${v.chamber === 'House' ? 'House members' : 'senators'} voted yes than no on ${isOverride(v) ? 'overriding the veto of ' : isCounterOffer(v) ? 'more changes to ' : isConcurrence(v) ? `the ${v.chamber === 'House' ? 'Senate' : 'House'}’s changes to ` : isFinalText(v) ? 'the final version of ' : ''}${name}, and it still failed`,
+        text: `${neededText(v)}${swapped}`,
+        figure: `${v.yes} to ${v.no}.`,
       });
     } else if (isClose(v)) {
       const flip = switchesToFlip(v)!;

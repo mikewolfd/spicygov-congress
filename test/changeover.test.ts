@@ -27,7 +27,7 @@ function site(...all: Records[]): (path: string) => string {
 const over: Records = { ...records, ended: true, asOf: '2027-01-06', lawmakers: servingIn(careersFrom(MEMBERS as never, TERMS as never, '2027-01-03'), 119), voting: new Map() };
 /** The 120th in its first week: one bill, one vote, no meetings. */
 const fresh: Records = {
-  ...records, congress: 120, ended: false, asOf: '2027-01-08', hearings: [], ballots: new Map(), voting: new Map(), senators: { voteIds: [], states: {} },
+  ...records, congress: 120, ended: false, asOf: '2027-01-08', hearings: [], ballots: new Map(), voting: new Map(),
   lawmakers: servingIn(careersFrom(MEMBERS as never, TERMS as never, '2029-01-03'), 120),
   bills: [{ ...records.bills[3]!, id: '120-hr-1', congress: 120, number: 1, introduced: '2027-01-03', actions: [{ date: '2027-01-03', text: 'Introduced in House' }] }],
   votes: [{ ...records.votes[0]!, id: 'house-1-2', number: 2, date: '2027-01-03', question: 'Election of the Speaker', result: 'Johnson', yes: 0, no: 0, billId: undefined }],
@@ -58,7 +58,7 @@ test('a Congress in its first week has every page, with no meetings and hardly a
   assert.match(read('bills/119/hr7866/index.html'), /The 119th Congress ended on January 3, 2027\./);
   assert.match(read('index.html'), /No hearing with witnesses is on record in this Congress yet\./);
   assert.match(read('hearings/index.html'), /Nothing is on record yet\./);
-  assert.match(read('index.html'), /January 3, 2027 to January 3, 2027\. Some bills pass/);
+  assert.match(read('index.html'), /The latest recorded votes<\/h2>.*Some bills pass/s);
   for (const path of ['hearings/index.html', 'votes/index.html', 'topics/index.html', 'findings/index.html', 'how-we-know/index.html', 'search/index.html']) assert.doesNotMatch(read(path), /undefined|NaN/, path);
 });
 test('the site moves on in the second week, once the new Congress has bills, votes and House members on record', () => {
