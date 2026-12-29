@@ -103,7 +103,7 @@ export function findingPage(site: Site, view: View, f: Finding): string {
 ${rows(
     ['What happened', f.kind === 'rejected' ? `Rejected, ${f.figure}` : lead],
     f.kind === 'rejected' && ['The nominee', f.text],
-    bill && ['The bill', html`<a href="${site.base}${billPath(bill)}">${bill.title}, ${billLabel(bill)}</a>${renamed && html`. This vote was on it as “${renamed}”. <span class="s">One number can hold very different text over time.</span>`}`],
+    bill && ['The bill', html`<a href="${site.base}${billPath(bill)}">${bill.title}, ${billLabel(bill)}</a>${renamed && html`. At this vote it was called “${renamed}”. <span class="s">One number can hold very different text over time.</span>`}`],
     // The summary on record is of the newest text, which these members may never have seen.
     bill?.summary && !(renamed && bill.summary.date > last.date) && [summaryLabel(bill), summaryOf(bill, 300)],
     ['How unusual it is', rarity(view, f)],

@@ -53,7 +53,9 @@ export function titlesOf(row: Row): { title: string; officialTitle?: string; rep
 }
 
 const BRANDED = (title: string): string => title.replace(/,? of (?:19|20)\d\d$/i, '');
-const CHAMBER_TEXT: Record<Chamber, RegExp> = { House: /passed house|engrossed amendment house/i, Senate: /passed senate|engrossed amendment senate/i };
+/** A chamber's first version of a bill. Changes to the other one's bill can be on record only as an engrossed amendment. */
+const PASSED_TEXT: Record<Chamber, RegExp> = { House: /passed house/i, Senate: /passed senate/i };
+const AMENDED_TEXT: Record<Chamber, RegExp> = { House: /engrossed amendment house/i, Senate: /engrossed amendment senate/i };
 /**
  * The other names a bill has gone by. The record keeps a title for each printing, and one printing can hold a long and a short
  * form of the same name, so a name counts as different only when no printing has it beside today's title.
@@ -79,9 +81,12 @@ export function namesOf(row: Row, title: string, replaced = false): Pick<Bill, '
     return [...held[0]!].sort((a, b) => a.length - b.length)[0];
   };
   const [first, second]: Chamber[] = text(row.bill_type).toLowerCase().startsWith('h') ? ['House', 'Senate'] : ['Senate', 'House'];
-  const [own, theirs] = [other(CHAMBER_TEXT[first!]), other(CHAMBER_TEXT[second!])];
+  // The first chamber's own amendment comes later, as an answer to the second's, so it never names the first text.
+  const has = (pattern: RegExp): boolean => [...printings.keys()].some((kind) => pattern.test(kind));
+  const own = other(PASSED_TEXT[first!]);
+  const theirs = other(has(PASSED_TEXT[second!]) ? PASSED_TEXT[second!] : AMENDED_TEXT[second!]);
   const start = other(/as introduced/i);
-  const passedByBoth = [...printings.keys()].some((kind) => CHAMBER_TEXT[second!].test(kind));
+  const passedByBoth = has(PASSED_TEXT[second!]) || has(AMENDED_TEXT[second!]);
   const earlierName = own ? { name: own, when: `when the ${first} passed it` } : start && !sameSubject(start, title) ? { name: start, when: 'when it was introduced' } : undefined;
   return {
     ...(own || theirs ? { nameIn: { ...(own ? { [first!]: own } : {}), ...(theirs ? { [second!]: theirs } : {}) } } : {}),
