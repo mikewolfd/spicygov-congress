@@ -7,6 +7,7 @@ import { findReports } from './reports.ts';
 import { lobbyingByBill, plainTitle } from './lobbying.ts';
 import { researchByBill } from './research.ts';
 import { ballotOf, hasSides, PARTY_NAME, seatIn, votesIn } from './lawmakers.ts';
+import { sameSubject, sameTitle } from './view.ts';
 import type { Action, Ballot, Ballots, Bill, Chamber, Hearing, HearingDocument, Lawmaker, Member, Records, Term, TextVersion, Tie, Vote, VotingRecord, Witness } from './model.ts';
 
 type Struct = Record<string, unknown>;
@@ -51,6 +52,45 @@ export function titlesOf(row: Row): { title: string; officialTitle?: string; rep
   return text(short?.title) ? { title: text(short!.title), officialTitle: title } : { title };
 }
 
+const BRANDED = (title: string): string => title.replace(/,? of (?:19|20)\d\d$/i, '');
+const CHAMBER_TEXT: Record<Chamber, RegExp> = { House: /passed house|engrossed amendment house/i, Senate: /passed senate|engrossed amendment senate/i };
+/**
+ * The other names a bill has gone by. The record keeps a title for each printing, and one printing can hold a long and a short
+ * form of the same name, so a name counts as different only when no printing has it beside today's title.
+ */
+export function namesOf(row: Row, title: string, replaced = false): Pick<Bill, 'nameIn' | 'earlierName' | 'replaced'> {
+  const printings = new Map<string, string[]>();
+  for (const t of list(row.title_history)) {
+    const kind = text(t.title_type);
+    if (/short title/i.test(kind) && !/portion/i.test(kind) && text(t.title)) push(printings, kind, text(t.title));
+  }
+  const alike = (a: string, b: string): boolean => sameTitle(BRANDED(a), BRANDED(b));
+  const current = [title];
+  // A long form in one printing can stand beside a short form that another one holds alone.
+  for (let known = 0; known !== current.length;) {
+    known = current.length;
+    for (const names of printings.values()) if (names.some((n) => current.some((c) => alike(n, c)))) current.push(...names.filter((n) => !current.includes(n)));
+  }
+  // With no short name of today's to go by, the record can't say that an old one was dropped.
+  if (current.length === 1 && !replaced && ![...printings.values()].flat().includes(title)) return {};
+  const other = (pattern: RegExp): string | undefined => {
+    const held = [...printings].filter(([kind]) => pattern.test(kind)).map(([, names]) => names);
+    if (!held.length || held.some((names) => names.some((n) => current.includes(n)))) return undefined;
+    return [...held[0]!].sort((a, b) => a.length - b.length)[0];
+  };
+  const [first, second]: Chamber[] = text(row.bill_type).toLowerCase().startsWith('h') ? ['House', 'Senate'] : ['Senate', 'House'];
+  const [own, theirs] = [other(CHAMBER_TEXT[first!]), other(CHAMBER_TEXT[second!])];
+  const start = other(/as introduced/i);
+  const passedByBoth = [...printings.keys()].some((kind) => CHAMBER_TEXT[second!].test(kind));
+  const earlierName = own ? { name: own, when: `when the ${first} passed it` } : start && !sameSubject(start, title) ? { name: start, when: 'when it was introduced' } : undefined;
+  return {
+    ...(own || theirs ? { nameIn: { ...(own ? { [first!]: own } : {}), ...(theirs ? { [second!]: theirs } : {}) } } : {}),
+    ...(earlierName ? { earlierName } : {}),
+    // A new name alone can be only that. One about something else came with new text.
+    ...((own && passedByBoth && !sameSubject(own, title)) || (theirs && !sameSubject(theirs, title)) ? { replaced: true } : {}),
+  };
+}
+
 const TIES: readonly [RegExp, Tie][] = [[/^identical bill$/i, 'same'], [/^contained in public law$/i, 'within'], [/^public law contains the text$/i, 'holds']];
 
 /** The bills Congress.gov ties to this one, each once. Some records list the bill itself. */
@@ -74,8 +114,9 @@ export function billsFrom(t: Tables, congress: number, today: string): Bill[] {
     // Numbers held for the Speaker and the minority leader are not bills yet.
     if (/^reserved for the /i.test(text(row.title)) || (!introduced && !text(row.latest_action_text))) continue;
     const id = text(row.bill_id);
+    const titles = titlesOf(row);
     bills.set(id, {
-      id, congress, type: text(row.bill_type).toLowerCase(), number: Number(row.bill_number), ...titlesOf(row), introduced: introduced ?? '',
+      id, congress, type: text(row.bill_type).toLowerCase(), number: Number(row.bill_number), ...titles, ...namesOf(row, titles.title, titles.replaced), introduced: introduced ?? '',
       ...(row.sponsor_bioguide_id ? { sponsor: memberFrom(text(row.sponsor_bioguide_id), text(row.sponsor_full_name), official) } : {}),
       ...(some(row.policy_area) ? { policyArea: text(row.policy_area) } : {}),
       otherTitles: list(row.title_history).map((t) => text(t.title)).filter(Boolean),
@@ -507,6 +548,8 @@ export async function loadRecords({ gov, archive, congress, newest, today, cache
   };
   const bills = billsFrom(tables, congress, today);
   const { laws, asked, waiting } = await findLaws(bills, today);
+  const renamed = bills.filter((b) => b.nameIn);
+  log(`${renamed.length} bills passed a chamber under another name than today's: ${renamed.map((b) => b.id).join(', ')}`);
   log(`${bills.length} bills, ${laws} public laws. Asked for the text of ${asked}${waiting.length ? `, and not out yet: ${waiting.join(', ')}` : ''}`);
   const committee = await findReports(bills, today);
   log(`${committee.reports} committee reports. Asked for the PDF of ${committee.asked}${committee.waiting.length ? `, and ${committee.waiting.length} not out yet` : ''}`);

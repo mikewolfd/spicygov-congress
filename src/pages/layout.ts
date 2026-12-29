@@ -111,12 +111,12 @@ export const crumb = (site: Site, section: string, path: string, here: string): 
 
 /** The other chamber put new text under this number, and the summary on record is of the old text. */
 export const staleSummary = (bill: Pick<Bill, 'replaced' | 'type' | 'summary'>): boolean =>
-  Boolean(bill.replaced && bill.summary) && !(bill.type.startsWith('h') ? /senate|public law/i : /house|public law/i).test(bill.summary!.version);
+  Boolean(bill.replaced && bill.summary) && !(bill.type.startsWith('h') ? /senate|public law|enrolled/i : /house|public law|enrolled/i).test(bill.summary!.version);
 export const summaryLabel = (bill: Bill): string => (staleSummary(bill) ? 'What an earlier version did' : 'What it does');
 /** The start of the official summary. A summary of old text says so first, and is quoted, because its "this bill" isn't this one. */
 export const summaryText = (bill: Bill, limit: number): Html => {
   const text = html`<span class="no-words">${opening(bill.summary!.text, limit)}</span>`;
-  return staleSummary(bill) ? html`<b>The ${bill.type.startsWith('h') ? 'Senate' : 'House'} has since replaced the text, and we have no summary of the new version.</b> The old one: “${text}”` : text;
+  return staleSummary(bill) ? html`<b>The ${bill.type.startsWith('h') ? 'Senate' : 'House'} has since changed the text, and we have no summary of the new version.</b> The old one: “${text}”` : text;
 };
 export const summaryOf = (bill: Bill, limit: number): Html => html`${summaryText(bill, limit)} <span class="s">Official summary${bill.summary?.date ? ` of the ${longDate(bill.summary.date)} version` : ''}.</span>`;
 

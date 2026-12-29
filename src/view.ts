@@ -1,5 +1,5 @@
 /** The records with the lookups and standings that more than one page needs. */
-import { billLabel, canBeLaw, standingOf, wasHeld, type Standing } from './facts.ts';
+import { billLabel, canBeLaw, nameThenAndNow, standingOf, wasHeld, type Standing } from './facts.ts';
 import { findingsIn, type Finding } from './findings.ts';
 import type { Bill, Hearing, Lawmaker, Records, Tie, Vote, Witness } from './model.ts';
 
@@ -142,7 +142,8 @@ export const fromCongress = (w: Witness): boolean => Boolean(w.lawmaker) || [w.p
 /** The people Congress heard from come before its own members. */
 export const guestsFirst = (witnesses: readonly Witness[]): Witness[] => [...witnesses.filter((w) => !fromCongress(w)), ...witnesses.filter(fromCongress)];
 
-export const nameOf = (view: View, id?: string): string | undefined => {
-  const bill = id ? view.bills.get(id) : undefined;
-  return bill && `${bill.title} (${billLabel(bill)})`;
+/** What a vote was on: the bill's name at the time, its number, and today's title when that has changed. */
+export const nameOf = (view: View, v: Vote): string | undefined => {
+  const bill = v.billId ? view.bills.get(v.billId) : undefined;
+  return bill && `${nameThenAndNow(bill, v)} (${billLabel(bill)})`;
 };

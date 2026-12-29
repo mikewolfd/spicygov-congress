@@ -4,7 +4,7 @@
  * A finding rests only on its own votes, never on the week it is shown in or on other findings.
  * So each build finds it again, under the same address, for as long as the votes are on record.
  */
-import { billLabel, canBeLaw, didPass, isConcurrence, isCounterOffer, isFinalText, isOverride, isPassage, tieBroken, votesNeeded, neededText, voteQuestion } from './facts.ts';
+import { billLabel, canBeLaw, didPass, isConcurrence, isCounterOffer, isFinalText, isOverride, isPassage, nameThen, tieBroken, votesNeeded, neededText, voteQuestion } from './facts.ts';
 import type { Action, Ballot, Bill, Vote } from './model.ts';
 
 export type FindingKind = 'veto' | 'rejected' | 'short' | 'close';
@@ -83,7 +83,7 @@ export function findingsIn(congress: number, votes: readonly Vote[], bills: Read
   const found: Finding[] = [];
   const nameOf = (v: Vote): string => {
     const bill = v.billId ? bills.get(v.billId) : undefined;
-    const name = plainName(bill?.title ?? (v.subject || 'a measure'));
+    const name = plainName(bill ? nameThen(bill, v) : (v.subject || 'a measure'));
     // A legal title cut off partway says less than the bill's number.
     return bill && /^a bill .*…$/.test(name) ? billLabel(bill) : name;
   };
@@ -109,7 +109,7 @@ export function findingsIn(congress: number, votes: readonly Vote[], bills: Read
     // The name is then the other chamber's, and the bill's summary can be about something else.
     const bill = v.billId ? bills.get(v.billId) : undefined;
     const [first, second] = bill?.type.startsWith('h') ? ['House', 'Senate'] : ['Senate', 'House'];
-    const swapped = bill?.replaced && isConcurrence(v) && v.chamber === first ? ` The ${second} had replaced the bill’s text.` : '';
+    const swapped = bill?.replaced && isConcurrence(v) && v.chamber === first ? ` The ${second} had changed the bill’s text.` : '';
     if (isRejection(v)) {
       found.push({
         ...base, kind: 'rejected', title: `The Senate rejected the nomination of ${nomineeOf(v) || 'a nominee'}`,

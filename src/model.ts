@@ -35,6 +35,10 @@ export interface Bill {
   officialTitle?: string;
   /** Set when the other chamber put different text under this number. */
   replaced?: boolean;
+  /** What the version each chamber passed was called, when that isn't today's title. */
+  nameIn?: Partial<Record<Chamber, string>>;
+  /** An older name that people may know it by, and when it had it. */
+  earlierName?: { name: string; when: string };
   /** Every title the bill has had, to check that a filing means this bill. */
   otherTitles: string[];
   /** The short names for the whole bill, which people search for. */

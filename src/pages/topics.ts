@@ -57,7 +57,7 @@ ${folded(shown, 6, `Show ${shown.length - 6} more`, (items) => html`<table class
 function lobbied(site: Site, { lobbied: bills }: TopicFacts): Html {
   return html`<section><h2>What was lobbied on most</h2>${bills.length
     ? html`<p class="lead">Lobbying filings name ${plural(bills.length, 'bill')} on this topic. These drew the most groups. A filing shows that a group lobbied, and rarely says which side it took.</p>
-<table class="stk"><thead><tr><th>Bill</th><th>Groups</th><th>The most filings came from</th></tr></thead><tbody>${bills.slice(0, 8).map((b) => html`<tr><td><a class="t" href="${site.base}${billPath(b)}">${b.title}</a> <span class="num">${billLabel(b)}</span></td><td class="nw">${plural(b.lobbying.groups, 'group')}</td><td>${b.lobbying.list.slice(0, 3).map((l) => l.client).join('; ')}</td></tr>`)}</tbody></table>
+<table class="stk"><thead><tr><th>Bill</th><th>Groups</th><th>The most filings came from</th></tr></thead><tbody>${bills.slice(0, 8).map((b) => html`<tr><td><a class="t" href="${site.base}${billPath(b)}">${b.title}</a> <span class="num">${billLabel(b)}</span>${b.earlierName && html`<span class="s ask">Earlier name: ${b.earlierName.name}</span>`}</td><td class="nw">${plural(b.lobbying.groups, 'group')}</td><td>${b.lobbying.list.slice(0, 3).map((l) => l.client).join('; ')}</td></tr>`)}</tbody></table>
 <p class="s after">Bill numbers are read from each filing’s own words, and a few are matched wrongly. A bill’s page links to its filings.</p>`
     : html`<p class="lead">We matched no lobbying filing to a bill on this topic.</p>`}</section>`;
 }

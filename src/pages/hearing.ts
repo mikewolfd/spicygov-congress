@@ -1,4 +1,4 @@
-import { billLabel, billPath, hearingPath, longDate, ordinal, shortDate, wasHeld } from '../facts.ts';
+import { billLabel, billPath, hearingPath, longDate, nameThen, ordinal, shortDate, wasHeld } from '../facts.ts';
 import { html, safeUrl, type Html } from '../html.ts';
 import type { Bill, Hearing, Witness } from '../model.ts';
 import { carriedBy, guestsFirst, roleOf, type View } from '../view.ts';
@@ -29,7 +29,11 @@ function billRow(site: Site, view: View, h: Hearing): Html {
     const by = carriedBy(view, b);
     return by !== undefined && html` ${carriedText(site, view, b, by)}`;
   };
-  return folded(linked, 6, `Show all ${linked.length} bills`, (items) => html`<ul class="plain">${items.map((b) => html`<li><a href="${site.base}${billPath(b)}">${b.title}, ${billLabel(b)}</a>. ${view.standings.get(b.id)!.label}.${carried(b)}</li>`)}</ul>`);
+  const then = (b: Bill): string => {
+    const name = nameThen(b, { date: h.date });
+    return name === b.title ? '' : `Then called “${name}”. `;
+  };
+  return folded(linked, 6, `Show all ${linked.length} bills`, (items) => html`<ul class="plain">${items.map((b) => html`<li><a href="${site.base}${billPath(b)}">${b.title}, ${billLabel(b)}</a>. ${then(b)}${view.standings.get(b.id)!.label}.${carried(b)}</li>`)}</ul>`);
 }
 
 export function hearingPage(site: Site, view: View, h: Hearing): string {
