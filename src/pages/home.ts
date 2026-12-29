@@ -68,7 +68,7 @@ export const VOTE_HEAD = html`<thead><tr><th>Date</th><th>Chamber</th><th>What t
 /** The hearings and lobbying joined to a bill, in a line. */
 const interest = (view: View, b: Bill): string => {
   const heard = view.hearingsOf.get(b.id)?.length ?? 0;
-  return [heard && `${plural(heard, 'committee meeting')} ${heard === 1 ? 'lists' : 'list'} it.`, b.lobbying.groups && `${plural(b.lobbying.groups, 'group')} reported lobbying on it.`].filter(Boolean).join(' ');
+  return [heard && `${plural(heard, 'committee meeting')} ${heard === 1 ? 'lists' : 'list'} it.`, b.lobbying.groups && `${plural(b.lobbying.groups, 'group')} reported lobbying on it${b.earlierName ? `, some perhaps when it was “${b.earlierName.name}”` : ''}.`].filter(Boolean).join(' ');
 };
 
 function picker(site: Site, view: View, bills: readonly Bill[]): Html {

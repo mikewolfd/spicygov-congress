@@ -489,7 +489,7 @@ test('a renamed bill says so first, and its old votes, meetings and lobbying don
   const page = billPage(site, view, parks);
   assert.ok(page.indexOf('Earlier name</dt>') > 0 && page.indexOf('Earlier name</dt>') < page.indexOf('What it does</dt>'));
   assert.match(page, new RegExp(`Then called “${old}”`));
-  assert.match(page, new RegExp(`some can be about it as “${old}”`));
+  assert.match(page, new RegExp(`some can be about “${old}” and others about “America the Beautiful Act”`));
   const finding = findingPage(site, view, view.findings[0]!);
   assert.match(finding, new RegExp(`<h1>The ${old} passed the House, 216 to 211</h1>`));
   assert.match(finding, /America the Beautiful Act, H\.R\. 6703<\/a>\. This vote was on it as/);
@@ -521,7 +521,7 @@ test('the lobbying section gives the groups first, and the error rate only where
   const renamed = { ...lobbied, earlierName: { name: 'Old Act', when: 'when it was introduced' } };
   const other = billPage(site, viewOf({ ...records, bills: [renamed] }), renamed);
   assert.doesNotMatch(other, /check of 300/);
-  assert.match(other, /some can be about it as “Old Act”/);
+  assert.match(other, /some can be about “Old Act” and others about/);
 });
 test('a bill page gives the party totals of a vote on passing it', () => {
   const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
