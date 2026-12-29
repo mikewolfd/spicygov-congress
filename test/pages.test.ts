@@ -7,7 +7,7 @@ import { runInNewContext } from 'node:vm';
 import { html, safeUrl } from '../src/html.ts';
 import { billPage } from '../src/pages/bill.ts';
 import { findingPage } from '../src/pages/finding.ts';
-import { gaps } from '../src/pages/hearing.ts';
+import { gaps, hearingPage } from '../src/pages/hearing.ts';
 import { featuredHearing, homePage } from '../src/pages/home.ts';
 import { ballotIndex } from '../src/pages/lawmaker.ts';
 import { withLaw, type Site } from '../src/pages/layout.ts';
@@ -338,10 +338,13 @@ test('a bill says when an identical bill, or a law that holds its text, got furt
   assert.match(page, /Matching bill<\/dt><dd><a href="\/bills\/119\/hr185\/">H\.R\. 185<\/a>, listed as identical to this one, got further: it became <a [^>]*>Public Law 119-164/);
   assert.match(page, /<h2>Related bills<\/h2>[^]*H\.R\. 185[^]*Listed as identical\. Law, over a veto\.[^]*H\.R\. 7273/);
   assert.doesNotMatch(page, /99999/);
-  assert.match(billPage(site, view, inside), /Inside another law<\/dt><dd>[^]*part of the <a [^>]*>Epstein Files Transparency Act II \(H\.R\. 185\)<\/a>: it became <a/);
+  assert.ok(page.indexOf('Matching bill') < page.indexOf('Where it stands'));
+  assert.match(page, /<meta name="description" content="S\. 185: H\.R\. 185, listed as identical to this one, got further: it became Public Law 119-164[^"<]*"/);
+  assert.match(hearingPage(site, view, { ...hearing, billIds: [twin.id] }), /H\.R\. 185<\/a>, listed as identical to this one, got further/);
+  assert.match(billPage(site, view, inside), /Inside another law<\/dt><dd>[^]*part of the <a [^>]*>Epstein Files Transparency Act II \(H\.R\. 185\)<\/a>, which became <a/);
   const law = billPage(site, view, files);
   assert.doesNotMatch(law, /Matching bill|Inside another law/);
-  assert.match(law, /H\.R\. 11244[^]*<br><span class=\"s\">Its text is in this law\. On its own: /);
+  assert.match(law, /H\.R\. 11244[^]*<br><span class=\"s\">Listed as part of this law\. On its own: /);
   const changed = billPage(site, view, emptied);
   assert.doesNotMatch(changed, /Matching bill|Listed as identical\. /);
   assert.match(changed, /<h2>Related bills/);
@@ -371,7 +374,7 @@ test('a listed match needs a bill that passed a chamber, and never comes from a 
   assert.deepEqual(view.relatedOf.get(censure.id)?.map((r) => r.tie), ['other']);
   // The record says only that the text is in the law, so the page must not call the two identical.
   const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
-  assert.match(billPage(site, view, named), /Matching bill<\/dt><dd>Congress’s research service lists this bill’s text as part of <a [^>]*>H\.R\. 185<\/a>, which has the same title: it became/);
+  assert.match(billPage(site, view, named), /Matching bill<\/dt><dd>Congress’s research service lists this bill’s text as part of <a [^>]*>H\.R\. 185<\/a>, which has the same title and became/);
   assert.doesNotMatch(billPage(site, view, named), /Listed as identical|, listed as identical/);
 });
 test('a vetoed bill is not behind a twin that only reached the president', () => {
