@@ -133,5 +133,5 @@ export const zipForm = (site: Site): Html =>
   html`<form class="yours" action="${site.base}lawmakers/"><label for="yours">Or see how your own lawmakers voted</label><input id="yours" name="q" inputmode="numeric" autocomplete="postal-code" maxlength="10" placeholder="Your ZIP code" required><button type="submit" class="btn o">Find them</button></form>`;
 export const lawmakerDoor = (site: Site, all: readonly Lawmaker[]): Html => {
   const { serving } = inOrder(all, seatedOn(site.current, site.asOf));
-  return html`<div><h2>Start with your lawmakers</h2><p class="soft">See how your senators and representative voted and what they introduced.</p><a class="lk" href="${site.base}lawmakers/">All ${plural(serving.length, 'lawmaker')}</a></div>`;
+  return html`<div><h3>Lawmakers</h3><p class="soft">See how each one voted and what they introduced.</p><dl>${(["House", "Senate"] as const).map((c) => html`<div><dt>in the ${c}</dt><dd>${count(serving.filter((m) => service(m, seatedOn(site.current, site.asOf)).term.chamber === c).length)}</dd></div>`)}</dl><a class="lk" href="${site.base}lawmakers/">All ${plural(serving.length, 'lawmaker')}</a></div>`;
 };

@@ -110,8 +110,8 @@ export const crumb = (site: Site, section: string, path: string, here: string): 
   html`<nav class="crumb" aria-label="Where you are"><a href="${site.base}">Home</a><span>/</span><a href="${site.base}${path}">${section}</a><span>/</span><span>${here}</span></nav>`;
 
 /** Said before the summary, because it changes how to read it. */
-export const replacedNote = (bill: Pick<Bill, 'replaced'>): Html | false =>
-  Boolean(bill.replaced) && html`<b>The other chamber has since replaced this bill’s text, so this summary may describe a different bill.</b> `;
+export const replacedNote = (bill: Pick<Bill, 'replaced' | 'type'>): Html | false =>
+  Boolean(bill.replaced) && html`<b>The ${bill.type.startsWith('h') ? 'Senate' : 'House'} has since replaced this bill’s text, so this summary may describe a different bill.</b> `;
 /** The start of the official summary, for pages that aren’t the bill’s own. */
 export const summaryOf = (bill: Bill, limit: number): Html =>
   html`${replacedNote(bill)}<span class="no-words">${opening(bill.summary!.text, limit)}</span> <span class="s">Official summary.</span>`;
