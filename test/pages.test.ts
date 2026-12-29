@@ -8,12 +8,12 @@ import { html, safeUrl } from '../src/html.ts';
 import { billPage } from '../src/pages/bill.ts';
 import { findingPage } from '../src/pages/finding.ts';
 import { gaps } from '../src/pages/hearing.ts';
-import { homePage } from '../src/pages/home.ts';
+import { featuredHearing, guestsFirst, homePage } from '../src/pages/home.ts';
 import { ballotIndex } from '../src/pages/lawmaker.ts';
 import { withLaw, type Site } from '../src/pages/layout.ts';
 import { viewOf } from '../src/view.ts';
 import { SiteWriter } from '../src/write.ts';
-import { earlier, files, hearing, lending, records, votes } from './records.ts';
+import { defense, earlier, files, hearing, lending, nasa, records, votes } from './records.ts';
 
 const out = mkdtempSync(join(tmpdir(), 'congress-'));
 const writer = new SiteWriter({ out, base: '/x/', congresses: [118, 119] });
@@ -102,9 +102,9 @@ test('every public law number opens the law', () => {
   }
   assert.equal(withLaw('Became Private Law No: 118-1. <b>', {}).text, 'Became Private Law No: 118-1. &lt;b&gt;');
 });
-test('the home page shows findings straight after search', () => {
+test('the home page goes from search and a ZIP code to who was heard, then findings, with totals near the end', () => {
   const home = read('index.html');
-  const at = ['data-search', 'id="findings"', 'id="start"', 'id="bills"'].map((s) => home.indexOf(s));
+  const at = ['data-search', 'id="yours"', 'id="hearings"', 'id="findings"', 'id="bills"', 'id="ask"', 'id="start"', 'id="earlier"'].map((s) => home.indexOf(s));
   assert.ok(at.every((n, i) => n > (at[i - 1] ?? 0)), at.join());
 });
 test('two records cannot take one address', () => assert.throws(() => writer.add(earlier), /Two pages/));
@@ -315,4 +315,24 @@ test('changing only catalog releases leaves ended-Congress HTML byte-identical a
   });
   assert.match(readFileSync(join(dirA, 'how-we-know/index.html'), 'utf8'), /Congressional Tech release <span class="num">222222222222<\/span> · SpicyGov release <span class="num">111111111111<\/span>/);
   assert.match(readFileSync(join(dirB, 'how-we-know/index.html'), 'utf8'), /Congressional Tech release <span class="num">444444444444<\/span> · SpicyGov release <span class="num">333333333333<\/span>/);
+});
+
+test('the featured hearing needs no bill, and names guests before members of Congress', () => {
+  const [member, guest] = [hearing.witnesses.at(-1)!, hearing.witnesses[0]!];
+  assert.deepEqual(guestsFirst([member, guest]).map((w) => w.name), [guest.name, member.name]);
+  const newer = { ...hearing, id: 'newer', date: '2026-12-01', billIds: [] };
+  assert.equal(featuredHearing(viewOf({ ...records, hearings: [hearing, newer] }))?.id, 'newer');
+  const onlyMembers = { ...newer, id: 'members', date: '2026-12-02', witnesses: [member, { ...member, key: 'd' }] };
+  assert.equal(featuredHearing(viewOf({ ...records, hearings: [onlyMembers, hearing] }))?.id, hearing.id);
+});
+
+test('a replaced bill says so before its summary, wherever the summary is shown', () => {
+  const summary = { text: 'It is about something else.', date: '2026-03-10', version: 'Introduced in House' };
+  const swapped = { ...nasa, replaced: true, summary };
+  const v = viewOf({ ...records, bills: [lending, files, swapped, defense] });
+  const note = 'The Senate has since replaced this bill’s text, so this summary may describe a different bill.';
+  for (const text of [billPage(site, v, swapped), homePage(site, v)]) {
+    assert.ok(text.includes(note) && text.indexOf(note) < text.indexOf(summary.text));
+  }
+  assert.ok(!billPage(site, v, { ...swapped, replaced: false }).includes(note));
 });

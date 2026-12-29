@@ -30,6 +30,12 @@ test('a majority that falls short of two-thirds says what it needed', () => {
   assert.equal(f!.kind, 'short');
   assert.equal(f!.figure, '250 to 173. It needed 282.');
 });
+test('a vote on the Senate’s changes says when they replaced the whole bill', () => {
+  const v = like({ required: '2/3', result: 'Failed', question: 'On Motion to Suspend the Rules and Concur in the Senate Amendment', yes: 182, no: 150, billId: nasa.id });
+  const textWith = (replaced: boolean): string => findingsIn(119, [v], new Map([[nasa.id, { ...nasa, replaced }]]))[0]!.text;
+  assert.match(textWith(true), /needed two-thirds\. The Senate had replaced the bill’s text\.$/);
+  assert.doesNotMatch(textWith(false), /replaced/);
+});
 test('the home page shows one of each kind before a second of any', () => {
   const day = '2026-12-20';
   const short = [1, 2, 3, 4, 5].map((n) => ({ ...found[0]!, kind: 'short' as const, date: day, path: `${n}` }));

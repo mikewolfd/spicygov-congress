@@ -105,6 +105,10 @@ export function findingsIn(congress: number, votes: readonly Vote[], bills: Read
     const base = { path: own(v.id), date: v.date, votes: [v], ...(v.billId ? { billId: v.billId } : {}) };
     const need = votesNeeded(v);
     const name = nameOf(v);
+    // The name is then the other chamber's, and the bill's summary can be about something else.
+    const bill = v.billId ? bills.get(v.billId) : undefined;
+    const [first, second] = bill?.type.startsWith('h') ? ['House', 'Senate'] : ['Senate', 'House'];
+    const swapped = bill?.replaced && isConcurrence(v) && v.chamber === first ? ` The ${second} had replaced the bill’s text.` : '';
     if (isRejection(v)) {
       found.push({
         ...base, kind: 'rejected', title: `The Senate rejected the nomination of ${nomineeOf(v) || 'a nominee'}`,
@@ -113,7 +117,7 @@ export function findingsIn(congress: number, votes: readonly Vote[], bills: Read
     } else if (isShort(v)) {
       found.push({
         ...base, kind: 'short', title: `${what(v, name)} failed in the ${v.chamber} with a majority in favor`,
-        text: need && need > Math.floor((v.yes + v.no) / 2) + 1 ? `More members voted yes than no, but the vote needed ${/2\s*\/\s*3|two.?thirds/i.test(v.required) ? 'two-thirds' : 'three-fifths'}.` : 'More members voted yes than no, but the vote needed more than that.',
+        text: `${need && need > Math.floor((v.yes + v.no) / 2) + 1 ? `More members voted yes than no, but the vote needed ${/2\s*\/\s*3|two.?thirds/i.test(v.required) ? 'two-thirds' : 'three-fifths'}.` : 'More members voted yes than no, but the vote needed more than that.'}${swapped}`,
         figure: `${v.yes} to ${v.no}.${need ? ` It needed ${need}.` : ''}`,
       });
     } else if (isClose(v)) {
@@ -121,7 +125,7 @@ export function findingsIn(congress: number, votes: readonly Vote[], bills: Read
       found.push({
         ...base, kind: 'close',
         title: tieBroken(v) ? `The vice president broke a Senate tie on ${name}` : `${what(v, name)} ${didPass(v) ? `passed the ${v.chamber}` : `failed in the ${v.chamber}`}, ${v.yes} to ${v.no}`,
-        text: tieBroken(v) ? 'The senators split evenly, and the vice president’s vote passed it.' : `It would have gone the other way if ${flip === 1 ? 'one member' : `${flip === 2 ? 'two' : 'three'} members`} had switched sides.`,
+        text: tieBroken(v) ? 'The senators split evenly, and the vice president’s vote passed it.' : `It would have gone the other way if ${flip === 1 ? 'one member' : `${flip === 2 ? 'two' : 'three'} members`} had switched sides.${swapped}`,
         figure: `${v.yes} to ${v.no}.${need && need !== Math.floor((v.yes + v.no) / 2) + 1 ? ` It needed ${need}.` : ''}`,
       });
     }
