@@ -27,7 +27,7 @@ function certainty(view: View, f: Finding, bill?: Bill): Html {
     : { source: 'The law itself', verdict: 'none', text: 'No law number is on record yet.' });
   const n = (verdict: Check['verdict']): number => checks.filter((c) => c.verdict === verdict).length;
   const [agree, differ, none] = [n('agrees'), n('differs'), n('none')];
-  return html`<section><h2>How sure are we?</h2><p class="lead">One record can hold a mistake, so we recount the votes when we can, test the result against the rule and compare it with the bill’s history when there is one. ${!agree ? '' : differ ? `${plural(agree, 'check')} ${agree === 1 ? 'agrees' : 'agree'}.` : agree === 1 ? 'The one check we could run agrees.' : agree === 2 ? 'Both checks we could run agree.' : `All ${agree} checks we could run agree.`}${differ ? ` ${differ} ${differ === 1 ? 'differs' : 'differ'}, so open the official record before you cite this.` : ''}${none ? ` ${['', 'One', 'Two', 'Three', 'Four'][none] ?? none}${agree || differ ? '' : none === 1 ? ' check' : ' checks'} had nothing to compare.` : ''}</p>
+  return html`<section><h2>How sure are we?</h2><p class="lead">One record can hold a mistake, so we recount the votes when we can, test the result against the rule and compare it with the bill’s history when there is one. ${!agree ? '' : differ ? `${plural(agree, 'check')} ${agree === 1 ? 'agrees' : 'agree'}.` : agree === 1 ? 'The one check we could run agrees.' : agree === 2 ? 'Both checks we could run agree.' : `All ${agree} checks we could run agree.`}${differ ? ` ${agree ? differ : plural(differ, 'check')} ${differ === 1 ? 'differs' : 'differ'}, so open the official record before you cite this.` : ''}${none ? ` ${['', 'One', 'Two', 'Three', 'Four'][none] ?? none}${agree || differ ? '' : none === 1 ? ' check' : ' checks'} had nothing to compare.` : ''}</p>
 <ul class="checks">${checks.map((c) => html`<li><b class="v ${c.verdict}">${VERDICT[c.verdict]}</b><div><h3>${c.source}</h3><p class="soft">${bill ? withLaw(c.text, bill) : c.text}</p></div></li>`)}</ul></section>`;
 }
 
@@ -63,7 +63,7 @@ function since(view: View, f: Finding, bill?: Bill): Html {
   const actions = timeline(bill.actions).filter((a) => a.date > f.date).reverse();
   const standing = view.standings.get(bill.id)!;
   // After a vote that failed, and until something else happens, where the bill stands is only this vote again.
-  const news = actions.length > 0 || standing.since > f.date || (standing.since === f.date && didPass(f.votes.at(-1)!));
+  const news = actions.length > 0 || standing.since > f.date || didPass(f.votes.at(-1)!);
   return html`<section><h2>What happened next</h2>${news && html`<p class="lead">${withLaw(standing.sentence, bill)}</p>`}${actions.length
     ? folded(actions, 6, `Show all ${actions.length} later steps`, (items) => html`<ol class="tl">${items.map((a) => html`<li><span class="s">${shortDate(a.date)}</span><p class="soft">${withLaw(a.text, bill)}</p></li>`)}</ol>`)
     : html`<p class="s after">No later step is on record.</p>`}</section>`;

@@ -45,7 +45,7 @@ export function switchesToFlip(v: Vote): number | undefined {
 const isRejection = (v: Vote): boolean => /nomination/i.test(v.question) && !/cloture|recommit|table|proceed/i.test(v.question) && !didPass(v) && v.yes + v.no > 0;
 const isShort = (v: Vote): boolean => isPassage(v) && !didPass(v) && v.yes > v.no;
 /** Turning down one more round of changes doesn't turn down the bill. */
-const isCounterOffer = (v: Vote): boolean => /with more changes$/.test(voteQuestion(v));
+const isCounterOffer = (v: Vote): boolean => /with more changes$/.test(voteQuestion(v)) || /\bconcur\b.*\bwith\b.*\bamendment/i.test(v.question);
 const isClose = (v: Vote): boolean => isPassage(v) && (didPass(v) || !isCounterOffer(v)) && canBeLaw(v.billId) && v.yes + v.no > 0 && (switchesToFlip(v) ?? Infinity) <= CLOSE;
 const isWonOverride = (v: Vote): boolean => Boolean(v.billId) && isOverride(v) && didPass(v);
 /** The votes a finding could rest on, so that only their members' votes are read. */

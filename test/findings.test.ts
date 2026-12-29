@@ -43,6 +43,7 @@ test('a failed override says it was one, and a rule the vote met is never given 
   const veto = one({ required: '2/3', question: 'Passage, Objections of the President To The Contrary Notwithstanding' });
   assert.match(veto.title, /voted yes than no on overriding the veto of .+, and it still failed$/);
   assert.equal(veto.text, 'It needed two-thirds, which was 284 votes.');
+  assert.match(one({ required: '2/3', question: 'On Motion to Suspend the Rules and Concur in the Senate Amendment with an Amendment' }).title, /than no on more changes to /);
   assert.equal(one({ required: '1/2' }).text, 'The record doesn’t show why that wasn’t enough.');
 });
 test('the home page shows one of each kind before a second of any', () => {
