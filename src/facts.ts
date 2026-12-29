@@ -405,6 +405,7 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = fals
 /** A vote on the bill itself, not on debate rules, amendments or sending it back. */
 export function isPassage(v: Pick<Vote, 'question'>): boolean {
   const q = v.question;
+  if (/\bcloture\b|\bmotion to (?:table|proceed|recommit)\b/i.test(q)) return false;
   if (/recommit|amendment(?!s? to the constitution)|previous question|table|cloture|proceed|rule\b/i.test(q) && !/concur|agree to (?:the )?(?:house|senate) amendment/i.test(q)) return false;
   return /\bpassage\b|suspend the rules and (?:pass|agree)|on the (?:joint |concurrent )?resolution|agreeing to the (?:joint |concurrent )?resolution|agreeing to article [ivx]+ of the resolution|on (?:agreeing to )?the conference report|concur|objections of the president|veto/i.test(q);
 }

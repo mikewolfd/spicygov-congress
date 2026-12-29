@@ -312,6 +312,7 @@ test('what a chamber answers after both have passed a bill decides who must act 
 });
 test('a count for sending a bill on without support is not an approval', () => assert.equal(committeeTally([{ date: '2026-02-01', text: 'Ordered to be Reported Unfavorably by the Yeas and Nays: 24 - 18.' }]), undefined));
 test('a report can be the only line that says a committee advised against a bill', () => assert.equal(committeeTally([{ date: '2026-03-01', text: 'Reported (Adverse) by the Committee on the Judiciary. H. Rept. 119-701.' }, { date: '2026-02-01', text: 'Ordered to be Reported by the Yeas and Nays: 25 - 19.' }]), undefined));
+test('ending debate on the other chamber’s changes is not accepting them', () => assert.ok(!isPassage({ question: 'On the Cloture Motion (Motion to Invoke Cloture: Motion to Concur in the House Amendment to S. 1)' })));
 test('a routine line about reconsidering a vote does not undo it', () => {
   const said = standingOf(steps('hr', ['2026-05-01', 'Resolving differences -- House actions: On motion that the House agree to the Senate amendment Agreed to by recorded vote: 218 - 214 (Roll no. 190). Motion to reconsider laid on the table Agreed to without objection.'], ['2026-03-02', 'Passed/agreed to in Senate: Passed Senate with an amendment by Yea-Nay Vote. 51 - 50.'], ['2026-02-01', 'Passed/agreed to in House: On passage Passed by recorded vote: 215 - 214 (Roll no. 145).']));
   assert.match(said.sentence, /^Both chambers agreed on the text\./);
