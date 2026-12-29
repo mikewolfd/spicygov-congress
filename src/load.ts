@@ -50,7 +50,7 @@ export function titlesOf(row: Row): { title: string; officialTitle?: string; rep
   return text(short?.title) ? { title: text(short!.title), officialTitle: title } : { title };
 }
 
-const TIES: readonly [RegExp, Tie][] = [[/^contained in public law$/i, 'within'], [/^public law contains the text$/i, 'holds'], [/^identical bill$/i, 'same']];
+const TIES: readonly [RegExp, Tie][] = [[/^identical bill$/i, 'same'], [/^contained in public law$/i, 'within'], [/^public law contains the text$/i, 'holds']];
 
 /** The bills Congress.gov ties to this one, each once. Some records list the bill itself. */
 function relatedFrom(entries: Struct[], self: string): { id: string; tie: Tie }[] {

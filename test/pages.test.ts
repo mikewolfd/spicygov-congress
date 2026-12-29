@@ -11,7 +11,7 @@ import { gaps, hearingPage } from '../src/pages/hearing.ts';
 import { featuredHearing, homePage } from '../src/pages/home.ts';
 import { ballotIndex } from '../src/pages/lawmaker.ts';
 import { withLaw, type Site } from '../src/pages/layout.ts';
-import { carriedBy, guestsFirst, sameSubject, viewOf } from '../src/view.ts';
+import { carriedBy, guestsFirst, sameSubject, sameTitle, viewOf } from '../src/view.ts';
 import { SiteWriter } from '../src/write.ts';
 import { defense, earlier, files, hearing, lending, nasa, records, votes } from './records.ts';
 
@@ -380,4 +380,38 @@ test('a listed match needs a bill that passed a chamber, and never comes from a 
 test('a vetoed bill is not behind a twin that only reached the president', () => {
   const vetoed = { ...defense, id: '119-s-9', type: 's', number: 9, title: nasa.title, related: [{ id: nasa.id, tie: 'same' as const }], actions: [{ date: '2026-02-01', text: 'Passed/agreed to in Senate: Passed Senate.' }, { date: '2026-02-02', text: 'Passed/agreed to in House: On passage Passed.' }, { date: '2026-03-01', text: 'Vetoed by President.' }] };
   assert.equal(carriedBy(viewOf({ ...records, bills: [vetoed, nasa] }), vetoed), undefined);
+});
+test('an identical law beats another law with only a contained-in-law tie, even when hr sorts before s', () => {
+  const law2025 = {
+    ...files, id: '119-s-2392', type: 's', number: 2392, title: 'Veterans’ Compensation Cost-of-Living Adjustment Act of 2025',
+    law: { number: '119-42', published: true, url: 'https://www.congress.gov/119/plaws/publ42/PLAW-119publ42.pdf' },
+    actions: [{ date: '2025-11-25', text: 'Became Public Law No: 119-42.' }],
+  };
+  const law2026 = {
+    ...files, id: '119-hr-8552', type: 'hr', number: 8552, title: 'Veterans’ Compensation Cost-of-Living Adjustment Act of 2026',
+    law: { number: '119-149', published: true, url: 'https://www.congress.gov/119/plaws/publ149/PLAW-119publ149.pdf' },
+    actions: [{ date: '2026-11-23', text: 'Became Public Law No: 119-149.' }],
+  };
+  const bill2025 = {
+    ...defense, id: '119-hr-2138', type: 'hr', number: 2138, title: 'Veterans’ Compensation Cost-of-Living Adjustment Act of 2025',
+    related: [{ id: law2026.id, tie: 'within' as const }, { id: law2025.id, tie: 'same' as const }],
+  };
+  const view = viewOf({ ...records, votes: [], bills: [bill2025, law2026, law2025] });
+  assert.equal(carriedBy(view, bill2025)?.bill.id, law2025.id);
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  assert.match(billPage(site, view, bill2025), /S\. 2392<\/a>, listed as identical to this one, got further: it became <a [^>]*>Public Law 119-42/);
+
+  const onlyWithin = { ...bill2025, related: [{ id: law2026.id, tie: 'within' as const }] };
+  const withinView = viewOf({ ...records, votes: [], bills: [onlyWithin, law2026] });
+  assert.doesNotMatch(billPage(site, withinView, onlyWithin), /which has the same title/);
+  assert.match(billPage(site, withinView, onlyWithin), /Veterans’ Compensation Cost-of-Living Adjustment Act of 2026 \(H\.R\. 8552\)/);
+});
+test('sameTitle preserves years and short acronyms and rejects empty token sets', () => {
+  assert.equal(sameTitle('Veterans’ Compensation Cost-of-Living Adjustment Act of 2025', 'Veterans’ Compensation Cost-of-Living Adjustment Act of 2026'), false);
+  assert.equal(sameTitle('FY2025 Defense Act', 'FY2026 Defense Act'), false);
+  assert.equal(sameTitle('P4 Act', 'TM Act of 2020'), false);
+  assert.equal(sameTitle('AI Safety Act of 2025', 'VA Safety Act of 2025'), false);
+  assert.equal(sameTitle('The Act', 'An Act'), false);
+  assert.equal(sameTitle('', ''), false);
+  assert.equal(sameTitle('AI Safety Act of 2025', 'The AI Safety Act, 2025'), true);
 });

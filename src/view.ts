@@ -42,7 +42,9 @@ function far({ group, steps, label }: Standing): number {
 }
 
 const COMMON = new Set(['the', 'and', 'for', 'act', 'bill', 'resolution', 'joint', 'other', 'purposes']);
+const SMALL = new Set(['of', 'to', 'in', 'on', 'by', 'or', 'an', 'as', 'at']);
 const significant = (title: string): Set<string> => new Set(title.toLowerCase().replace(/[’']/g, '').match(/[a-z]{3,}/g)?.filter((w) => !COMMON.has(w)));
+const titleTokens = (title: string): Set<string> => new Set(title.toLowerCase().replace(/[’']/g, '').match(/[a-z0-9]{2,}/g)?.filter((w) => !COMMON.has(w) && !SMALL.has(w)));
 /** A bill listed as identical can later be emptied and filled with something else, which its title then shows. */
 export function sameSubject(a: string, b: string): boolean {
   const [x, y] = [significant(a), significant(b)];
@@ -50,8 +52,11 @@ export function sameSubject(a: string, b: string): boolean {
   // One word in two is not enough: "College Affordability" is not "Community College Student Success".
   return a === b || (least > 0 && [...x].filter((w) => y.has(w)).length >= (least <= 2 ? least : least / 2));
 }
-/** Two titles that differ only in small words or a year. */
-export const sameTitle = (a: string, b: string): boolean => [...significant(a)].join() === [...significant(b)].join();
+/** Two titles with the same non-trivial words, acronyms and numbers. */
+export function sameTitle(a: string, b: string): boolean {
+  const [x, y] = [titleTokens(a), titleTokens(b)];
+  return x.size > 0 && x.size === y.size && [...x].every((w) => y.has(w));
+}
 
 /**
  * What a listed tie can be trusted to say. Resolutions listed as identical are often for another year, person or event, and most
