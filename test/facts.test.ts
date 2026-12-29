@@ -262,7 +262,8 @@ test('nothing in a Congress that ended is still waiting', () => {
     const s = standingOf(b, votes.filter((v) => v.billId === b.id), true);
     assert.doesNotMatch(`${s.label} ${s.sentence}`, /waiting|still needs|is still|yet/i);
   }
-  assert.equal(standingOf({ ...lending, actions: [] }, [], true).label, 'Never left committee');
+  // With no steps on record, nobody can say where it was.
+  assert.equal(standingOf({ ...lending, actions: [] }, [], true).label, 'No later step on record');
 });
 test('a bill the second chamber changed counts as passed by both from the day the first one accepted that', () => {
   const steps = (...more: [string, string][]) => standingOf({ ...lending, type: 's', actions: [
@@ -310,11 +311,34 @@ test('what a chamber answers after both have passed a bill decides who must act 
   assert.match(standingOf(steps('hr', ['2026-04-05', 'Resolving differences -- House actions: On motion that the House agree to the Senate amendment Agreed to without objection.'], ...apart), [no]).sentence, /^Both chambers agreed on the text\./);
 });
 test('a count for sending a bill on without support is not an approval', () => assert.equal(committeeTally([{ date: '2026-02-01', text: 'Ordered to be Reported Unfavorably by the Yeas and Nays: 24 - 18.' }]), undefined));
+test('a report can be the only line that says a committee advised against a bill', () => assert.equal(committeeTally([{ date: '2026-03-01', text: 'Reported (Adverse) by the Committee on the Judiciary. H. Rept. 119-701.' }, { date: '2026-02-01', text: 'Ordered to be Reported by the Yeas and Nays: 25 - 19.' }]), undefined));
+test('a routine line about reconsidering a vote does not undo it', () => {
+  const said = standingOf(steps('hr', ['2026-05-01', 'Resolving differences -- House actions: On motion that the House agree to the Senate amendment Agreed to by recorded vote: 218 - 214 (Roll no. 190). Motion to reconsider laid on the table Agreed to without objection.'], ['2026-03-02', 'Passed/agreed to in Senate: Passed Senate with an amendment by Yea-Nay Vote. 51 - 50.'], ['2026-02-01', 'Passed/agreed to in House: On passage Passed by recorded vote: 215 - 214 (Roll no. 145).']));
+  assert.match(said.sentence, /^Both chambers agreed on the text\./);
+  assert.equal(said.steps[1]!.text, 'Accepted the Senate’s changes, 218 to 214');
+});
+test('a no, a motion or a request is not agreement on the text', () => {
+  const apart: [string, string][] = [['2026-03-02', 'Passed/agreed to in Senate: Passed Senate with an amendment by Voice Vote.'], ['2026-02-01', 'Passed/agreed to in House: On passage Passed by voice vote.']];
+  const after = (more: [string, string][], recorded: Parameters<typeof standingOf>[1] = []) => standingOf(steps('hr', ...more, ...apart), recorded);
+  const vote = (chamber: 'House' | 'Senate', date: string, question: string, yes: number, no: number, result: string) => ({ id: `${chamber}-${date}`, chamber, number: 5, date, question, required: '1/2', subject: '', yes, no, result });
+  const house: [string, string] = ['2026-05-01', 'Conference report agreed to in House: On agreeing to the conference report Agreed to by the Yeas and Nays: 230 - 200 (Roll no. 9).'];
+  // The Senate can say no, then yes, to the same version. The House's yes still stands.
+  const twice = after([['2026-05-02', 'Conference report agreed to in Senate: Senate agreed to conference report by Yea-Nay Vote. 52 - 45.'], house], [vote('Senate', '2026-05-02', 'On the Conference Report', 45, 50, 'Conference Report Rejected')]);
+  assert.match(twice.sentence, /^Both chambers agreed on the text\./);
+  const kept = after([house], [vote('House', '2026-05-01', 'On Motion to Recommit the Conference Report', 200, 220, 'Failed')]);
+  assert.match(kept.sentence, /The House has agreed to a final one, and the Senate must too\./);
+  assert.match(after([['2026-05-03', 'Conference report recommitted.'], house]).sentence, /They haven’t agreed on one yet\./);
+  for (const line of ['Resolving differences -- Senate actions: Motion to concur in the House amendment to the Senate amendment not agreed to in Senate by Yea-Nay Vote. 45 - 52.', 'Resolving differences -- Senate actions: Motion to table the motion to concur in the House amendment agreed to in Senate by Voice Vote.', 'Resolving differences -- Senate actions: Senate agreed to request for conference by Unanimous Consent.', 'Resolving differences -- House actions: On motion that the House insist upon its amendment, and request a conference Agreed to without objection.']) {
+    const standing = after([['2026-05-01', line]]);
+    assert.doesNotMatch(standing.sentence, /agreed on the text/, line);
+    assert.doesNotMatch(standing.steps.map((s) => s.text).join(), /Accepted/, line);
+  }
+});
 test('a measure is not sent somewhere it never goes', () => {
   const passed: [string, string] = ['2026-02-01', 'Passed/agreed to in House: On agreeing to the resolution Agreed to by the Yeas and Nays: 232 - 197 (Roll no. 17).'];
   const impeachment = standingOf({ ...steps('hres', passed), title: 'Impeaching Jane Doe, Secretary of Something, for high crimes and misdemeanors' });
   assert.equal(impeachment.sentence, 'The House agreed to it on February 1, 2026. An impeachment then goes to the Senate.');
-  const title = 'Proposing an amendment to the Constitution of the United States to limit terms';
+  const title = 'Proposing a balanced budget amendment to the Constitution of the United States.';
   const proposed = standingOf({ ...steps('hjres', ['2026-03-01', 'Passed/agreed to in Senate: Passed Senate without amendment by Yea-Nay Vote. 70 - 28.'], passed), title });
   assert.equal(proposed.sentence, 'Both chambers agreed to propose it. It takes effect only if three-fourths of the states approve it.');
   assert.deepEqual(proposed.steps.at(-1), { name: 'States', state: 'ahead', text: 'Not reached' });
@@ -334,7 +358,11 @@ test('one chamber alone does not override a veto', () => {
   assert.equal(half.sentence, 'The president vetoed it on May 1, 2026. The House then voted 300 to 120 to override. No Senate vote to override is on record.');
   assert.equal(half.steps[1]!.text, 'Voted to override the veto, 300 to 120');
   assert.equal(standingOf(steps('hr', ...lines)).sentence, 'The president vetoed it on May 1, 2026. No vote to override it is on record.');
-  assert.equal(standingOf(steps('hr', ['2026-05-12', 'Failed of passage in Senate over veto by Yea-Nay Vote. 53 - 45.'], ...lines)).sentence, 'The president vetoed it on May 1, 2026.');
+  const failed: [string, string] = ['2026-05-12', 'Failed of passage in Senate over veto by Yea-Nay Vote. 53 - 45.'];
+  assert.doesNotMatch(standingOf(steps('hr', failed, ...lines), [yes]).sentence, /No Senate vote/);
+  const both = standingOf(steps('hr', ['2026-05-12', 'Passed Senate over veto by Yea-Nay Vote. 77 - 20.'], ...lines), [yes]);
+  assert.deepEqual([both.label, both.sentence], ['Veto overridden', 'The president vetoed it on May 1, 2026. Both chambers then voted to override. No law number is on record yet.']);
+  assert.equal(standingOf(steps('hr', failed, ...lines)).sentence, 'The president vetoed it on May 1, 2026.');
 });
 test('a committee’s approval has the day it voted, and one it advised against is not called approved', () => {
   const late = standingOf(steps('hr', ['2026-11-24', 'Reported by the Committee on Ways and Means. H. Rept. 119-700.'], ['2026-09-16', 'Ordered to be Reported by Voice Vote.']));
