@@ -28,7 +28,7 @@ function certainty(view: View, f: Finding, bill?: Bill): Html {
   const n = (verdict: Check['verdict']): number => checks.filter((c) => c.verdict === verdict).length;
   const [agree, differ, none] = [n('agrees'), n('differs'), n('none')];
   // A row of gaps would read as doubt about a result that the official record states.
-  if (!agree && !differ) return html`<section><h2>How sure are we?</h2><p class="lead">The ${f.votes.at(-1)!.chamber}’s own vote record gives this result. We have no second record to compare it with.</p></section>`;
+  if (!agree && !differ) return html`<section><h2>How sure are we?</h2><p class="lead">The ${f.votes.at(-1)!.chamber}’s own vote record gives this result. We have no second record of the count.</p></section>`;
   return html`<section><h2>How sure are we?</h2><p class="lead">One record can hold a mistake, so we check it where we can. ${!agree ? '' : differ ? `${plural(agree, 'check')} ${agree === 1 ? 'agrees' : 'agree'}.` : agree === 1 ? 'The one check we could run agrees.' : agree === 2 ? 'Both checks we could run agree.' : `All ${agree} checks we could run agree.`}${differ ? ` ${agree ? differ : plural(differ, 'check')} ${differ === 1 ? 'differs' : 'differ'}, so open the official record before you cite this.` : ''}${none ? ` ${['', 'One', 'Two', 'Three', 'Four'][none] ?? none}${agree || differ ? '' : none === 1 ? ' check' : ' checks'} had nothing to compare.` : ''}</p>
 <ul class="checks">${checks.map((c) => html`<li><b class="v ${c.verdict}">${VERDICT[c.verdict]}</b><div><h3>${c.source}</h3><p class="soft">${bill ? withLaw(c.text, bill) : c.text}</p></div></li>`)}</ul></section>`;
 }

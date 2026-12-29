@@ -24,7 +24,7 @@ const billLink = (site: Site, b: Bill): Html => html`<a href="${site.base}${bill
 function movedList(site: Site, view: View, facts: TopicFacts): Html {
   const shown = facts.moved.slice(0, MOST);
   return html`<section><h2>What moved</h2>${shown.length
-    ? html`<p class="lead">Bills and joint resolutions that passed or failed in a full chamber, or reached the president, newest first.${facts.moved.length > MOST ? ` The latest ${MOST} of ${count(facts.moved.length)} are here.` : ''}</p>
+    ? html`<p class="lead">Bills and joint resolutions that passed, failed or were set aside in a full chamber, or reached the president, newest first.${facts.moved.length > MOST ? ` The latest ${MOST} of ${count(facts.moved.length)} are here.` : ''}</p>
 ${folded(shown, 8, `Show ${shown.length - 8} more`, (items) => html`<ol class="tl">${items.map((b) => {
       const s = view.standings.get(b.id)!;
       return html`<li><span class="s">${shortDate(s.since)}</span><div><h3>${billLink(site, b)}</h3><p class="soft">${withLaw(s.sentence, b)}</p></div><span class="num">${billLabel(b)}</span></li>`;
