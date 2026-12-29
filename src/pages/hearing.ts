@@ -48,8 +48,19 @@ export function hearingPage(site: Site, view: View, h: Hearing): string {
   const next = known.flatMap((id) => {
     const bill = view.bills.get(id)!;
     const standing = view.standings.get(id)!;
-    return standing.since > h.date ? [{ bill, standing }] : [];
-  }).sort((a, b) => a.standing.since.localeCompare(b.standing.since));
+    // The bill itself can sit still while another one carries its text into law, and that is the news.
+    const by = carriedBy(view, bill);
+    const theirs = by && view.standings.get(by.bill.id)!;
+    if (by && theirs && theirs.since > h.date) return [{ bill, since: theirs.since, text: carriedText(site, view, bill, by) }];
+    return standing.since > h.date ? [{ bill, since: standing.since, text: withLaw(standing.sentence, bill) }] : [];
+  }).sort((a, b) => a.since.localeCompare(b.since));
+  // Who was there is what most people come for, so the first row names them.
+  const guests = guestsFirst(h.witnesses);
+  const shown = guests.slice(0, guests.length > 5 ? 4 : 5);
+  const listed = (): Html => {
+    const parts = [...shown.map(named), ...(guests.length > shown.length ? [html`${guests.length - shown.length} more`] : [])];
+    return html`${parts.map((p, i) => html`${i > 0 && (i === parts.length - 1 ? ' and ' : ', ')}${p}`)} ${guests.length === 1 ? 'is' : 'are'} on the committee’s list.`;
+  };
 
   const body = html`<div class="k ph w">${crumb(site, 'Hearings', listPath(site, 'hearings'), shortDate(h.date))}
 <p class="num">${committee}</p><h1>${h.title}</h1>
@@ -58,7 +69,7 @@ ${rows(
     ahead && ['Status', `Set for a day after our newest records, which are from ${longDate(view.records.asOf)}.`],
     !isHearing(h) && /markup|briefing|business/i.test(h.type) && [calledOff || ahead ? 'Kind of meeting' : 'What it was', /markup/i.test(h.type) ? 'A markup, where a committee debates, changes and votes on bills.' : /briefing/i.test(h.type) ? 'A briefing, where a committee is told about a subject.'
       : 'A business meeting, where a committee votes and handles its own work.'],
-    (h.witnesses.length > 0 || (isHearing(h) && !calledOff && !ahead)) && ['Witnesses', h.witnesses.length ? `${plural(h.witnesses.length, 'person', 'people')} on the committee’s list.` : 'No witnesses are on record.'],
+    (h.witnesses.length > 0 || (isHearing(h) && !calledOff && !ahead)) && ['Witnesses', h.witnesses.length ? listed() : 'No witnesses are on record.'],
     known.length > 0 && [known.length === 1 ? 'Bill listed' : 'Bills listed', billRow(site, view, h)],
     [calledOff ? 'Was set for' : 'When and where', `${longDate(h.date)}${place ? `, ${place}` : ''}`],
   )}
@@ -66,7 +77,7 @@ ${rows(
 <div class="rule"><div class="k pg"><div>
 ${tallies.length > 0 && html`<section><h2>How the committee voted</h2><p class="lead">In the committee’s own words. Each links to the official vote sheet.</p>${folded(tallies, 6, `Show all ${tallies.length} votes`, (items) => html`<ul class="reclist two-col">${items.map((d) => html`<li>${out(d.url, d.title, 't')}</li>`)}</ul>`)}</section>`}
 ${h.witnesses.length > 0 && html`<section><h2>Witnesses</h2>${!bare && html`<p class="lead">Links open what each person handed in to the committee.</p>`}${bare ? html`<p class="s">We have no titles or documents for these people.</p><ul class="names after">${h.witnesses.map((w) => html`<li><b>${named(w)}</b></li>`)}</ul>` : html`<ol class="wit">${guestsFirst(h.witnesses).map((w) => html`<li><div><h3>${named(w)}</h3><p class="soft">${roleOf(w) || 'No title on record'}</p></div><div>${w.documents.length ? w.documents.map((d) => out(d.url, d.kind)) : html`<p class="s">No documents from this person are saved.</p>`}</div></li>`)}</ol>`}</section>`}
-${next.length > 0 && html`<section><h2>What happened to the bills since</h2><ol class="tl">${next.slice(0, 12).map(({ bill, standing }) => html`<li><span class="s">${shortDate(standing.since)}</span><div><h3><a href="${site.base}${billPath(bill)}">${bill.title}</a></h3><p class="soft">${withLaw(standing.sentence, bill)}</p></div><span class="v">${billLabel(bill)}</span></li>`)}</ol></section>`}
+${next.length > 0 && html`<section><h2>What happened to the bills since</h2><ol class="tl">${next.slice(0, 12).map(({ bill, since, text }) => html`<li><span class="s">${shortDate(since)}</span><div><h3><a href="${site.base}${billPath(bill)}">${bill.title}</a></h3><p class="soft">${text}</p></div><span class="v">${billLabel(bill)}</span></li>`)}</ol></section>`}
 ${(h.documents.length > 0 || !(calledOff || ahead)) && html`<section><h2>${h.documents.length ? (h.documents.length === 1 ? 'One document' : `All ${h.documents.length} documents`) : 'Documents'}</h2>${h.documents.length
     ? html`<p class="lead">${h.witnesses.some((w) => w.documents.length) && 'What the witnesses handed in is here too. '}Links go to the originals.</p>${folded(h.documents, 8, `Show all ${h.documents.length} documents`, (items) => html`<table class="stk"><thead><tr><th>Document</th><th>Kind</th></tr></thead><tbody>${items.map((d) => html`<tr><td>${out(d.url, d.title, 't')}</td><td>${d.kind}</td></tr>`)}</tbody></table>`)}`
     : html`<p class="lead">No documents are saved for this meeting. ${official && html`${out(official, 'The official page may list some', '')}.`}</p>`}</section>`}

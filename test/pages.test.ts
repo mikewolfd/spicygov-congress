@@ -455,3 +455,16 @@ test('a held conferee meeting with no committee or witnesses omits an empty deta
   assert.match(page, /Conferees meeting<\/a><\/b><\/div><\/li>/);
   assert.doesNotMatch(page, /<span class="s">\.<\/span>/);
 });
+test('a hearing page follows a bill into the matching bill that moved, and names the witnesses at the top', () => {
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  const twin = { ...defense, id: '119-s-185', type: 's', number: 185, title: files.title, related: [{ id: files.id, tie: 'same' as const }], actions: [{ date: '2025-01-15', text: 'Read twice and referred to the Committee on the Judiciary.' }] };
+  const view = viewOf({ ...records, votes: [], bills: [twin, files] });
+  const page = hearingPage(site, view, { ...hearing, date: '2025-02-01', billIds: [twin.id] });
+  assert.match(page, /<h2>What happened to the bills since<\/h2>[^]*H\.R\. 185<\/a>, listed as identical to this one, got further: it became/);
+  // Nothing has moved since a later meeting.
+  assert.doesNotMatch(hearingPage(site, view, { ...hearing, date: '2026-12-23', billIds: [twin.id] }), /What happened to the bills since/);
+  const row = (n: number): string => /<dt>Witnesses<\/dt><dd>(.*?)<\/dd>/.exec(hearingPage(site, view, { ...hearing, billIds: [], witnesses: Array.from({ length: n }, (_, i) => ({ ...hearing.witnesses[0]!, name: `Person ${i + 1}` })) }))![1]!;
+  assert.equal(row(1), 'Person 1 is on the committee’s list.');
+  assert.equal(row(3), 'Person 1, Person 2 and Person 3 are on the committee’s list.');
+  assert.equal(row(9), 'Person 1, Person 2, Person 3, Person 4 and 5 more are on the committee’s list.');
+});
