@@ -7,7 +7,7 @@ import { findReports } from './reports.ts';
 import { lobbyingByBill, plainTitle } from './lobbying.ts';
 import { researchByBill } from './research.ts';
 import { ballotOf, hasSides, PARTY_NAME, seatIn, votesIn } from './lawmakers.ts';
-import type { Action, Ballot, Ballots, Bill, Chamber, Hearing, HearingDocument, Lawmaker, Member, Records, Term, TextVersion, Vote, VotingRecord, Witness } from './model.ts';
+import type { Action, Ballot, Ballots, Bill, Chamber, Hearing, HearingDocument, Lawmaker, Member, Records, Term, TextVersion, Tie, Vote, VotingRecord, Witness } from './model.ts';
 
 type Struct = Record<string, unknown>;
 const text = (v: unknown): string => decode(String(v ?? '')).replace(/\s+/g, ' ').replace(/,(?:\s*,)+/g, ',').trim();
@@ -51,6 +51,18 @@ export function titlesOf(row: Row): { title: string; officialTitle?: string; rep
   return text(short?.title) ? { title: text(short!.title), officialTitle: title } : { title };
 }
 
+const TIES: readonly [RegExp, Tie][] = [[/^identical bill$/i, 'same'], [/^contained in public law$/i, 'within'], [/^public law contains the text$/i, 'holds']];
+
+/** The bills Congress.gov ties to this one, each once. Some records list the bill itself. */
+function relatedFrom(entries: Struct[], self: string): { id: string; tie: Tie }[] {
+  return entries.flatMap((e) => {
+    const id = `${text(e.congress)}-${text(e.bill_type).toLowerCase()}-${text(e.number)}`;
+    if (id === self || !/^\d+-[a-z]+-\d+$/.test(id)) return [];
+    const kinds = list(e.relationship_details).map((d) => text(d.type));
+    return [{ id, tie: TIES.find(([pattern]) => kinds.some((k) => pattern.test(k)))?.[1] ?? 'other' }];
+  });
+}
+
 export function billsFrom(t: Tables, congress: number, today: string): Bill[] {
   const day = (v: unknown): string | undefined => dayWithin(v, congress, today, SIGNING_DAYS);
   const official = new Map(t.members.map((m) => [text(m.bioguide_id), officialName(m)] as const).filter(([, name]) => name));
@@ -68,7 +80,7 @@ export function billsFrom(t: Tables, congress: number, today: string): Bill[] {
       ...(some(row.policy_area) ? { policyArea: text(row.policy_area) } : {}),
       otherTitles: list(row.title_history).map((t) => text(t.title)).filter(Boolean),
       shortTitles: [...new Set(list(row.title_history).filter((t) => /short title/i.test(text(t.title_type)) && !/portion/i.test(text(t.title_type))).map((t) => text(t.title)).filter(Boolean))],
-      actions: [], cosponsors: [], versions: [], lobbying: { groups: 0, list: [] }, costEstimates: [],
+      actions: [], cosponsors: [], versions: [], lobbying: { groups: 0, list: [] }, costEstimates: [], related: relatedFrom(list(row.related_bills), id),
     });
   }
   const order = new Map<Action, number>();
@@ -485,7 +497,7 @@ export async function loadRecords({ gov, archive, congress, newest, today, cache
   const careers = careersFrom(members, await gov.rows('member_terms', ['bioguide_id', 'term_type', 'term_start', 'term_end', 'term_state', 'term_district', 'term_party']), congressYears(newest).end);
   const tables: Tables = {
     members,
-    bills: await gov.rows('congress_bills', ['bill_id', 'congress', 'bill_type', 'bill_number', 'title', 'introduced_date', 'title_history', 'latest_action_text', 'policy_area', 'sponsor_bioguide_id', 'sponsor_full_name'], ofCongress),
+    bills: await gov.rows('congress_bills', ['bill_id', 'congress', 'bill_type', 'bill_number', 'title', 'introduced_date', 'title_history', 'latest_action_text', 'policy_area', 'sponsor_bioguide_id', 'sponsor_full_name', 'related_bills'], ofCongress),
     actions: await gov.rows('bill_actions', ['bill_id', 'action_index', 'action_date', 'action_text'], byBill),
     cosponsors: await gov.rows('bill_cosponsors', ['bill_id', 'bioguide_id', 'full_name', 'party', 'state', 'sponsorship_withdrawn_date'], byBill),
     versions: await gov.rows('bill_versions', ['bill_id', 'version_code', 'label', 'version_date', 'package_id'], byBill),

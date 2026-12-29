@@ -7,11 +7,11 @@ import { runInNewContext } from 'node:vm';
 import { html, safeUrl } from '../src/html.ts';
 import { billPage } from '../src/pages/bill.ts';
 import { findingPage } from '../src/pages/finding.ts';
-import { gaps } from '../src/pages/hearing.ts';
+import { gaps, hearingPage } from '../src/pages/hearing.ts';
 import { featuredHearing, homePage } from '../src/pages/home.ts';
 import { ballotIndex } from '../src/pages/lawmaker.ts';
 import { withLaw, type Site } from '../src/pages/layout.ts';
-import { guestsFirst, viewOf } from '../src/view.ts';
+import { carriedBy, guestsFirst, sameSubject, sameTitle, viewOf } from '../src/view.ts';
 import { SiteWriter } from '../src/write.ts';
 import { defense, earlier, files, hearing, lending, nasa, records, votes } from './records.ts';
 
@@ -326,4 +326,92 @@ test('a summary of replaced text says so first, and a newer summary doesn’t', 
   for (const b of [{ ...nasa, summary }, { ...nasa, replaced: true, summary: { ...summary, version: 'Passed Senate' } }]) {
     for (const text of pagesOf(b)) assert.ok(text.includes(summary.text) && !text.includes(note));
   }
+});
+test('a bill says when an identical bill, or a law that holds its text, got further', () => {
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  const twin = { ...defense, id: '119-s-185', type: 's', number: 185, title: 'Epstein Files Transparency Act', related: [{ id: files.id, tie: 'same' as const }, { id: nasa.id, tie: 'other' as const }, { id: '119-s-99999', tie: 'same' as const }] };
+  const inside = { ...defense, related: [{ id: files.id, tie: 'within' as const }] };
+  // Listed as identical once, before the other bill was filled with something else.
+  const emptied = { ...lending, related: [{ id: files.id, tie: 'same' as const }] };
+  const view = viewOf({ ...records, bills: [emptied, files, nasa, twin, inside] });
+  const page = billPage(site, view, twin);
+  assert.match(page, /Matching bill<\/dt><dd><a href="\/bills\/119\/hr185\/">H\.R\. 185<\/a>, listed as identical to this one, got further: it became <a [^>]*>Public Law 119-164/);
+  assert.match(page, /<h2>Related bills<\/h2>[^]*H\.R\. 185[^]*Listed as identical\. Law, over a veto\.[^]*H\.R\. 7273/);
+  assert.doesNotMatch(page, /99999/);
+  assert.ok(page.indexOf('Matching bill') < page.indexOf('Where it stands'));
+  assert.match(page, /<meta name="description" content="S\. 185: H\.R\. 185, listed as identical to this one, got further: it became Public Law 119-164[^"<]*"/);
+  assert.match(hearingPage(site, view, { ...hearing, billIds: [twin.id] }), /H\.R\. 185<\/a>, listed as identical to this one, got further/);
+  assert.match(billPage(site, view, inside), /Inside another law<\/dt><dd>[^]*part of the <a [^>]*>Epstein Files Transparency Act II \(H\.R\. 185\)<\/a>, which became <a/);
+  const law = billPage(site, view, files);
+  assert.doesNotMatch(law, /Matching bill|Inside another law/);
+  assert.match(law, /H\.R\. 11244[^]*<br><span class=\"s\">Listed as part of this law\. On its own: /);
+  const changed = billPage(site, view, emptied);
+  assert.doesNotMatch(changed, /Matching bill|Listed as identical\. /);
+  assert.match(changed, /<h2>Related bills/);
+});
+test('titles tell a renamed bill from one that was emptied and refilled', () => {
+  assert.ok(sameSubject('GLRI Act of 2025', 'GLRI Act of 2026'));
+  assert.ok(!sameSubject('Taxpayer First Act', 'Great American Outdoors Act'));
+  assert.ok(!sameSubject('Community College Student Success Act', 'College Affordability Act'));
+  assert.ok(!sameSubject('RELIEVE Act', 'Making emergency supplemental appropriations for the fiscal year ending September 30, 2024, and for other purposes.'));
+  assert.ok(!sameSubject('Homeless Veterans Coronavirus Response Act of 2020', 'Johnny Isakson and David P. Roe, M.D. Veterans Health Care and Benefits Improvement Act of 2020'));
+});
+test('a bill stopped in the second chamber is ahead of one still waiting in the first', () => {
+  const failed = { ...defense, id: '119-hr-1', number: 1, title: 'Lending', related: [{ id: lending.id, tie: 'same' as const }], actions: [{ date: '2026-02-01', text: 'Passed/agreed to in House: On passage Passed by voice vote.' }, { date: '2026-03-01', text: 'Failed of passage/not agreed to in Senate: Failed.' }] };
+  const view = viewOf({ ...records, votes: [], bills: [lending, failed] });
+  assert.equal(carriedBy(view, failed), undefined);
+  assert.equal(carriedBy(view, lending)?.bill.id, failed.id);
+});
+test('a listed match needs a bill that passed a chamber, and never comes from a resolution', () => {
+  const passed = [{ date: '2025-03-06', text: 'Passed/agreed to in House: On agreeing to the resolution Agreed to.' }];
+  const ties = (id: string) => [{ id, tie: 'same' as const }];
+  const censure = { ...defense, id: '119-hres-1085', type: 'hres', number: 1085, title: 'Censuring Representative Example', related: ties('119-hres-189') };
+  const other = { ...censure, id: '119-hres-189', number: 189, actions: passed, related: [] };
+  const waiting = { ...defense, id: '119-s-7', type: 's', number: 7, title: lending.title, related: ties(lending.id) };
+  const named = { ...defense, id: '119-s-8', type: 's', number: 8, title: files.title, related: [{ id: files.id, tie: 'within' as const }] };
+  const view = viewOf({ ...records, bills: [censure, other, waiting, named, lending, files] });
+  for (const b of [censure, waiting]) assert.equal(carriedBy(view, b), undefined);
+  assert.deepEqual(view.relatedOf.get(censure.id)?.map((r) => r.tie), ['other']);
+  // The record says only that the text is in the law, so the page must not call the two identical.
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  assert.match(billPage(site, view, named), /Matching bill<\/dt><dd>Congress’s research service lists this bill’s text as part of <a [^>]*>H\.R\. 185<\/a>, which has the same title and became/);
+  assert.doesNotMatch(billPage(site, view, named), /Listed as identical|, listed as identical/);
+});
+test('a vetoed bill is not behind a twin that only reached the president', () => {
+  const vetoed = { ...defense, id: '119-s-9', type: 's', number: 9, title: nasa.title, related: [{ id: nasa.id, tie: 'same' as const }], actions: [{ date: '2026-02-01', text: 'Passed/agreed to in Senate: Passed Senate.' }, { date: '2026-02-02', text: 'Passed/agreed to in House: On passage Passed.' }, { date: '2026-03-01', text: 'Vetoed by President.' }] };
+  assert.equal(carriedBy(viewOf({ ...records, bills: [vetoed, nasa] }), vetoed), undefined);
+});
+test('an identical law beats another law with only a contained-in-law tie, even when hr sorts before s', () => {
+  const law2025 = {
+    ...files, id: '119-s-2392', type: 's', number: 2392, title: 'Veterans’ Compensation Cost-of-Living Adjustment Act of 2025',
+    law: { number: '119-42', published: true, url: 'https://www.congress.gov/119/plaws/publ42/PLAW-119publ42.pdf' },
+    actions: [{ date: '2025-11-25', text: 'Became Public Law No: 119-42.' }],
+  };
+  const law2026 = {
+    ...files, id: '119-hr-8552', type: 'hr', number: 8552, title: 'Veterans’ Compensation Cost-of-Living Adjustment Act of 2026',
+    law: { number: '119-149', published: true, url: 'https://www.congress.gov/119/plaws/publ149/PLAW-119publ149.pdf' },
+    actions: [{ date: '2026-11-23', text: 'Became Public Law No: 119-149.' }],
+  };
+  const bill2025 = {
+    ...defense, id: '119-hr-2138', type: 'hr', number: 2138, title: 'Veterans’ Compensation Cost-of-Living Adjustment Act of 2025',
+    related: [{ id: law2026.id, tie: 'within' as const }, { id: law2025.id, tie: 'same' as const }],
+  };
+  const view = viewOf({ ...records, votes: [], bills: [bill2025, law2026, law2025] });
+  assert.equal(carriedBy(view, bill2025)?.bill.id, law2025.id);
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  assert.match(billPage(site, view, bill2025), /S\. 2392<\/a>, listed as identical to this one, got further: it became <a [^>]*>Public Law 119-42/);
+
+  const onlyWithin = { ...bill2025, related: [{ id: law2026.id, tie: 'within' as const }] };
+  const withinView = viewOf({ ...records, votes: [], bills: [onlyWithin, law2026] });
+  assert.doesNotMatch(billPage(site, withinView, onlyWithin), /which has the same title/);
+  assert.match(billPage(site, withinView, onlyWithin), /Veterans’ Compensation Cost-of-Living Adjustment Act of 2026 \(H\.R\. 8552\)/);
+});
+test('sameTitle preserves years and short acronyms and rejects empty token sets', () => {
+  assert.equal(sameTitle('Veterans’ Compensation Cost-of-Living Adjustment Act of 2025', 'Veterans’ Compensation Cost-of-Living Adjustment Act of 2026'), false);
+  assert.equal(sameTitle('FY2025 Defense Act', 'FY2026 Defense Act'), false);
+  assert.equal(sameTitle('P4 Act', 'TM Act of 2020'), false);
+  assert.equal(sameTitle('AI Safety Act of 2025', 'VA Safety Act of 2025'), false);
+  assert.equal(sameTitle('The Act', 'An Act'), false);
+  assert.equal(sameTitle('', ''), false);
+  assert.equal(sameTitle('AI Safety Act of 2025', 'The AI Safety Act, 2025'), true);
 });
