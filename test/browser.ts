@@ -60,7 +60,7 @@ try {
     await page.click('.cite');
     await page.locator('.cited', { hasText: 'Copied' }).waitFor();
     const cited = await page.evaluate<string>('navigator.clipboard.readText()');
-    assert.match(cited, /\(H\.R\. 7866\), 119th Congress\.” SpicyGov Congress.*\/bills\/119\/hr7866\/ \(viewed .*Official record: https:\/\/www\.congress\.gov\//);
+    assert.match(cited, /\(H\.R\. 7866, 119th Congress\)\.” SpicyGov Congress.*\/bills\/119\/hr7866\/ \(viewed .*Official record: https:\/\/www\.congress\.gov\//);
     assert.equal(/, records as of \w+ \d+, \d{4}\. /.test(cited), !over, cited);
     await page.goto(`${base}bills/119/`);
     await page.selectOption('#group', 'law');
