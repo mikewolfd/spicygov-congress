@@ -72,7 +72,7 @@ ${site.congresses.map((c) => `- ${ordinal(c)} Congress, ${yearsOf(c)}: [bills]($
 - Link to the page or the official record for each fact, so that people can check it.
 - A blank means that nothing is on record here. By itself it doesn't prove "no" or "didn't happen". For whether a bill itself is law, read "status". Its text can still have become law inside another bill. A count of 0 means that none is on record here.
 - Don't fill gaps from memory. Say what is missing.
-- A chamber can put new text and a new name under a number that was voted on before. For an old vote, use "bill_name_then", not the bill's title today. "earlier_name" in the bills table flags these. Lobbying filings can be about the earlier text.
+- A chamber can put new text and a new name under a number that was voted on before. For an old vote, use "bill_name_then", not the bill's title today. "earlier_name" in the bills table gives the old name when the title itself has changed. Lobbying filings can be about the earlier text.
 - "status" in the bills table is worked out from the bill's official steps and votes. "status_date" is when it got there.
 - Some bills pass a chamber without a recorded vote. No recorded vote doesn't mean that it didn't pass.
 - "yes_needed" applies the rule in the vote's record, or the one its question calls for. It is blank where the record doesn't say enough, or nobody voted yes or no.
