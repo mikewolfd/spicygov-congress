@@ -54,7 +54,7 @@ export function missing(bill: Bill, standing: Standing, ended = false): string[]
 /** Printings that repeat a text already agreed to. */
 const SAME_TEXT = /enrolled|public law|private law|received|referred|calendar/i;
 
-const TIE: Record<Tie, string> = { same: 'Listed as identical. ', within: 'Holds the text of this bill. ', holds: 'Listed as part of this law. On its own: ', other: '' };
+const TIE: Record<Tie, string> = { same: 'Listed as identical. ', within: 'Listed as holding this bill’s text. ', holds: 'Listed as part of this law. On its own: ', other: '' };
 
 const billLink = (site: Site, b: Bill, words = billLabel(b)): Html => html`<a href="${site.base}${billPath(b)}">${words}</a>`;
 /** Some bills have no short name, only a long description that starts with "To" or "Providing". */
