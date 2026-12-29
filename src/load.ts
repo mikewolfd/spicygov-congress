@@ -3,6 +3,7 @@ import { Catalog, type Row } from './ddk.ts';
 import { congressYears, dayWithin, decode, isPassage, SIGNING_DAYS } from './facts.ts';
 import { standsOut } from './findings.ts';
 import { findLaws } from './laws.ts';
+import { findReports } from './reports.ts';
 import { lobbyingByBill, plainTitle } from './lobbying.ts';
 import { researchByBill } from './research.ts';
 import { ballotOf, hasSides, PARTY_NAME, seatIn, votesIn } from './lawmakers.ts';
@@ -506,6 +507,8 @@ export async function loadRecords({ gov, archive, congress, newest, today, cache
   const bills = billsFrom(tables, congress, today);
   const { laws, asked, waiting } = await findLaws(bills, today);
   log(`${bills.length} bills, ${laws} public laws. Asked for the text of ${asked}${waiting.length ? `, and not out yet: ${waiting.join(', ')}` : ''}`);
+  const committee = await findReports(bills, today);
+  log(`${committee.reports} committee reports. Asked for the PDF of ${committee.asked}${committee.waiting.length ? `, and ${committee.waiting.length} not out yet` : ''}`);
 
   const research = researchByBill(await gov.rows('crs_reports', ['report_id', 'title', 'published_date', 'update_date', 'summary', 'related_materials']), congress);
   for (const bill of bills) {
