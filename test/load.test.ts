@@ -145,6 +145,7 @@ test('a Senate hearing filed only as a meeting is still a hearing', () => {
   assert.equal(meetingType('Meeting', 'Business meeting to consider pending nominations.'), 'Business meeting');
   assert.equal(meetingType('Meeting', 'An oversight hearing to examine the Federal Communications Commission.'), 'Hearing');
   assert.equal(meetingType('Meeting', 'To receive a closed briefing on Iran.'), 'Briefing');
+  assert.equal(meetingType('Meeting', 'Markup of S. 1 and other matters'), 'Markup');
   // Nothing says what these were, so the page must not either.
   assert.equal(meetingType('HMTG', 'Organizational meeting'), 'Meeting');
   assert.equal(meetingType('Meeting', 'The future of rural hearing care'), 'Meeting');

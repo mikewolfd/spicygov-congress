@@ -151,6 +151,7 @@ const TITLED: [RegExp, string][] = [
   [/^(?:(?:an?|to|open|closed|joint|oversight|legislative|field|and) )*hearings?\b/i, 'Hearing'],
   [/^to receive an? (?:\w+ )?briefing\b/i, 'Briefing'],
   [/^(?:\w+ ){0,3}business meeting\b/i, 'Business meeting'],
+  [/^mark-?ups? (?:of|on)\b/i, 'Markup'],
 ];
 export const meetingType = (kind: string, title: string): string => {
   const known = MEETING_TYPE[kind] ?? kind;

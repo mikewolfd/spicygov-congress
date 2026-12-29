@@ -76,7 +76,7 @@
   const KINDS = {
     bill: {
       name: 'bill',
-      questions: ['What does this bill do, in everyday words?', 'How far did it get, and what does each step mean?', 'Who has worked on it or lobbied on it, and what does the record not tell us?', 'What could I ask my representative or senators about it?'],
+      questions: ['What does this bill do, in everyday words?', 'How far did it get, and what does each step mean?', 'Who introduced it, who signed on, and who lobbied on it?', 'What could I ask my representative or senators about it?'],
       rules: [
         'A lobbying filing shows that a group lobbied. It rarely says which side the group took, so don’t guess. Some filings are matched to the wrong bill, so tell me to open a filing before I rely on it.',
         'A hearing can list a bill without anyone speaking about it.',
@@ -89,7 +89,7 @@
     },
     meeting: {
       name: 'meeting',
-      questions: ['What was this meeting for, in everyday words?', 'Which bills does the record list, and what would they do?', 'What did the committee decide, and what does the record not tell us?', 'What happened to the bills after this meeting?'],
+      questions: ['What was this meeting for, in everyday words?', 'Which bills does the record list, and what would they do?', 'What did the committee decide?', 'What happened to the bills after this meeting?'],
       rules: ['A listed bill was not always voted on. Say how the committee voted only if the record or a page you opened says so.'],
     },
   };
@@ -159,7 +159,7 @@ My question: ${question.trim()}`;
       make('label', { htmlFor: 'ask-question' }, 'Your question'), question,
       make('p', { className: 's' }, 'Write your own, or pick one:'), make('div', { className: 'pills' }, ...picks),
       make('p', { className: 'acts' }, copy), status,
-      make('p', { className: 'apps' }, 'Open an app: ', ...APPS.map(([name, href]) => make('a', { className: 'lk', href, target: '_blank', rel: 'noopener' }, name))),
+      make('p', { className: 'apps' }, 'Then paste it into: ', ...APPS.map(([name, href]) => make('a', { className: 'lk', href, target: '_blank', rel: 'noopener' }, name))),
       preview,
       make('p', { className: 's' }, 'AI can be wrong and still sound sure. Open the links it gives you before you repeat an answer. Building something? ', make('a', { href: `${root}llms.txt` }, 'How AI tools can read this whole site'), '.'));
     dialog.setAttribute('aria-labelledby', 'ask-title');
