@@ -1,5 +1,5 @@
 /** The records with the lookups and standings that more than one page needs. */
-import { billLabel, standingOf, wasHeld, type Standing } from './facts.ts';
+import { billLabel, canBeLaw, standingOf, wasHeld, type Standing } from './facts.ts';
 import { findingsIn, type Finding } from './findings.ts';
 import type { Bill, Hearing, Lawmaker, Records, Tie, Vote, Witness } from './model.ts';
 
@@ -45,7 +45,20 @@ const significant = (title: string): Set<string> => new Set(title.toLowerCase().
 /** A bill listed as identical can later be emptied and filled with something else, which its title then shows. */
 export function sameSubject(a: string, b: string): boolean {
   const [x, y] = [significant(a), significant(b)];
-  return a === b || [...x].filter((w) => y.has(w)).length * 2 >= Math.max(1, Math.min(x.size, y.size));
+  const least = Math.min(x.size, y.size);
+  // One word in two is not enough: "College Affordability" is not "Community College Student Success".
+  return a === b || (least > 0 && [...x].filter((w) => y.has(w)).length >= (least <= 2 ? least : least / 2));
+}
+const sameTitle = (a: string, b: string): boolean => [...significant(a)].join() === [...significant(b)].join();
+
+/**
+ * What a listed tie can be trusted to say. Resolutions listed as identical are often for another year, person or event, and most
+ * end with one chamber. A law with the bill's own title is its match, not a larger law around it.
+ */
+function settled(tie: Tie, from: Bill, to: Bill): Tie {
+  if (tie === 'other' || !canBeLaw(from.id) || !canBeLaw(to.id)) return 'other';
+  if (tie === 'same') return sameSubject(from.title, to.title) ? 'same' : 'other';
+  return sameTitle(from.title, to.title) ? 'same' : tie;
 }
 
 const FIRST: Record<Tie, number> = { same: 0, within: 1, holds: 2, other: 3 };
@@ -63,7 +76,7 @@ function relatedIn(bills: ReadonlyMap<string, Bill>, standings: ReadonlyMap<stri
     for (const { id, tie } of bill.related ?? []) {
       const to = bills.get(id);
       if (!to) continue;
-      const kept = tie === 'same' && !sameSubject(bill.title, to.title) ? 'other' : tie;
+      const kept = settled(tie, bill, to);
       add(bill.id, id, kept);
       add(id, bill.id, BACK[kept]);
     }
@@ -73,12 +86,12 @@ function relatedIn(bills: ReadonlyMap<string, Bill>, standings: ReadonlyMap<stri
     .sort((a, b) => FIRST[a.tie] - FIRST[b.tie] || reach(b) - reach(a) || a.bill.type.localeCompare(b.bill.type) || a.bill.number - b.bill.number)]));
 }
 
-/** The bill that carried this one's text further than this one got. A law comes before anything else. */
+/** The bill that carried this one's text further than this one got, through at least one chamber. A law comes before anything else. */
 export function carriedBy(view: View, bill: Bill): Related | undefined {
   const own = far(view.standings.get(bill.id)!);
   const reach = (r: Related): number => far(view.standings.get(r.bill.id)!);
   return (view.relatedOf.get(bill.id) ?? [])
-    .filter((r) => (r.tie === 'same' && reach(r) > own) || (r.tie === 'within' && own < FAR.law && reach(r) === FAR.law))
+    .filter((r) => (r.tie === 'same' && reach(r) > Math.max(own, FAR.floor)) || (r.tie === 'within' && own < FAR.law && reach(r) === FAR.law))
     .sort((a, b) => reach(b) - reach(a))[0];
 }
 

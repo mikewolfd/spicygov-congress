@@ -335,13 +335,13 @@ test('a bill says when an identical bill, or a law that holds its text, got furt
   const emptied = { ...lending, related: [{ id: files.id, tie: 'same' as const }] };
   const view = viewOf({ ...records, bills: [emptied, files, nasa, twin, inside] });
   const page = billPage(site, view, twin);
-  assert.match(page, /Matching bill<\/dt><dd><a href="\/bills\/119\/hr185\/">H\.R\. 185<\/a> was listed as identical to this one, and it has gone further\. It became <a [^>]*>Public Law 119-164/);
+  assert.match(page, /Matching bill<\/dt><dd><a href="\/bills\/119\/hr185\/">H\.R\. 185<\/a>, listed as identical to this one, got further: it became <a [^>]*>Public Law 119-164/);
   assert.match(page, /<h2>Related bills<\/h2>[^]*H\.R\. 185[^]*Listed as identical\. Law, over a veto\.[^]*H\.R\. 7273/);
   assert.doesNotMatch(page, /99999/);
-  assert.match(billPage(site, view, inside), /Inside another law<\/dt><dd>[^]*part of <a [^>]*>Epstein Files Transparency Act II \(H\.R\. 185\)/);
+  assert.match(billPage(site, view, inside), /Inside another law<\/dt><dd>[^]*part of <a [^>]*>Epstein Files Transparency Act II \(H\.R\. 185\)<\/a>: it became <a/);
   const law = billPage(site, view, files);
   assert.doesNotMatch(law, /Matching bill|Inside another law/);
-  assert.match(law, /H\.R\. 11244[^]*Its text is in this law/);
+  assert.match(law, /H\.R\. 11244[^]*<br><span class=\"s\">Its text is in this law\. On its own: /);
   const changed = billPage(site, view, emptied);
   assert.doesNotMatch(changed, /Matching bill|Listed as identical\. /);
   assert.match(changed, /<h2>Related bills/);
@@ -349,6 +349,7 @@ test('a bill says when an identical bill, or a law that holds its text, got furt
 test('titles tell a renamed bill from one that was emptied and refilled', () => {
   assert.ok(sameSubject('GLRI Act of 2025', 'GLRI Act of 2026'));
   assert.ok(!sameSubject('Taxpayer First Act', 'Great American Outdoors Act'));
+  assert.ok(!sameSubject('Community College Student Success Act', 'College Affordability Act'));
   assert.ok(!sameSubject('RELIEVE Act', 'Making emergency supplemental appropriations for the fiscal year ending September 30, 2024, and for other purposes.'));
   assert.ok(!sameSubject('Homeless Veterans Coronavirus Response Act of 2020', 'Johnny Isakson and David P. Roe, M.D. Veterans Health Care and Benefits Improvement Act of 2020'));
 });
@@ -357,4 +358,16 @@ test('a bill stopped in the second chamber is ahead of one still waiting in the 
   const view = viewOf({ ...records, votes: [], bills: [lending, failed] });
   assert.equal(carriedBy(view, failed), undefined);
   assert.equal(carriedBy(view, lending)?.bill.id, failed.id);
+});
+test('a listed match needs a bill that passed a chamber, and never comes from a resolution', () => {
+  const passed = [{ date: '2025-03-06', text: 'Passed/agreed to in House: On agreeing to the resolution Agreed to.' }];
+  const ties = (id: string) => [{ id, tie: 'same' as const }];
+  const censure = { ...defense, id: '119-hres-1085', type: 'hres', number: 1085, title: 'Censuring Representative Example', related: ties('119-hres-189') };
+  const other = { ...censure, id: '119-hres-189', number: 189, actions: passed, related: [] };
+  const waiting = { ...defense, id: '119-s-7', type: 's', number: 7, title: lending.title, related: ties(lending.id) };
+  const named = { ...defense, id: '119-s-8', type: 's', number: 8, title: files.title, related: [{ id: files.id, tie: 'within' as const }] };
+  const view = viewOf({ ...records, bills: [censure, other, waiting, named, lending, files] });
+  for (const b of [censure, waiting]) assert.equal(carriedBy(view, b), undefined);
+  assert.deepEqual(view.relatedOf.get(censure.id)?.map((r) => r.tie), ['other']);
+  assert.equal(carriedBy(view, named)?.tie, 'same');
 });
