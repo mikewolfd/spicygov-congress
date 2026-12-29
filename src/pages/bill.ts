@@ -2,9 +2,9 @@ import { billLabel, canBeLaw, committeeTally, congressGovUrl, hearingPath, longD
 import { html, safeUrl, type Html } from '../html.ts';
 import type { Action, Bill, Member } from '../model.ts';
 import { topicNamed } from '../topics.ts';
-import { committeeReports } from '../reports.ts';
 import { findingOf, type View } from '../view.ts';
 import { askButton, BAR_KEY, bar, crumb, folded, lawmakerName, listPath, out, page, plural, rows, staleSummary, steps, summaryLabel, summaryText, topicPath, withLaw, type Site } from './layout.ts';
+import { committeeReports } from '../reports.ts';
 
 const PARTY: Record<string, string> = { R: 'Republican', D: 'Democrat', I: 'Independent' };
 export const PARTY_PLURAL: Record<string, string> = { R: 'Republicans', D: 'Democrats', I: 'Independents' };
