@@ -1,5 +1,5 @@
 /** One page for each finding, and the list of them. */
-import { billLabel, billPath, congressGovUrl, didPass, hearingPath, longDate, ordinal, outcome, shortDate, tieBroken, voteQuestion } from '../facts.ts';
+import { billLabel, billPath, congressGovUrl, didPass, hearingPath, longDate, nameThen, ordinal, outcome, shortDate, tieBroken, voteQuestion } from '../facts.ts';
 import { brokeAway, checksOf, CLOSE, KINDS, nomineeOf, partySplit, switchesToFlip, type Check, type Finding, type FindingKind } from '../findings.ts';
 import { html, type Html } from '../html.ts';
 import type { Ballot, Bill, Vote } from '../model.ts';
@@ -29,8 +29,16 @@ function certainty(view: View, f: Finding, bill?: Bill): Html {
   const [agree, differ, none] = [n('agrees'), n('differs'), n('none')];
   // A row of gaps would read as doubt about a result that the official record states.
   if (!agree && !differ) return html`<section><h2>How sure are we?</h2><p class="lead">The ${f.votes.at(-1)!.chamber}’s own vote record gives this result. We have no second record of the count.</p></section>`;
-  return html`<section><h2>How sure are we?</h2><p class="lead">One record can hold a mistake, so we check it where we can. ${!agree ? '' : differ ? `${plural(agree, 'check')} ${agree === 1 ? 'agrees' : 'agree'}.` : agree === 1 ? 'The one check we could run agrees.' : agree === 2 ? 'Both checks we could run agree.' : `All ${agree} checks we could run agree.`}${differ ? ` ${agree ? differ : plural(differ, 'check')} ${differ === 1 ? 'differs' : 'differ'}, so open the official record before you cite this.` : ''}${none ? ` ${['', 'One', 'Two', 'Three', 'Four'][none] ?? none}${agree || differ ? '' : none === 1 ? ' check' : ' checks'} had nothing to compare.` : ''}</p>
-<ul class="checks">${checks.map((c) => html`<li><b class="v ${c.verdict}">${VERDICT[c.verdict]}</b><div><h3>${c.source}</h3><p class="soft">${bill ? withLaw(c.text, bill) : c.text}</p></div></li>`)}</ul></section>`;
+  const list = html`<ul class="checks">${checks.map((c) => html`<li><b class="v ${c.verdict}">${VERDICT[c.verdict]}</b><div><h3>${c.source}</h3><p class="soft">${bill ? withLaw(c.text, bill) : c.text}</p></div></li>`)}</ul>`;
+  // When nothing disagrees, one line says what was compared, and the list is there for whoever wants it.
+  if (!differ) {
+    const all = (source: string): boolean => checks.filter((c) => c.source.endsWith(source)).length === f.votes.length && checks.every((c) => !c.source.endsWith(source) || c.verdict === 'agrees');
+    const [names, history, rule] = [all('Each member’s own vote'), all('The bill’s history on Congress.gov'), all('The rule for passing')];
+    const line = names ? `The members’ names add up to the official count${history ? ', and Congress.gov agrees' : ''}.` : history ? `Congress.gov ${f.votes.some(tieBroken) ? 'agrees, with the vice president’s vote added' : 'gives the same count'}.` : rule ? 'The result fits the count and the rule for passing.' : agree === 1 ? 'The one check we could run agrees.' : `All ${agree} checks we could run agree.`;
+    return html`<section><h2>How sure are we?</h2><p class="lead">${line}</p><details class="more"><summary>See each check</summary>${list}</details></section>`;
+  }
+  return html`<section><h2>How sure are we?</h2><p class="lead">One record can hold a mistake, so we check it where we can. ${agree > 0 && `${plural(agree, 'check')} ${agree === 1 ? 'agrees' : 'agree'}. `}${agree ? differ : plural(differ, 'check')} ${differ === 1 ? 'differs' : 'differ'}, so open the official record before you cite this.${none ? ` ${['', 'One', 'Two', 'Three', 'Four'][none] ?? none} had nothing to compare.` : ''}</p>
+${list}</section>`;
 }
 
 /** What the records can't settle. Each line names a real gap for this finding. */
@@ -44,7 +52,7 @@ function unknowns(view: View, f: Finding, bill?: Bill): string[] {
     f.kind === 'short' && 'Whether it would pass under a rule that needs only a majority. Members can vote differently when the rule changes.',
     !bill && `Whether a second record gives the same count. These checks use only the ${last.chamber}’s own.`,
     f.kind === 'close' && flip !== undefined && absent >= flip && `Whether the ${plural(absent, 'member')} who didn’t vote yes or no would have changed the result.`,
-    bill && !bill.summary && 'What the bill does. We have no official summary of it.',
+    bill && (!bill.summary || (nameThen(bill, last) !== bill.title && bill.summary.date > last.date)) && `What the bill ${bill.summary ? 'said at the time' : 'does'}. We have no official summary of ${bill.summary ? 'that text' : 'it'}.`,
   ].filter((t) => typeof t === 'string');
 }
 
@@ -86,6 +94,8 @@ export function findingPage(site: Site, view: View, f: Finding): string {
   const hearings = [...(bill ? view.hearingsOf.get(bill.id) ?? [] : [])].filter((h) => h.date < f.votes[0]!.date).sort((a, b) => b.date.localeCompare(a.date));
   const sameBill = view.findings.filter((x) => x !== f && bill && x.billId === bill.id);
   const others = [...sameBill, ...view.findings.filter((x) => x !== f && x.kind === f.kind && !sameBill.includes(x))].slice(0, 4);
+  const then = bill && nameThen(bill, last);
+  const renamed = then !== bill?.title && then;
   const lead = html`<span class="nw">${f.figure}</span> ${f.text}`;
 
   const body = html`<div class="k ph w">${crumb(site, 'Votes that stood out', listPath(site, 'findings'), shortDate(f.date))}
@@ -93,8 +103,9 @@ export function findingPage(site: Site, view: View, f: Finding): string {
 ${rows(
     ['What happened', f.kind === 'rejected' ? `Rejected, ${f.figure}` : lead],
     f.kind === 'rejected' && ['The nominee', f.text],
-    bill && ['The bill', html`<a href="${site.base}${billPath(bill)}">${bill.title}, ${billLabel(bill)}</a>`],
-    bill?.summary && [summaryLabel(bill), summaryOf(bill, 300)],
+    bill && ['The bill', html`<a href="${site.base}${billPath(bill)}">${bill.title}, ${billLabel(bill)}</a>${renamed && html`. At this vote it was called “${renamed}”. <span class="s">One number can hold very different text over time.</span>`}`],
+    // The summary on record is of the newest text, which these members may never have seen.
+    bill?.summary && !(renamed && bill.summary.date > last.date) && [summaryLabel(bill), summaryOf(bill, 300)],
     ['How unusual it is', rarity(view, f)],
   )}
 <p class="acts">${bill && html`<a class="btn" href="${site.base}${billPath(bill)}">Open the full bill page</a>`}${out(last.url, 'Official vote record')}</p></div>

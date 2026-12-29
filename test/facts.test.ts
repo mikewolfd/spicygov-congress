@@ -270,11 +270,13 @@ test('a bill the second chamber changed counts as passed by both from the day th
     ...more, ['2026-12-15', 'Passed/agreed to in House: On passage Passed by the Yeas and Nays: 300 - 120 (Roll no. 1).'], ['2026-06-01', 'Passed/agreed to in Senate: Passed Senate with an amendment by Voice Vote.'],
   ].map(([date, text]) => ({ date: date!, text: text! })) });
   const agreed = steps(['2026-12-20', 'Resolving differences -- Senate actions: Senate agreed to the House amendment to S. 1 by Yea-Nay Vote. 71 - 27.']);
-  assert.deepEqual([agreed.label, agreed.since], ['Passed both chambers', '2026-12-20']);
+  assert.deepEqual([agreed.label, agreed.since], ['Agreed to by both chambers', '2026-12-20']);
   assert.equal(steps().since, '2026-12-15');
-  // More changes, or a call for a conference, settle nothing.
-  assert.equal(steps(['2026-12-20', 'Resolving differences -- Senate actions: Senate concurred in the House amendment with an amendment by Voice Vote.']).since, '2026-12-15');
-  assert.equal(steps(['2026-12-20', 'Resolving differences -- House actions: On motion that the House insist upon its amendment, and request a conference Agreed to without objection.']).since, '2026-12-15');
+  // More changes, or a call for a conference, settle nothing. The page still dates them.
+  const back = steps(['2026-12-20', 'Resolving differences -- Senate actions: Senate concurred in the House amendment with an amendment by Voice Vote.']);
+  assert.deepEqual([back.group, back.label], ['both', 'Back to the House']);
+  assert.equal(steps(['2026-12-20', 'Resolving differences -- Senate actions: Senate concurred in the House amendment with an amendment by Voice Vote.']).since, '2026-12-20');
+  assert.equal(steps(['2026-12-20', 'Resolving differences -- House actions: On motion that the House insist upon its amendment, and request a conference Agreed to without objection.']).since, '2026-12-20');
 });
 const steps = (type: string, ...lines: [string, string][]) => ({ ...lending, type, actions: lines.map(([date, text]) => ({ date, text })) });
 test('a message between the chambers is not agreement on the text', () => {
@@ -405,4 +407,53 @@ test('a bill that fell short says by how much, until a later vote to end debate 
   assert.equal(standingOf(steps('s', short)).sentence, 'A Senate vote to move ahead fell short, 52 to 45, on September 10, 2026.');
   assert.notEqual(standingOf(steps('s', ['2026-09-17', 'Cloture on the motion to proceed to the measure invoked in Senate by Yea-Nay Vote. 62 - 35.'], short)).label, 'Held up in the Senate');
   assert.match(of(defense).sentence, /^It failed in the House, 205 to 216, on /);
+});
+test('a House vote that most supported fell short, and the bill can come back', () => {
+  const lost = { date: '2026-12-02', text: 'Failed of passage/not agreed to in House On motion to suspend the rules and pass the bill Failed by the Yeas and Nays: (2/3 required): 217 - 206 (Roll no. 300).' };
+  const vote = { ...votes[0]!, id: 'x', billId: lending.id, chamber: 'House' as const, number: 300, date: lost.date, question: 'On Motion to Suspend the Rules and Pass', result: 'Failed', yes: 217, no: 206 };
+  const bill = { ...lending, actions: [lost] };
+  const short = standingOf(bill, [vote]);
+  assert.equal(short.label, 'Fell short in the House');
+  assert.equal(short.sentence, 'It fell short in the House, 217 to 206, on December 2, 2026. That vote was under a faster rule that needs two-thirds, which was 282 votes. The House can vote on it again, but it expires when this Congress ends on January 3, 2027.');
+  // Nobody can vote again once the Congress is over.
+  assert.doesNotMatch(standingOf(bill, [vote], true).sentence, /again/);
+  // Most voted no: it failed, whatever the rule.
+  assert.match(standingOf(bill, [{ ...vote, yes: 180, no: 240 }]).sentence, /^It failed in the House, 180 to 240, on December 2, 2026\. That vote was under a faster rule that needs two-thirds\. The House can/);
+  // Put back on the calendar: it is waiting again, and the lost vote stays in the sentence.
+  const again = standingOf({ ...bill, actions: [{ date: '2026-12-10', text: 'Placed on the Union Calendar, Calendar No. 900.' }, lost] }, [vote]);
+  assert.deepEqual([again.group, again.label], ['floor', 'Waiting for a House vote']);
+  assert.equal(again.sentence, 'It fell short in the House, 217 to 206, on December 2, 2026. It has been back on the House’s calendar since December 10, 2026.');
+  // A bill from the Senate can fall short in the House the same way.
+  const second = standingOf({ ...bill, type: 's', actions: [lost, { date: '2026-06-01', text: 'Passed/agreed to in Senate: Passed Senate without amendment by Unanimous Consent.' }] }, [vote]);
+  assert.match(second.sentence, /^It passed the Senate, then fell short in the House, 217 to 206, on December 2, 2026\. That vote was under a faster rule/);
+});
+test('a message between the chambers shows that the text changed', () => {
+  const passed = [{ date: '2026-02-11', text: 'Passed/agreed to in House: On passage Passed by the Yeas and Nays: 218 - 213 (Roll no. 65).' }, { date: '2025-12-11', text: 'Passed/agreed to in Senate: Passed Senate without amendment by Unanimous Consent.' }];
+  const senate = { ...lending, type: 's' };
+  const back = standingOf({ ...senate, actions: [{ date: '2026-02-12', text: 'Message on House action received in Senate and at desk: House amendment to Senate bill.' }, ...passed] });
+  assert.deepEqual([back.group, back.label], ['both', 'Back to the Senate']);
+  assert.match(back.sentence, /^Both chambers passed it, but the House changed the text\. The Senate must agree/);
+  // With no word of a change, the page doesn't claim one.
+  assert.doesNotMatch(standingOf({ ...senate, actions: [{ date: '2026-02-12', text: 'Message on House action received in Senate and at desk: House requests a return of the papers.' }, ...passed] }).sentence, /changed the text\. The/);
+});
+test('a bill a committee wrote itself was still reported by it', () => {
+  const standing = standingOf({ ...lending, actions: [{ date: '2025-05-20', text: 'The House Committee on The Budget reported an original measure, H. Rept. 119-106, by Mr. Arrington.' }] });
+  assert.notEqual(standing.group, 'committee');
+});
+test('a Senate bill that fell short in the House waits again once it is back on the House’s calendar', () => {
+  const actions = [{ date: '2026-05-01', text: 'Placed on the Union Calendar, Calendar No. 55.' }, { date: '2026-03-01', text: 'On motion to suspend the rules and pass the bill Failed by the Yeas and Nays: (2/3 required): 240 - 180 (Roll no. 1).' }, { date: '2026-01-10', text: 'Passed/agreed to in Senate: Passed Senate without amendment by Unanimous Consent.' }];
+  const s = standingOf({ ...lending, type: 's', actions });
+  assert.deepEqual([s.group, s.label, s.since], ['one', 'Waiting for a House vote', '2026-05-01']);
+  assert.match(s.sentence, /^It passed the Senate, then failed in the House on March 1, 2026\. It has been back on the House’s calendar since May 1, 2026\.$/);
+});
+test('a rule that carries the House’s answer sends the bill back to the Senate', () => {
+  const s = standingOf({ ...lending, actions: [{ date: '2026-03-05', text: 'Pursuant to the provisions of H. Res. 55, the House agreed to the Senate amendment with an amendment.' }, { date: '2026-03-01', text: 'Passed/agreed to in Senate: Passed Senate with an amendment by Voice Vote.' }, { date: '2026-01-10', text: 'Passed/agreed to in House: On passage Passed by voice vote.' }] });
+  assert.equal(s.label, 'Back to the Senate');
+  assert.match(s.sentence, /the House then made more changes\. The Senate must/);
+});
+test('a bill filled with something else says so, and says which vote was on the earlier text', () => {
+  const actions = [{ date: '2026-02-12', text: 'Message on House action received in Senate and at desk: House amendment to Senate bill.' }, { date: '2026-02-11', text: 'Passed/agreed to in House: On passage Passed by the Yeas and Nays: 218 - 213 (Roll no. 69).' }, { date: '2025-12-11', text: 'Passed/agreed to in Senate: Passed Senate without amendment by Unanimous Consent.' }];
+  const s = standingOf({ ...lending, type: 's', replaced: true, nameIn: { House: 'SAVE America Act' }, actions });
+  assert.match(s.sentence, /^Both chambers passed it, but the House put in different text, the “SAVE America Act”\. The Senate must agree/);
+  assert.deepEqual(s.steps.slice(1, 3).map((x) => x.detail), ['December 11, 2025, on earlier text', 'February 11, 2026']);
 });

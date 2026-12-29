@@ -44,7 +44,7 @@ const top = (title: string, lead?: string, right?: Html): Html =>
   html`<div class="top"><div><h2>${title}</h2>${lead && html`<p class="lead">${lead}</p>`}</div>${right}</div>`;
 
 export const voteTitle = (view: View, v: Vote): string => {
-  const bill = nameOf(view, v.billId);
+  const bill = nameOf(view, v);
   const asked = voteQuestion(v);
   return bill ? `${asked}: ${bill}` : v.subject && v.subject !== v.question ? `${asked}: ${v.subject}` : asked;
 };
@@ -59,7 +59,7 @@ export function voteRows(site: Site, view: View, votes: readonly Vote[], linked 
   return html`${votes.map((v) => {
     const bill = v.billId ? view.bills.get(v.billId) : undefined;
     const passed = didPass(v);
-    return html`<tr${linked ? html` id="vote-${v.id}"` : ''} data-kind="${v.chamber}${passed ? '' : ' Failed'}"><td class="nw">${shortDate(v.date)}</td><td>${v.chamber}</td><td>${bill ? html`<a class="t" href="${site.base}${billPath(bill)}">${nameOf(view, v.billId)}</a>` : html`<span class="t">${v.subject && v.subject !== v.question ? v.subject : voteQuestion(v)}</span>`}${(bill || (v.subject && v.subject !== v.question)) && html`<span class="s ask">${voteQuestion(v)}</span>`}</td><td class="nw">${v.yes} to ${v.no}</td><td><span class="nw"><i class="sq${passed ? ' y' : ''}"></i>${outcome(v)}${short(v)}</span>${tieBroken(v) && ', on a tie the vice president broke'} ${out(v.url, 'Vote record', 's')}</td></tr>`;
+    return html`<tr${linked ? html` id="vote-${v.id}"` : ''} data-kind="${v.chamber}${passed ? '' : ' Failed'}"><td class="nw">${shortDate(v.date)}</td><td>${v.chamber}</td><td>${bill ? html`<a class="t" href="${site.base}${billPath(bill)}">${nameOf(view, v)}</a>` : html`<span class="t">${v.subject && v.subject !== v.question ? v.subject : voteQuestion(v)}</span>`}${(bill || (v.subject && v.subject !== v.question)) && html`<span class="s ask">${voteQuestion(v)}</span>`}</td><td class="nw">${v.yes} to ${v.no}</td><td><span class="nw"><i class="sq${passed ? ' y' : ''}"></i>${outcome(v)}${short(v)}</span>${tieBroken(v) && ', on a tie the vice president broke'} ${out(v.url, 'Vote record', 's')}</td></tr>`;
   })}`;
 }
 
@@ -68,7 +68,7 @@ export const VOTE_HEAD = html`<thead><tr><th>Date</th><th>Chamber</th><th>What t
 /** The hearings and lobbying joined to a bill, in a line. */
 const interest = (view: View, b: Bill): string => {
   const heard = view.hearingsOf.get(b.id)?.length ?? 0;
-  return [heard && `${plural(heard, 'committee meeting')} ${heard === 1 ? 'lists' : 'list'} it.`, b.lobbying.groups && `${plural(b.lobbying.groups, 'group')} reported lobbying on it.`].filter(Boolean).join(' ');
+  return [heard && `${plural(heard, 'committee meeting')} ${heard === 1 ? 'lists' : 'list'} it.`, b.lobbying.groups && `${plural(b.lobbying.groups, 'group')} reported lobbying on it${b.earlierName ? `, perhaps under its earlier name, “${b.earlierName.name}”` : ''}.`].filter(Boolean).join(' ');
 };
 
 function picker(site: Site, view: View, bills: readonly Bill[]): Html {
@@ -103,31 +103,35 @@ export function homePage(site: Site, view: View, earlier: readonly Totals[] = []
   const count = (n: number): string => n.toLocaleString('en-US');
   const figure = (label: string, n: number): Html => html`<div><dt>${label}</dt><dd>${count(n)}</dd></div>`;
 
-  const lead = `Bills, votes, hearings and lobbying are kept in separate public records. Here they’re joined from ${yearsOf(site.congresses.at(-1)!).slice(0, 4)} on, with links to the sources, so you or your AI app can follow a bill across them.`;
+  // One thing to do, then what it gets you. The numbers come from the records, so they never go stale.
+  const all = earlier.reduce((n, t) => n + t.bills, records.bills.length);
+  const opening = `Look up any bill in Congress since ${yearsOf(site.congresses.at(-1)!).slice(0, 4)}`;
+  const lead = `See how far it got, with the votes, hearings and lobbying on record for it. ${all < 2000 ? plural(all, 'bill or resolution', 'bills and resolutions') : `More than ${count(Math.floor((all - 1) / 1000) * 1000)} bills and resolutions`}, linked to the official records.`;
+  const allVotes = html`<a class="lk" href="${site.base}votes/">${records.votes.length === 1 ? 'The one recorded vote' : `All ${count(records.votes.length)} recorded votes`} this Congress</a>`;
 
   const { end } = congressYears(records.congress);
   // In a Congress's last months, whether a bill can still finish is the first thing to know about it.
   const ending = !records.ended && daysBefore(end, 120) <= records.asOf ? ` Bills that haven’t passed both chambers in the same form by ${longDate(end)} expire.` : '';
 
-  const body = html`<section class="k hero"><h1>What Congress did, and who it heard from</h1><p class="lead">${lead}</p>
+  const body = html`<section class="k hero"><h1>${opening}</h1><p class="lead">${lead}</p>
 <form role="search" class="srch" action="${site.base}search/" data-search data-congress="${site.current}"${earlier.length ? raw(' data-earlier') : ''}><label class="hide" for="q">Search lawmakers, bills, hearings, witnesses and votes</label><input id="q" name="q" type="search" autocomplete="off" placeholder="Bill, person, committee or topic"><button type="submit" class="btn">Search</button></form>
 <div data-hits></div>
 ${zipForm(site)}
 ${topicPicks(site)}</section>
 ${bills.length > 0 && html`<section class="sunk" id="bills"><div class="k band">${top('Bills that moved in the last three weeks', `Pick one to see how far it got and who took an interest. The most lobbied and most voted on come first.${ending}`, html`<span class="s">As of ${longDate(records.asOf)}</span>`)}${picker(site, view, bills)}</div></section>`}
-${stood.length > 0 && html`<section class="k band" id="findings">${top('What stood out in recent votes', 'Fixed rules pick these, whichever party they help: overridden vetoes, rejected nominees, and votes on passage that were very close or failed with a majority in favor. They’re unusual, not always important.', html`<a class="lk" href="${site.base}findings/">${view.findings.length === 1 ? 'The one vote' : `All ${count(view.findings.length)} votes`} that stood out</a>`)}${findingRows(site, view, stood)}</section>`}
-<section class="sunk" id="hearings"><div class="k band">${top('Who Congress heard from', `At a hearing, a committee questions people, usually in public.${featured || recent.length ? ' See the witness list, and any papers or recording.' : ''}`)}
+<section class="k band" id="hearings">${top('Who Congress heard from', `At a hearing, a committee questions people, usually in public.${featured || recent.length ? ' See the witness list, and any papers or recording.' : ''}`)}
 ${featured && html`<h3 class="sub">The latest with witness papers and a recording</h3><div class="feat"><div><p class="s">${featured.committees[0]}, ${longDate(featured.date)}</p><h3>${featured.title}</h3>${featured.witnesses.length > 6 && html`<p class="soft">${plural(featured.witnesses.length, 'witness', 'witnesses')} on the committee’s list. Six are here.</p>`}<a class="btn" href="${site.base}${hearingPath(featured)}">Open this hearing</a></div><div><ul>${guestsFirst(featured.witnesses).slice(0, 6).map((w) => html`<li><b>${w.name}</b><span>${roleOf(w)}</span></li>`)}</ul></div></div>`}
-${recent.length ? html`<h3 class="sub">${featured ? 'Other recent hearings' : 'Latest hearings'}</h3><ul class="hr">${recent.map((h) => html`<li><span class="s">${shortDate(h.date)}</span><div><b><a href="${site.base}${hearingPath(h)}">${h.title}</a></b><span class="s">${h.committees.join(' and ')}. ${plural(h.witnesses.length, 'witness', 'witnesses')}.</span></div><div class="nw">${out(h.recordings[0]?.url, 'Watch')}</div></li>`)}</ul>` : html`<p class="s sub">No hearing with witnesses is on record in this Congress yet.</p>`}</div></section>
+${recent.length ? html`<h3 class="sub">${featured ? 'Other recent hearings' : 'Latest hearings'}</h3><ul class="hr">${recent.map((h) => html`<li><span class="s">${shortDate(h.date)}</span><div><b><a href="${site.base}${hearingPath(h)}">${h.title}</a></b><span class="s">${h.committees.join(' and ')}. ${plural(h.witnesses.length, 'witness', 'witnesses')}.</span></div><div class="nw">${out(h.recordings[0]?.url, 'Watch')}</div></li>`)}</ul>` : html`<p class="s sub">No hearing with witnesses is on record in this Congress yet.</p>`}</section>
+${stood.length > 0 && html`<section class="sunk" id="findings"><div class="k band">${top('What stood out in recent votes', 'Fixed rules pick these, whichever party they help: overridden vetoes, rejected nominees, and votes on passage that were very close or failed with a majority in favor. They’re unusual, not always important.', html`<a class="lk" href="${site.base}findings/">${view.findings.length === 1 ? 'The one vote' : `All ${count(view.findings.length)} votes`} that stood out</a>`)}${findingRows(site, view, stood)}<p class="acts">${allVotes}</p></div></section>`}
 ${bills[0] && html`<section class="k band" id="ask"><div class="two-one"><div><h2>Give your AI app the record to work from</h2><p class="lead">A button on bill and hearing pages writes the message for you: your question, that page’s facts and links, and a request not to guess.</p></div><p class="acts"><a class="btn o" href="${site.base}${billPath(bills[0])}">Open a bill to try it</a><a class="lk" href="${site.base}llms.txt">How AI tools can read this whole site</a></p></div></section>`}
-${latest.length > 0 && html`<section class="sunk" id="votes"><div class="k band">${top('The latest recorded votes', 'The newest first, whether or not they stood out. Some bills pass without a recorded vote.', html`<a class="lk" href="${site.base}votes/">All ${count(records.votes.length)} votes this Congress</a>`)}
+${!stood.length && latest.length > 0 && html`<section class="sunk" id="votes"><div class="k band">${top('The latest recorded votes', 'The newest first. Some bills pass without a recorded vote.', allVotes)}
 <table class="stk votes">${VOTE_HEAD}<tbody>${voteRows(site, view, latest)}</tbody></table></div></section>`}
-<section class="k band" id="start"><h2>Look through everything here</h2><div class="doors after"><div><h3>Bills</h3><p class="soft">See where each one stands, how it was voted on and who lobbied on it.</p><dl>${figure('passed the House', passed('House'))}${figure('passed the Senate', passed('Senate'))}${figure('became law', laws)}</dl><a class="lk" href="${site.base}bills/">All ${count(records.bills.length)} bills</a></div>
+<section class="sunk" id="start"><div class="k band"><h2>Look through everything here</h2><div class="doors after"><div><h3>Bills</h3><p class="soft">See where each one stands, how it was voted on and who lobbied on it.</p><dl>${figure('passed the House', passed('House'))}${figure('passed the Senate', passed('Senate'))}${figure('became law', laws)}</dl><a class="lk" href="${site.base}bills/">All ${count(records.bills.length)} bills</a></div>
 <div><h3>Hearings</h3><p class="soft">See who was listed as a witness, for whom, and what they handed in.</p><dl>${figure('committee meetings', held.length)}${figure('with a witness list', held.filter((h) => h.witnesses.length).length)}${figure('names on witness lists', held.reduce((n, h) => n + h.witnesses.length, 0))}</dl><a class="lk" href="${site.base}hearings/">All hearings and meetings</a></div>
 ${lawmakerDoor(site, records.lawmakers)}</div>
-<p class="s after">Totals for the ${ordinal(records.congress)} Congress, from ${longDate(congressYears(records.congress).start)} to ${longDate(records.asOf)}. Passage counts are bills and joint resolutions.${earlier.length > 0 && html` <a href="#earlier">Earlier Congresses</a> are here too, back to ${yearsOf(earlier.at(-1)!.congress).slice(0, 4)}.`}</p></section>
-${earlier.length > 0 && html`<section class="sunk" id="earlier"><div class="k band"><h2>Earlier Congresses</h2><p class="lead">A Congress lasts two years. Bills that aren’t finished end with it, and bill numbers start again.</p>
-<table class="stk"><thead><tr><th>Congress</th><th>Bills</th><th>Became law</th><th>Committee meetings</th><th>Recorded votes</th></tr></thead><tbody>${earlier.map((t) => html`<tr><td><span class="t">${ordinal(t.congress)}</span> <span class="s">${yearsOf(t.congress)}</span></td><td><a class="lk" href="${site.base}${listPath(site, 'bills', t.congress)}">${plural(t.bills, 'bill')}</a></td><td><a class="lk" href="${site.base}${listPath(site, 'bills', t.congress)}?group=law">${plural(t.laws, 'law')}</a></td><td><a class="lk" href="${site.base}${listPath(site, 'hearings', t.congress)}">${plural(t.meetings, 'meeting')}</a></td><td><a class="lk" href="${site.base}${listPath(site, 'votes', t.congress)}">${plural(t.votes, 'vote')}</a></td></tr>`)}</tbody></table></div></section>`}`;
+<p class="s after">Totals for the ${ordinal(records.congress)} Congress, from ${longDate(congressYears(records.congress).start)} to ${longDate(records.asOf)}. Passage counts are bills and joint resolutions.${earlier.length > 0 && html` <a href="#earlier">Earlier Congresses</a> are here too, back to ${yearsOf(earlier.at(-1)!.congress).slice(0, 4)}.`}</p></div></section>
+${earlier.length > 0 && html`<section class="k band" id="earlier"><h2>Earlier Congresses</h2><p class="lead">A Congress lasts two years. Bills that aren’t finished end with it, and bill numbers start again.</p>
+<table class="stk"><thead><tr><th>Congress</th><th>Bills</th><th>Became law</th><th>Committee meetings</th><th>Recorded votes</th></tr></thead><tbody>${earlier.map((t) => html`<tr><td><span class="t">${ordinal(t.congress)}</span> <span class="s">${yearsOf(t.congress)}</span></td><td><a class="lk" href="${site.base}${listPath(site, 'bills', t.congress)}">${plural(t.bills, 'bill')}</a></td><td><a class="lk" href="${site.base}${listPath(site, 'bills', t.congress)}?group=law">${plural(t.laws, 'law')}</a></td><td><a class="lk" href="${site.base}${listPath(site, 'hearings', t.congress)}">${plural(t.meetings, 'meeting')}</a></td><td><a class="lk" href="${site.base}${listPath(site, 'votes', t.congress)}">${plural(t.votes, 'vote')}</a></td></tr>`)}</tbody></table></section>`}`;
 
-  return page(site, { title: 'What Congress did, and who it heard from | SpicyGov Congress', description: lead, path: '', nav: 'Home', body });
+  return page(site, { title: `${opening} | SpicyGov Congress`, description: `${opening}. ${lead}`, path: '', nav: 'Home', body });
 }

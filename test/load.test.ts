@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { around, billsNamed, isRegistration, misnumbered, namesAnother, plainTitle, replaces, slip } from '../src/lobbying.ts';
-import { houseNeeds, bestSource, billsFrom, hearingsFrom, memberFrom, titlesOf, votesFrom, withoutTitle, meetingType, withoutMarks } from '../src/load.ts';
+import { houseNeeds, bestSource, billsFrom, hearingsFrom, memberFrom, namesOf, titlesOf, votesFrom, withoutTitle, meetingType, withoutMarks } from '../src/load.ts';
+
+import { listedByFirstName, nameThen, nameThenAndNow } from '../src/facts.ts';
 
 const TODAY = '2026-12-25';
 const NONE = { members: [], actions: [], cosponsors: [], versions: [], summaries: [], estimates: [] };
@@ -178,4 +180,93 @@ test('the bills tied to a bill are read once each, with how they are tied', () =
   const tie = (number: string, ...types: string[]): object => ({ bill_type: 'S', congress: '119', number, relationship_details: types.map((type) => ({ type, identifiedBy: 'CRS' })) });
   const [bill] = billsFrom({ ...NONE, bills: [{ ...BILL, related_bills: [tie('12', 'Related bill', 'Identical bill'), tie('9', 'Procedurally-related'), tie('7', 'Contained in public law', 'Identical bill'), tie('8', 'Related bill', 'Contained in public law'), { bill_type: 'HR', congress: '119', number: '7866' }, { number: '' }] }] }, 119, TODAY);
   assert.deepEqual(bill!.related, [{ id: '119-s-12', tie: 'same' }, { id: '119-s-9', tie: 'other' }, { id: '119-s-7', tie: 'same' }, { id: '119-s-8', tie: 'within' }]);
+});
+
+const PRINTED: Record<string, string> = { IH: 'Short Title(s) as Introduced', EH: 'Short Title(s) as Passed House', RFS: 'Short Titles from RFS (Referred to Senate) bill text', EAS: 'Short Title(s) from Engrossed Amendment Senate bill text', EAH: 'Short Title(s) from Engrossed Amendment House bill text', ES: 'Short Title(s) as Passed Senate', RS: 'Short Title(s) as Reported to Senate', ENR: 'Short Titles from ENR (Enrolled) bill text' };
+const renamed = (type: string, title: string, ...printed: [string, ...string[]][]) =>
+  ({ type: type.toLowerCase(), title, ...namesOf({ bill_type: type, title_history: printed.flatMap(([code, ...names]) => names.map((n) => ({ title: n, title_type: PRINTED[code] }))) }, title) });
+test('a vote keeps the name of the text it was on when the other chamber puts a different bill under the number', () => {
+  const health = 'Lower Health Care Premiums for All Americans Act';
+  const parks = { ...renamed('HR', 'America the Beautiful Act', ['ENR', 'America the Beautiful Act'], ['EAS', 'America the Beautiful Act'], ['EH', health], ['IH', health]), actions: [{ date: '2026-12-15', text: 'Passed/agreed to in Senate: Passed Senate with an amendment by Voice Vote.' }] };
+  assert.deepEqual(parks.earlierName, { name: health, when: 'when the House passed it' });
+  assert.equal(parks.replaced, true);
+  const on = (date: string, chamber: 'House' | 'Senate', question: string) => ({ date, chamber, question });
+  assert.equal(nameThen(parks, on('2025-12-17', 'House', 'On Passage')), health);
+  assert.equal(nameThenAndNow(parks, on('2025-12-17', 'House', 'On Motion to Recommit')), `${health} (now America the Beautiful Act)`);
+  for (const later of [on('2026-12-15', 'Senate', 'On Passage of the Bill'), on('2026-12-15', 'House', 'On Motion to Concur in the Senate Amendment'), on('2026-12-21', 'House', 'On Passage')]) assert.equal(nameThenAndNow(parks, later), 'America the Beautiful Act');
+  // A hearing has no question, only a day.
+  assert.equal(nameThen(parks, { date: '2025-12-16' }), health);
+});
+test('a bill still listed by its first name shows the other chamber’s name on that chamber’s votes', () => {
+  const access = 'Veterans Accessibility Advisory Committee Act of 2025';
+  const save = { ...renamed('S', access, ['EAH', 'Safeguard American Voter Eligibility Act', 'SAVE America Act'], ['ES', access], ['IH', access]), actions: [{ date: '2026-02-11', text: 'Passed/agreed to in House: On passage Passed by the Yeas and Nays: 218 - 213 (Roll no. 69).' }] };
+  assert.equal(save.earlierName, undefined);
+  assert.equal(save.nameIn?.House, 'SAVE America Act');
+  assert.equal(nameThenAndNow(save, { date: '2026-02-11', chamber: 'House', question: 'On Passage' }), `SAVE America Act (listed as ${access})`);
+  assert.equal(nameThen(save, { date: '2026-03-26', chamber: 'Senate', question: 'On the Cloture Motion' }), 'SAVE America Act');
+  assert.equal(nameThen(save, { date: '2025-12-01', chamber: 'Senate', question: 'On Passage of the Bill' }), access);
+});
+test('a year, a long form or a longer name of the same bill is not another name', () => {
+  assert.deepEqual(renamed('HR', 'NORRA of 2025', ['EH', 'No Rogue Rulings Act of 2025', 'NORRA of 2025'], ['IH', 'No Rogue Rulings Act']), { type: 'hr', title: 'NORRA of 2025' });
+  assert.deepEqual(renamed('HR', 'Pit River Land Transfer Act of 2026', ['EAS', 'Pit River Land Transfer Act of 2026'], ['EH', 'Pit River Land Transfer Act of 2025']), { type: 'hr', title: 'Pit River Land Transfer Act of 2026' });
+  // Renamed before any chamber voted: the old name helps people find it, and no vote carries it.
+  const boxed = renamed('HR', 'Federal Working Animal Protection Act', ['EH', 'Federal Working Animal Protection Act'], ['IH', 'BOWOW Act']);
+  assert.deepEqual([boxed.nameIn, boxed.earlierName, boxed.replaced], [undefined, { name: 'BOWOW Act', when: 'when it was introduced' }, undefined]);
+  // Only a long official title is on record as today's, so nothing shows that a name was dropped.
+  assert.deepEqual(renamed('HR', 'Making appropriations for national security', ['EH', 'National Security Appropriations Act, 2027']), { type: 'hr', title: 'Making appropriations for national security' });
+});
+test('a bill reused for a bigger one keeps its first name until the chambers swap the text', () => {
+  const [haiti, budget] = ['Haiti Development, Accountability, and Institutional Transparency Initiative Act', 'Consolidated Appropriations Act, 2022'];
+  const bill = { ...renamed('HR', budget, ['ENR', budget], ['EAH', budget], ['EAS', haiti], ['EH', haiti], ['IH', haiti]), actions: [
+    { date: '2022-03-10', text: 'Resolving differences -- Senate actions: Senate agreed to the House amendment to the Senate amendment to H.R. 2471 by Yea-Nay Vote. 68 - 31.' },
+    { date: '2022-03-09', text: 'Resolving differences -- House actions: On motion that the House agree with an amendment to the Senate amendment Agreed to by the Yeas and Nays: 260 - 171 (Roll no. 66).' },
+    { date: '2022-01-13', text: 'Passed/agreed to in Senate: Passed Senate with an amendment by Unanimous Consent.' },
+    { date: '2021-06-29', text: 'Passed/agreed to in House: On motion to suspend the rules and pass the bill, as amended Agreed to by the Yeas and Nays: (2/3 required): 319 - 105 (Roll no. 188).' },
+  ] };
+  const on = (date: string, chamber: 'House' | 'Senate', question: string) => nameThenAndNow(bill, { date, chamber, question });
+  assert.equal(on('2021-06-29', 'House', 'On Motion to Suspend the Rules and Pass, as Amended'), `${haiti} (now ${budget})`);
+  assert.equal(on('2022-03-09', 'House', 'On Motion to Concur in the Senate Amendment with an Amendment'), budget);
+  assert.equal(on('2022-03-10', 'Senate', 'On the Motion to Concur in the House Amendment to the Senate Amendment to H.R. 2471'), budget);
+  assert.equal(listedByFirstName(bill), false);
+});
+test('the second chamber votes on the first one’s bill until it passes its own version', () => {
+  const [short, long] = ['Continuing Appropriations and Extensions Act, 2026', 'Continuing Appropriations, Agriculture, Legislative Branch, Military Construction and Veterans Affairs, and Extensions Act, 2026'];
+  const bill = { ...renamed('HR', long, ['ENR', long], ['EAS', long], ['EH', short], ['IH', short]), actions: [{ date: '2025-11-10', text: 'Passed/agreed to in Senate: Passed Senate with an amendment by Yea-Nay Vote. 60 - 40.' }] };
+  const on = (date: string, question: string) => nameThen(bill, { date, chamber: 'Senate', question });
+  assert.deepEqual([on('2025-09-19', 'On Passage of the Bill'), on('2025-09-30', 'On the Cloture Motion'), on('2025-11-10', 'On Passage of the Bill')], [short, short, long]);
+});
+test('an answer from the other chamber the same day settles the name, and a motion only offered does not', () => {
+  const [trade, budget] = ['United States-Mexico Economic Partnership Act', 'Consolidated Appropriations Act, 2021'];
+  const bill = { ...renamed('HR', budget, ['ENR', budget], ['EAH', budget], ['EAS', trade], ['EH', trade], ['IH', trade]), actions: [
+    { date: '2020-12-21', text: 'Resolving differences -- House actions: On motion that the House agree with an amendment to the Senate amendment Agreed to by the Yeas and Nays: 327 - 85 (Roll no. 250).' },
+    { date: '2020-01-15', text: 'Passed/agreed to in Senate: Passed Senate with an amendment by Unanimous Consent.' },
+  ] };
+  const senate = { date: '2020-12-21', chamber: 'Senate' as const };
+  assert.equal(nameThen(bill, { ...senate, question: 'On the Cloture Motion' }), budget);
+  const [access, save] = ['Veterans Accessibility Advisory Committee Act of 2025', 'SAVE America Act'];
+  const offered = { ...renamed('S', access, ['EAH', save], ['ES', access], ['IH', access]), actions: [
+    { date: '2026-03-20', text: 'Motion by Senator Thune to concur in the House amendment to S. 1383 with an amendment (SA 4400) made in Senate.' },
+    { date: '2026-02-11', text: 'Passed/agreed to in House: On passage Passed by the Yeas and Nays: 218 - 213 (Roll no. 69).' },
+  ] };
+  assert.equal(nameThen(offered, { date: '2026-03-26', chamber: 'Senate', question: 'On the Cloture Motion' }), save);
+  assert.equal(nameThen(offered, { date: '2026-03-26', chamber: 'Senate', question: 'On the Motion to Concur in the House Amendment to S. 1383 with an Amendment' }), save);
+});
+test('a version answered with changes on the day it passed keeps its own name', () => {
+  const bill = { ...renamed('HR', 'Third Act', ['ENR', 'Third Act'], ['EAH', 'Third Act'], ['EAS', 'Second Act'], ['EH', 'First Act'], ['IH', 'First Act']), actions: [
+    { date: '2026-12-21', text: 'Resolving differences -- House actions: On motion that the House agree with an amendment to the Senate amendment Agreed to by the Yeas and Nays: 300 - 100 (Roll no. 9).' },
+    { date: '2026-12-21', text: 'Passed/agreed to in Senate: Passed Senate with an amendment by Yea-Nay Vote. 60 - 39.' },
+  ] };
+  const on = (question: string) => nameThen(bill, { date: '2026-12-21', chamber: 'Senate', question });
+  assert.deepEqual([on('On Passage of the Bill'), on('On the Motion to Concur in the House Amendment')], ['Second Act', 'Third Act']);
+});
+test('a rejected or recommitted conference report does not switch the bill name', () => {
+  const base = { ...renamed('HR', 'Third Act', ['ENR', 'Third Act'], ['EAH', 'Third Act'], ['EAS', 'Second Act'], ['EH', 'First Act'], ['IH', 'First Act']) };
+  const passed = { date: '2026-12-01', text: 'Passed/agreed to in Senate: Passed Senate with an amendment by Yea-Nay Vote. 60 - 39.' };
+  for (const action of [
+    'Conference report not agreed to in House by Yea-Nay Vote: 180 - 240 (Roll no. 12).',
+    'Motion to recommit the conference report agreed to in House.',
+  ]) {
+    const bill = { ...base, actions: [{ date: '2026-12-10', text: action }, passed] };
+    assert.equal(nameThen(bill, { date: '2026-12-12', chamber: 'Senate', question: 'On the Cloture Motion' }), 'Second Act', action);
+  }
 });

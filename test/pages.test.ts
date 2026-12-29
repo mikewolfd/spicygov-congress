@@ -9,10 +9,11 @@ import { html, safeUrl } from '../src/html.ts';
 import { billPage } from '../src/pages/bill.ts';
 import { findingPage } from '../src/pages/finding.ts';
 import { gaps, hearingPage } from '../src/pages/hearing.ts';
-import { featuredHearing, homePage } from '../src/pages/home.ts';
+import { featuredHearing, homePage, voteRows } from '../src/pages/home.ts';
 import { ballotIndex } from '../src/pages/lawmaker.ts';
 import { withLaw, type Site } from '../src/pages/layout.ts';
 import { carriedBy, guestsFirst, sameSubject, sameTitle, viewOf } from '../src/view.ts';
+import { record, search } from '../src/search.js';
 import { SiteWriter } from '../src/write.ts';
 import { defense, earlier, files, hearing, lending, nasa, records, votes } from './records.ts';
 
@@ -139,9 +140,9 @@ test('every public law number opens the law', () => {
   }
   assert.equal(withLaw('Became Private Law No: 118-1. <b>', {}).text, 'Became Private Law No: 118-1. &lt;b&gt;');
 });
-test('the home page goes from what Congress did to who it heard from, with totals near the end', () => {
+test('the home page opens on looking up a bill, then what moved, who was heard and which votes stood out, with totals near the end', () => {
   const home = read('index.html');
-  const at = ['data-search', 'id="yours"', 'id="bills"', 'id="findings"', 'id="hearings"', 'id="ask"', 'id="start"', 'id="earlier"'].map((s) => home.indexOf(s));
+  const at = ['data-search', 'id="yours"', 'id="bills"', 'id="hearings"', 'id="findings"', 'id="ask"', 'id="start"', 'id="earlier"'].map((s) => home.indexOf(s));
   assert.ok(at.every((n, i) => n > (at[i - 1] ?? 0)), at.join());
 });
 test('two records cannot take one address', () => assert.throws(() => writer.add(earlier), /Two pages/));
@@ -210,7 +211,7 @@ test('unsafe vote URLs are stripped from serialized JSON and never turned into l
   const castBody = makeNode('tbody');
   const olderBtn = makeNode('button');
   const foundNote = makeNode('p');
-  const ballotBox = makeNode('div', { dataset: { ballots: 'all' }, querySelector: () => null, querySelectorAll: () => [] });
+  const ballotBox = makeNode('div', { dataset: { ballots: 'all' }, querySelector: (s: string) => (s === 'input' ? Object.assign(makeNode('input'), { value: '' }) : null), querySelectorAll: () => [] });
   const listeners = new Map<string, () => void>();
   olderBtn.addEventListener = (_type, fn) => { listeners.set('older', fn); };
   const clientUrls = [...badUrls, validUrl];
@@ -231,6 +232,7 @@ test('unsafe vote URLs are stripped from serialized JSON and never turned into l
       getElementById: (id: string) => elements[`#${id}`] ?? null,
       createElement: (tag: string) => makeNode(tag),
     },
+    record, search,
     fetch: async () => ({ ok: true, json: async () => ballotRows }),
     URLSearchParams,
     location: { search: '', pathname: '/', hash: '' },
@@ -352,7 +354,7 @@ test('a summary of replaced text says so first, and a newer summary doesn’t', 
     const v = viewOf({ ...records, bills: [lending, files, b, defense] });
     return [billPage(site, v, v.bills.get(b.id)!), homePage(site, v)];
   };
-  const note = 'The Senate has since replaced the text, and we have no summary of the new version.';
+  const note = 'The Senate has since changed the text, and we have no summary of the new version.';
   for (const text of pagesOf({ ...nasa, replaced: true, summary })) {
     assert.ok(text.includes('What an earlier version did') && text.includes(note) && text.indexOf(note) < text.indexOf(summary.text));
   }
@@ -454,4 +456,236 @@ test('a held conferee meeting with no committee or witnesses omits an empty deta
   const page = billPage(site, view, lending);
   assert.match(page, /Conferees meeting<\/a><\/b><\/div><\/li>/);
   assert.doesNotMatch(page, /<span class="s">\.<\/span>/);
+});
+test('a related bill with exactly the same title counts when it got further, later', () => {
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  const passed = { ...defense, id: '119-s-5600', type: 's', number: 5600, title: nasa.title, related: [{ id: nasa.id, tie: 'other' as const }], actions: [{ date: '2025-06-01', text: 'Passed/agreed to in Senate: Passed Senate without amendment by Unanimous Consent.' }] };
+  const view = viewOf({ ...records, votes: [], bills: [passed, nasa] });
+  assert.equal(carriedBy(view, passed)?.bill.id, nasa.id);
+  const page = billPage(site, view, passed);
+  assert.match(page, /Same title, further along<\/dt><dd><a [^>]*>H\.R\. 7273<\/a> has the same title and got further: it went to the president[^<]*\. The texts may differ\./);
+  assert.ok(page.indexOf('Same title, further along') < page.indexOf('Where it stands'));
+  // Another title, or a bill the chambers left behind, is only related.
+  for (const b of [{ ...passed, title: 'Another Act' }, { ...passed, related: [] }]) {
+    assert.equal(carriedBy(viewOf({ ...records, votes: [], bills: [b, nasa] }), b), undefined);
+  }
+});
+test('a bill page says that no meeting is on record, and names one that was called off', () => {
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  const none = billPage(site, viewOf({ ...records, hearings: [] }), lending);
+  assert.match(none, /<h2>No record of<\/h2><ul class="plain"><li>Committee meetings that list this bill\./);
+  assert.doesNotMatch(none, /<h2>Committee meetings that list it/);
+  assert.ok(none.indexOf('<h2>How it got here') < none.indexOf('<h2>No record of<'));
+  assert.doesNotMatch(none, /called off/);
+  const off = { ...hearing, billIds: [lending.id], status: 'Canceled' };
+  const canceled = billPage(site, viewOf({ ...records, hearings: [off] }), lending);
+  assert.match(canceled, /<h2>Committee meetings that list it<\/h2><p class="s after">A meeting that listed it was called off: <a /);
+  assert.doesNotMatch(canceled, /Committee meetings that list this bill/);
+});
+test('a renamed bill says so first, and its old votes, meetings and lobbying don’t borrow the new name', () => {
+  const old = 'Lower Health Care Premiums for All Americans Act';
+  const passed = { ...votes[0]!, id: 'house-1-349', number: 349, date: '2025-12-17', question: 'On Passage', result: 'Passed', yes: 216, no: 211, required: '1/2', billId: '119-hr-6703' };
+  const parks = { ...lending, id: '119-hr-6703', number: 6703, title: 'America the Beautiful Act', replaced: true, nameIn: { House: old }, earlierName: { name: old, when: 'when the House passed it' }, summary: { text: 'It funds national parks.', date: '2026-12-15', version: 'Passed Senate' },
+    actions: [{ date: '2025-12-17', text: 'Passed/agreed to in House: On passage Passed by the Yeas and Nays: 216 - 211 (Roll no. 349).' }, { date: '2026-12-15', text: 'Passed/agreed to in Senate: Passed Senate with an amendment by Voice Vote.' }] };
+  const view = viewOf({ ...records, bills: [parks], votes: [passed], hearings: [{ ...hearing, date: '2025-12-16', billIds: [parks.id] }] });
+  const page = billPage(site, view, parks);
+  assert.ok(page.indexOf('Earlier name</dt>') > 0 && page.indexOf('Earlier name</dt>') < page.indexOf('What it does</dt>'));
+  assert.match(page, new RegExp(`Then called “${old}”`));
+  assert.match(page, new RegExp(`which has covered both “${old}” and “America the Beautiful Act”`));
+  const finding = findingPage(site, view, view.findings[0]!);
+  assert.match(finding, new RegExp(`<h1>The ${old} passed the House, 216 to 211</h1>`));
+  assert.match(finding, /America the Beautiful Act, H\.R\. 6703<\/a>\. At this vote it was called/);
+  assert.doesNotMatch(finding, /national parks/);
+  assert.match(finding, /What the bill said at the time\./);
+  assert.match(voteRows(site, view, [passed]).text, new RegExp(`${old} \\(H\\.R\\. 6703, now America the Beautiful Act\\)`));
+  assert.equal(ballotIndex(view, [passed])[0]![1], `${old} (now America the Beautiful Act)`);
+  assert.match(hearingPage(site, view, view.records.hearings[0]!), new RegExp(`Then called “${old}”`));
+});
+test('a hearing page follows a bill into the matching bill that moved, and names the witnesses at the top', () => {
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  const twin = { ...defense, id: '119-s-185', type: 's', number: 185, title: files.title, related: [{ id: files.id, tie: 'same' as const }], actions: [{ date: '2025-01-15', text: 'Read twice and referred to the Committee on the Judiciary.' }] };
+  const view = viewOf({ ...records, votes: [], bills: [twin, files] });
+  const page = hearingPage(site, view, { ...hearing, date: '2025-02-01', billIds: [twin.id] });
+  assert.match(page, /<h2>What happened to the bills since<\/h2>[^]*H\.R\. 185<\/a>, listed as identical to this one, got further: it became/);
+  // Nothing has moved since a later meeting.
+  assert.doesNotMatch(hearingPage(site, view, { ...hearing, date: '2026-12-23', billIds: [twin.id] }), /What happened to the bills since/);
+  const row = (n: number): string => /<dt>Witnesses<\/dt><dd>(.*?)<\/dd>/.exec(hearingPage(site, view, { ...hearing, billIds: [], witnesses: Array.from({ length: n }, (_, i) => ({ ...hearing.witnesses[0]!, name: `Person ${i + 1}` })) }))![1]!;
+  assert.equal(row(1), 'Person 1 is on the committee’s list.');
+  assert.equal(row(3), 'Person 1, Person 2 and Person 3 are on the committee’s list.');
+  assert.equal(row(9), 'Person 1, Person 2, Person 3, Person 4 and 5 more are on the committee’s list.');
+});
+test('the lobbying section gives the groups first, and the error rate only where it was measured', () => {
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  const lobbied = { ...lending, lobbying: { groups: 1, list: [{ client: 'Example Bankers', filings: 2, text: 'H.R. 7866', url: 'https://lda.senate.gov/x' }] } } as unknown as typeof lending;
+  const page = billPage(site, viewOf({ ...records, bills: [lobbied] }), lobbied);
+  assert.ok(page.indexOf('Example Bankers') < page.indexOf('A filing shows that a group lobbied'));
+  assert.match(page, /Of 300 we checked, 4 had the wrong number, so open a filing before you cite it\./);
+  const renamed = { ...lobbied, earlierName: { name: 'Old Act', when: 'when it was introduced' } };
+  const other = billPage(site, viewOf({ ...records, bills: [renamed] }), renamed);
+  assert.doesNotMatch(other, /Of 300/);
+  assert.match(other, /which has covered both “Old Act” and/);
+});
+test('a bill page gives the party totals of a vote on passing it', () => {
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  const v = records.votes.find((x) => x.billId === defense.id)!;
+  const splits = new Map([[v.id, [{ party: 'Republican', yes: 200, no: 4 }, { party: 'Democrat', yes: 5, no: 212 }]]]);
+  assert.match(billPage(site, viewOf({ ...records, splits }), defense), /Republicans: 200 yes, 4 no\. Democrats: 5 yes, 212 no\./);
+  assert.doesNotMatch(billPage(site, viewOf(records), defense), /Republicans:/);
+});
+test('an unfinished bill says when it expires, and one that both chambers agreed to does not', () => {
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  const page = (actions: { date: string; text: string }[]) => { const bill = { ...lending, actions }; return billPage(site, viewOf({ ...records, bills: [bill], votes: [] }), bill); };
+  const house = { date: '2026-12-01', text: 'Passed/agreed to in House: On passage Passed by voice vote.' };
+  assert.match(page([house]), /It expires if it isn’t finished by January 3, 2027\./);
+  assert.doesNotMatch(page([{ date: '2026-12-20', text: 'Passed/agreed to in Senate: Passed Senate without amendment by Unanimous Consent.' }, house]), /It expires if/);
+});
+test('a bill still listed by its first name names the other chamber’s version in its lobbying note', () => {
+  const access = 'Veterans Accessibility Advisory Committee Act of 2025';
+  const save = 'SAVE America Act';
+  const bill = {
+    ...lending, id: '119-s-1383', type: 's', number: 1383, title: access, replaced: true, nameIn: { House: save },
+    lobbying: { groups: 1, list: [{ client: 'Example Group', filings: 1, latest: '2026-03-01', text: 'S. 1383', url: 'https://lda.senate.gov/x' }] },
+    actions: [{ date: '2026-02-11', text: 'Passed/agreed to in House: On passage Passed by the Yeas and Nays: 218 - 213 (Roll no. 69).' }],
+  };
+  const page = billPage(site, viewOf({ ...records, bills: [bill], votes: [] }), bill);
+  assert.match(page, new RegExp(`Name in the House’s version</dt><dd>“${save}”`));
+  assert.match(page, new RegExp(`which has covered both “${save}” and “${access}”`));
+  assert.doesNotMatch(page, /Of 300/);
+  const signed = { ...bill, actions: [{ date: '2026-04-01', text: 'Signed by President.' }, ...bill.actions] };
+  assert.doesNotMatch(billPage(site, viewOf({ ...records, bills: [signed], votes: [] }), signed), /Name in the House’s version/);
+});
+test('certainty does not credit the rule check when the rule for passing had no data', () => {
+  const noHistoryFiles = { ...files, actions: files.actions.filter((a) => !/over veto/i.test(a.text)) };
+  const houseOverride = { ...votes[0]!, required: '' };
+  const senateOverride = { ...votes[1]!, required: '' };
+  const view = viewOf({ ...records, bills: [noHistoryFiles], votes: [houseOverride, senateOverride], ballots: new Map() });
+  const veto = view.findings.find((f) => f.kind === 'veto')!;
+  const htmlText = findingPage(site, view, veto);
+  assert.match(htmlText, /<h2>How sure are we\?<\/h2><p class="lead">The one check we could run agrees\.<\/p>/);
+  assert.doesNotMatch(htmlText, /fits the count and the rule for passing/);
+  const withRule = viewOf({ ...records, bills: [noHistoryFiles], votes: [votes[0]!, votes[1]!], ballots: new Map() });
+  assert.match(findingPage(site, withRule, withRule.findings.find((f) => f.kind === 'veto')!), /The result fits the count and the rule for passing\./);
+});
+test('lawmaker vote search scopes bill numbers by Congress and cancels pending filter switches on click', async () => {
+  interface FakeNode {
+    tag: string;
+    value: string;
+    textContent: string;
+    hidden: boolean;
+    dataset: Record<string, string>;
+    attrs: Record<string, string>;
+    children: (FakeNode | string)[];
+    append: (...items: (FakeNode | string)[]) => void;
+    replaceChildren: (...items: (FakeNode | string)[]) => void;
+    addEventListener: (type: string, fn: (event?: unknown) => void) => void;
+    setAttribute: (k: string, v: string) => void;
+    closest: (sel: string) => FakeNode | null;
+    querySelector?: (sel: string) => FakeNode | null;
+    querySelectorAll?: (sel: string) => FakeNode[];
+  }
+  const makeNode = (tag: string, props: Partial<FakeNode> = {}): FakeNode => {
+    const node: FakeNode = {
+      tag, value: '', textContent: '', hidden: false, dataset: {}, attrs: {}, children: [],
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = [...items]; },
+      addEventListener() {},
+      setAttribute(k, v) { this.attrs[k] = v; },
+      closest() { return null; },
+      ...props,
+    };
+    return node;
+  };
+  const listeners = new Map<string, ((event?: unknown) => void)[]>();
+  const listen = (node: FakeNode, key: string) => {
+    node.addEventListener = (type, fn) => {
+      const id = `${key}:${type}`;
+      listeners.set(id, [...(listeners.get(id) ?? []), fn]);
+    };
+  };
+  const castBody = makeNode('tbody');
+  const olderBtn = makeNode('button');
+  const foundNote = makeNode('p');
+  const input = makeNode('input');
+  const billsBtn = makeNode('button', { dataset: { show: 'bills' } });
+  const allBtn = makeNode('button', { dataset: { show: 'all' } });
+  const ballotBox = makeNode('div', {
+    dataset: { ballots: 'bills' },
+    querySelector: (s: string) => (s === 'input' ? input : null),
+    querySelectorAll: (s: string) => (s === '[data-show]' ? [billsBtn, allBtn] : []),
+  });
+  listen(olderBtn, 'older');
+  listen(input, 'input');
+  listen(ballotBox, 'ballots');
+
+  const elements: Record<string, unknown> = {
+    '.logo': { getAttribute: () => '/x/' },
+    '[data-ballots]': ballotBox,
+    '#ballots': { textContent: JSON.stringify({ 119: { House: 'YY' } }) },
+    '[data-cast]': castBody,
+    '[data-older]': olderBtn,
+    '[data-found]': foundNote,
+  };
+  const ballotRows = [
+    ['2026-12-20', 'American Lending Fairness Act', 'bills/119/hr7866/', 'On Passage', 'Passed', 220, 200, 'https://clerk.house.gov/1', 1],
+    ['2026-12-19', 'American Lending Fairness Act', 'bills/119/hr7866/', 'On Motion to Recommit', 'Failed', 200, 220, 'https://clerk.house.gov/2', 0],
+  ];
+  const timers = new Map<number, () => void>();
+  let nextTimer = 1;
+  const clientCode = readFileSync(new URL('../src/client.js', import.meta.url), 'utf8');
+  runInNewContext(clientCode, {
+    document: {
+      querySelector: (s: string) => elements[s] ?? null,
+      querySelectorAll: () => [],
+      getElementById: (id: string) => elements[`#${id}`] ?? null,
+      createElement: (tag: string) => makeNode(tag),
+    },
+    record, search,
+    fetch: async () => ({ ok: true, json: async () => ballotRows }),
+    URLSearchParams,
+    location: { search: '', pathname: '/', hash: '' },
+    history: { replaceState() {} },
+    matchMedia: () => ({ matches: false }),
+    requestAnimationFrame: () => {},
+    setTimeout: (fn: () => void) => { const id = nextTimer++; timers.set(id, fn); return id; },
+    clearTimeout: (id: number) => { timers.delete(id); },
+  });
+  const flush = async () => { await new Promise((resolve) => setImmediate(resolve)); };
+
+  // Searching an earlier Congress's bill number while viewing the 119th must not match 119th votes.
+  input.value = 'H.R. 7866 118';
+  for (const fn of listeners.get('input:input') ?? []) fn();
+  for (const fn of [...timers.values()]) { timers.clear(); fn(); }
+  await flush();
+  assert.equal(castBody.children.length, 0);
+  assert.match(foundNote.textContent, /No recorded vote matches that/);
+
+  input.value = 'H.R. 7866 119';
+  for (const fn of listeners.get('input:input') ?? []) fn();
+  for (const fn of [...timers.values()]) { timers.clear(); fn(); }
+  await flush();
+  assert.equal(castBody.children.length, 2);
+
+  // Clicking "On passing bills" within the debounce window must cancel the pending input timer and stay on bills.
+  input.value = '';
+  for (const fn of listeners.get('ballots:click') ?? []) fn({ target: { closest: () => billsBtn } });
+  await flush();
+  assert.equal(billsBtn.attrs['aria-pressed'], 'true');
+  input.value = 'lending';
+  for (const fn of listeners.get('input:input') ?? []) fn();
+  assert.equal(timers.size, 1);
+  for (const fn of listeners.get('ballots:click') ?? []) fn({ target: { closest: () => billsBtn } });
+  assert.equal(timers.size, 0);
+  await flush();
+  assert.equal(billsBtn.attrs['aria-pressed'], 'true');
+  assert.equal(allBtn.attrs['aria-pressed'], 'false');
+  assert.equal(castBody.children.length, 1);
+});
+test('rankOf keeps agreed-to-by-both-chambers bills at rank 2 and single-chamber tributes at rank 5', () => {
+  const clientCode = readFileSync(new URL('../src/client.js', import.meta.url), 'utf8');
+  const rankOf = runInNewContext(`${clientCode.slice(0, clientCode.indexOf('/** Wait for a pause'))}\nrankOf;`, {
+    document: { querySelector: () => ({ getAttribute: () => '/' }), createElement: () => ({ append() {} }) },
+  }) as (row: string[]) => number;
+  assert.equal(rankOf(['bills/119/hconres1/', 'Budget Resolution', 'Agreed to by both chambers', '2026-12-01', 'both', 'H.Con.Res. 1']), 2);
+  assert.equal(rankOf(['bills/119/hres1/', 'Honoring Someone', 'Agreed to in the House', '2026-12-01', 'one', 'H.Res. 1']), 5);
+  assert.equal(rankOf(['bills/119/sres1/', 'Honoring Someone', 'Agreed to in the Senate', '2026-12-01', 'one', 'S.Res. 1']), 5);
 });

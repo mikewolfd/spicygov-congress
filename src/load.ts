@@ -6,8 +6,9 @@ import { findLaws } from './laws.ts';
 import { findReports } from './reports.ts';
 import { lobbyingByBill, plainTitle } from './lobbying.ts';
 import { researchByBill } from './research.ts';
-import { ballotOf, hasSides, PARTY_NAME, seatIn, votesIn } from './lawmakers.ts';
-import type { Action, Ballot, Ballots, Bill, Chamber, Hearing, HearingDocument, Lawmaker, Member, Records, Term, TextVersion, Tie, Vote, VotingRecord, Witness } from './model.ts';
+import { ballotOf, hasSides, onBill, PARTY_NAME, seatIn, votesIn } from './lawmakers.ts';
+import { sameSubject, sameTitle } from './view.ts';
+import type { Action, Ballot, Ballots, Bill, Chamber, Hearing, HearingDocument, Lawmaker, Member, PartyVotes, Records, Term, TextVersion, Tie, Vote, VotingRecord, Witness } from './model.ts';
 
 type Struct = Record<string, unknown>;
 const text = (v: unknown): string => decode(String(v ?? '')).replace(/\s+/g, ' ').replace(/,(?:\s*,)+/g, ',').trim();
@@ -51,6 +52,50 @@ export function titlesOf(row: Row): { title: string; officialTitle?: string; rep
   return text(short?.title) ? { title: text(short!.title), officialTitle: title } : { title };
 }
 
+const BRANDED = (title: string): string => title.replace(/,? of (?:19|20)\d\d$/i, '');
+/** A chamber's first version of a bill. Changes to the other one's bill can be on record only as an engrossed amendment. */
+const PASSED_TEXT: Record<Chamber, RegExp> = { House: /passed house/i, Senate: /passed senate/i };
+const AMENDED_TEXT: Record<Chamber, RegExp> = { House: /engrossed amendment house/i, Senate: /engrossed amendment senate/i };
+/**
+ * The other names a bill has gone by. The record keeps a title for each printing, and one printing can hold a long and a short
+ * form of the same name, so a name counts as different only when no printing has it beside today's title.
+ */
+export function namesOf(row: Row, title: string, replaced = false): Pick<Bill, 'nameIn' | 'earlierName' | 'replaced'> {
+  const printings = new Map<string, string[]>();
+  for (const t of list(row.title_history)) {
+    const kind = text(t.title_type);
+    if (/short title/i.test(kind) && !/portion/i.test(kind) && text(t.title)) push(printings, kind, text(t.title));
+  }
+  const alike = (a: string, b: string): boolean => sameTitle(BRANDED(a), BRANDED(b));
+  const current = [title];
+  // A long form in one printing can stand beside a short form that another one holds alone.
+  for (let known = 0; known !== current.length;) {
+    known = current.length;
+    for (const names of printings.values()) if (names.some((n) => current.some((c) => alike(n, c)))) current.push(...names.filter((n) => !current.includes(n)));
+  }
+  // With no short name of today's to go by, the record can't say that an old one was dropped.
+  if (current.length === 1 && !replaced && ![...printings.values()].flat().includes(title)) return {};
+  const other = (pattern: RegExp): string | undefined => {
+    const held = [...printings].filter(([kind]) => pattern.test(kind)).map(([, names]) => names);
+    if (!held.length || held.some((names) => names.some((n) => current.includes(n)))) return undefined;
+    return [...held[0]!].sort((a, b) => a.length - b.length)[0];
+  };
+  const [first, second]: Chamber[] = text(row.bill_type).toLowerCase().startsWith('h') ? ['House', 'Senate'] : ['Senate', 'House'];
+  // The first chamber's own amendment comes later, as an answer to the second's, so it never names the first text.
+  const has = (pattern: RegExp): boolean => [...printings.keys()].some((kind) => pattern.test(kind));
+  const own = other(PASSED_TEXT[first!]);
+  const theirs = other(has(PASSED_TEXT[second!]) ? PASSED_TEXT[second!] : AMENDED_TEXT[second!]);
+  const start = other(/as introduced/i);
+  const passedByBoth = has(PASSED_TEXT[second!]) || has(AMENDED_TEXT[second!]);
+  const earlierName = own ? { name: own, when: `when the ${first} passed it` } : start && !sameSubject(start, title) ? { name: start, when: 'when it was introduced' } : undefined;
+  return {
+    ...(own || theirs ? { nameIn: { ...(own ? { [first!]: own } : {}), ...(theirs ? { [second!]: theirs } : {}) } } : {}),
+    ...(earlierName ? { earlierName } : {}),
+    // A new name alone can be only that. One about something else came with new text.
+    ...((own && passedByBoth && !sameSubject(own, title)) || (theirs && !sameSubject(theirs, title)) ? { replaced: true } : {}),
+  };
+}
+
 const TIES: readonly [RegExp, Tie][] = [[/^identical bill$/i, 'same'], [/^contained in public law$/i, 'within'], [/^public law contains the text$/i, 'holds']];
 
 /** The bills Congress.gov ties to this one, each once. Some records list the bill itself. */
@@ -74,8 +119,9 @@ export function billsFrom(t: Tables, congress: number, today: string): Bill[] {
     // Numbers held for the Speaker and the minority leader are not bills yet.
     if (/^reserved for the /i.test(text(row.title)) || (!introduced && !text(row.latest_action_text))) continue;
     const id = text(row.bill_id);
+    const titles = titlesOf(row);
     bills.set(id, {
-      id, congress, type: text(row.bill_type).toLowerCase(), number: Number(row.bill_number), ...titlesOf(row), introduced: introduced ?? '',
+      id, congress, type: text(row.bill_type).toLowerCase(), number: Number(row.bill_number), ...titles, ...namesOf(row, titles.title, titles.replaced), introduced: introduced ?? '',
       ...(row.sponsor_bioguide_id ? { sponsor: memberFrom(text(row.sponsor_bioguide_id), text(row.sponsor_full_name), official) } : {}),
       ...(some(row.policy_area) ? { policyArea: text(row.policy_area) } : {}),
       otherTitles: list(row.title_history).map((t) => text(t.title)).filter(Boolean),
@@ -434,6 +480,27 @@ export class BallotBox {
     });
   }
 
+  /** Party totals for these votes, left out where the names on record don't add up to the official count. */
+  splits(votes: readonly Vote[]): Map<string, PartyVotes> {
+    const out = new Map<string, PartyVotes>();
+    for (const v of votes) {
+      const at = this.#place.get(v.id)!;
+      const totals = new Map<string, { yes: number; no: number }>();
+      for (const { cast, party } of this.#seen.values()) {
+        const side = yesOrNo(cast[v.chamber]?.[at] ?? ' ');
+        if (!side) continue;
+        const own = party[v.chamber]![at]! || 'Not on record';
+        const total = totals.get(own) ?? { yes: 0, no: 0 };
+        total[side > 0 ? 'yes' : 'no'] += 1;
+        totals.set(own, total);
+      }
+      const split = [...totals].map(([party, t]) => ({ party, ...t })).sort((a, b) => b.yes + b.no - a.yes - a.no || a.party.localeCompare(b.party));
+      const sum = (k: 'yes' | 'no'): number => split.reduce((n, p) => n + p[k], 0);
+      if (split.length && sum('yes') === v.yes && sum('no') === v.no) out.set(v.id, split);
+    }
+    return out;
+  }
+
   records(): Map<string, VotingRecord> {
     const out = new Map([...this.#seen].map(([id, s]): [string, VotingRecord] => [id, { ballots: {}, parties: [...s.days].sort((a, b) => a[1].localeCompare(b[1])).map(([party]) => party) }]));
     for (const chamber of ['House', 'Senate'] as const) {
@@ -507,6 +574,8 @@ export async function loadRecords({ gov, archive, congress, newest, today, cache
   };
   const bills = billsFrom(tables, congress, today);
   const { laws, asked, waiting } = await findLaws(bills, today);
+  const renamed = bills.filter((b) => b.nameIn);
+  log(`${renamed.length} bills passed a chamber under another name than today's: ${renamed.map((b) => b.id).join(', ')}`);
   log(`${bills.length} bills, ${laws} public laws. Asked for the text of ${asked}${waiting.length ? `, and not out yet: ${waiting.join(', ')}` : ''}`);
   const committee = await findReports(bills, today);
   log(`${committee.reports} committee reports. Asked for the PDF of ${committee.asked}${committee.waiting.length ? `, and ${committee.waiting.length} not out yet` : ''}`);
@@ -534,6 +603,9 @@ export async function loadRecords({ gov, archive, congress, newest, today, cache
   const lawmakers = [...(congress === newest ? box.refresh(settled, congress) : settled), ...unlisted];
   if (unlisted.length) log(`On the roll but not on the member list: ${unlisted.map((m) => `${m.name} (${m.id})`).join(', ')}`);
   const voting = box.records();
+  const passing = votes.filter(onBill);
+  const splits = box.splits(passing);
+  log(`Party totals on ${splits.size} of ${passing.length} votes on passing a bill`);
   const named = (rows: Row[]): Row[] => rows.map((row) => ({ ...row, bioguide_id: box.idOf(row) }));
   const ballots = ballotsFrom(named(notableRows), members);
   log(`${votes.length} votes by ${voting.size} people, ${lawmakers.length} lawmakers`);
@@ -568,5 +640,5 @@ export async function loadRecords({ gov, archive, congress, newest, today, cache
   log(`${Object.keys(lobbying).length} bills with lobbying`);
 
   const asOf = [...votes.map((v) => v.date), ...bills.flatMap((b) => (b.actions[0] ? [b.actions[0].date] : []))].reduce((max, d) => (d > max ? d : max), '');
-  return { congress, ended, asOf, releases: [gov, archive].map((c) => ({ catalog: c.name, id: c.releaseId })), bills, votes, hearings, lawmakers, voting, ballots };
+  return { congress, ended, asOf, releases: [gov, archive].map((c) => ({ catalog: c.name, id: c.releaseId })), bills, votes, hearings, lawmakers, voting, ballots, splits };
 }

@@ -332,6 +332,8 @@ tr:target{background:#E6F0E8}
 .yours label,.ballots label{display:block;font-size:14px;font-weight:600}
 .ballots{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 24px;margin-top:20px}
 .ballots select{width:auto;min-height:44px;margin:6px 0 0}
+.ballots .grow{flex:1 1 280px}
+.ballots input{width:min(420px,100%);min-height:44px;margin:6px 0 0;padding:0 14px;background:#FFF;border:1px solid var(--ink);border-radius:2px;display:block}
 [data-found]{margin-top:12px}
 .cong{margin:28px 0 12px}
 .gone{margin-top:60px}

@@ -96,3 +96,10 @@ test('a delegate’s page says what they can’t vote on, and leaves out how to 
   assert.equal(votingText(chapter as never), 'No recorded votes. Delegates can’t vote on passing bills.');
   assert.equal(votingText({ ...chapter, term: { ...chapter.term, state: 'PR' } } as never), 'No recorded votes. The resident commissioner can’t vote on passing bills.');
 });
+test('party totals are given only when the names add up to the official count', () => {
+  const v = { ...votes.find((x) => x.id === 'house-2-366')!, yes: 2, no: 1 };
+  const box = new BallotBox([v]);
+  box.add([cast(v.id, 'R1', 'R', 'nay'), cast(v.id, 'D1', 'D', 'yea'), cast(v.id, 'D2', 'D', 'yea'), cast(v.id, 'D3', 'D', 'not_voting')]);
+  assert.deepEqual(box.splits([v]).get(v.id), [{ party: 'Democrat', yes: 2, no: 0 }, { party: 'Republican', yes: 0, no: 1 }]);
+  assert.equal(box.splits([{ ...v, yes: 3 }]).size, 0);
+});
