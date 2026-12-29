@@ -9,7 +9,7 @@ const states = (b: typeof lending) => of(b).steps.map((s) => s.state);
 test('a bill on the calendar is waiting for its own chamber', () => {
   assert.equal(of(lending).group, 'floor');
   assert.deepEqual(states(lending), ['done', 'waiting', 'ahead', 'ahead']);
-  assert.deepEqual(committeeTally(lending.actions), { yes: 31, no: 18, date: '2026-09-16', unbacked: false });
+  assert.deepEqual(committeeTally(lending.actions), { yes: 31, no: 18, date: '2026-09-16' });
 });
 test('a vetoed bill that became law is a law, not a stopped bill', () => {
   assert.equal(of(files).label, 'Law, over a veto');
@@ -309,6 +309,7 @@ test('what a chamber answers after both have passed a bill decides who must act 
   assert.equal(standingOf(steps('hr', ...apart), [no]).label, 'The chambers disagree');
   assert.match(standingOf(steps('hr', ['2026-04-05', 'Resolving differences -- House actions: On motion that the House agree to the Senate amendment Agreed to without objection.'], ...apart), [no]).sentence, /^Both chambers agreed on the text\./);
 });
+test('a count for sending a bill on without support is not an approval', () => assert.equal(committeeTally([{ date: '2026-02-01', text: 'Ordered to be Reported Unfavorably by the Yeas and Nays: 24 - 18.' }]), undefined));
 test('a measure is not sent somewhere it never goes', () => {
   const passed: [string, string] = ['2026-02-01', 'Passed/agreed to in House: On agreeing to the resolution Agreed to by the Yeas and Nays: 232 - 197 (Roll no. 17).'];
   const impeachment = standingOf({ ...steps('hres', passed), title: 'Impeaching Jane Doe, Secretary of Something, for high crimes and misdemeanors' });

@@ -145,11 +145,11 @@ const counted = (line: string): string => {
   return m ? `, ${m[1]} to ${m[2]}` : ' without a recorded vote';
 };
 
-/** A committee's own tally, such as "by the Yeas and Nays: 31 - 18". */
-export function committeeTally(actions: readonly Action[]): { yes: number; no: number; date: string; unbacked: boolean } | undefined {
+/** A committee's own tally in favor, such as "by the Yeas and Nays: 31 - 18". */
+export function committeeTally(actions: readonly Action[]): { yes: number; no: number; date: string } | undefined {
   for (const a of newestFirst(actions)) {
     const m = ORDERED.test(a.text) ? /yeas and nays:\s*(\d+)\s*[-–]\s*(\d+)/i.exec(a.text) : null;
-    if (m) return { yes: Number(m[1]), no: Number(m[2]), date: a.date, unbacked: UNBACKED.test(a.text) };
+    if (m) return UNBACKED.test(a.text) ? undefined : { yes: Number(m[1]), no: Number(m[2]), date: a.date };
   }
   return undefined;
 }
