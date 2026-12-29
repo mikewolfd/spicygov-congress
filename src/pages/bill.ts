@@ -62,7 +62,7 @@ const named = (site: Site, b: Bill): Html => (/^(?:to|providing|making|a (?:bill
 /** What became of this bill's text in another one, without the closing words about what that bill still needs. */
 export function carriedText(site: Site, view: View, bill: Bill, by: Related): Html {
   const full = view.standings.get(by.bill.id)!.sentence;
-  const then = `${full[0]!.toLowerCase()}${full.slice(1).replace(/\. [A-Z].*$/, '.')}`;
+  const then = `${full[0]!.toLowerCase()}${full.slice(1).replace(/(?<![A-Z])\. [A-Z].*$/, '.')}`;
   if (by.tie === 'same') return html`${billLink(site, by.bill)}, listed as identical to this one, got further: ${withLaw(then, by.bill)}`;
   if (by.tie === 'other') return html`${billLink(site, by.bill)} has the same title and got further: ${withLaw(then, by.bill)} The texts may differ.`;
   const alike = sameTitle(by.bill.title, bill.title);
@@ -107,8 +107,9 @@ export function billPage(site: Site, view: View, bill: Bill): string {
   ].filter((x) => x !== false);
 
   // Near the end of a Congress, a bill that isn't finished has days left, and nothing else on its page says so.
+  // One that both chambers agreed to, or may have, can still be signed after that, and the states can take years over an amendment.
   const { end } = congressYears(bill.congress);
-  const expires = canBeLaw(bill.id) && ['committee', 'floor', 'one', 'both'].includes(standing.group) && Date.parse(end) - Date.parse(view.records.asOf) < 120 * 86_400_000 && `It expires if it isn’t finished by ${longDate(end)}.`;
+  const expires = canBeLaw(bill.id) && ['committee', 'floor', 'one', 'both'].includes(standing.group) && !(standing.label === 'Agreed to by both chambers' || / If the second one changed/.test(standing.sentence)) && Date.parse(end) - Date.parse(view.records.asOf) < 120 * 86_400_000 && `It expires if it isn’t finished by ${longDate(end)}.`;
 
   const does = bill.summary
     ? html`${summaryText(bill, 700)} <span class="s">From Congress’s research service, for the version “${bill.summary.version || 'on record'}”${bill.summary.date && ` of ${longDate(bill.summary.date)}`}.${!staleSummary(bill) && bill.versions.some((v) => bill.summary!.date && v.date > bill.summary!.date && !SAME_TEXT.test(v.name)) ? ' A later version of the text exists.' : ''}</span>`
@@ -130,7 +131,7 @@ ${folded(hearings, 5, `Show all ${hearings.length} meetings`, (items) => html`<u
 })}</ul>`)}`}${calledOff.length > 0 && html`<p class="s after">${calledOff.length === 1 ? 'A meeting that listed it was' : 'Meetings that listed it were'} called off: ${calledOff.slice(0, 5).map((h, i) => html`${i > 0 && '; '}<a href="${site.base}${hearingPath(h)}">${h.title}</a>, ${shortDate(h.date)}`)}.</p>`}</section>`}
 ${bill.lobbying.groups > 0 && html`<section><h2>Who lobbied on it</h2><p class="lead">${plural(bill.lobbying.groups, 'group')} reported lobbying on this bill.${bill.lobbying.groups > bill.lobbying.list.length ? ` Here are the ${bill.lobbying.list.length} with the most filings.` : ''}${renamed && ` We match filings by the bill’s number, which has covered both “${newer ?? bill.earlierName!.name}” and “${bill.title}”.`}</p>
 ${folded(bill.lobbying.list, 6, `Show ${bill.lobbying.list.length - 6} more groups`, (items) => html`<table class="stk"><thead><tr><th>Group</th><th>Filings</th><th>What its latest filing says</th></tr></thead><tbody>${items.map((l) => html`<tr><td><span class="t">${l.client}</span></td><td class="nw">${plural(l.filings, 'filing')}</td><td>“<span class="no-words">${opening(l.text, 260)}</span>” ${out(l.url, 'Read the filing', 's')}</td></tr>`)}</tbody></table>`)}
-<p class="s after">A filing shows that a group lobbied, and rarely says which side it took.${bill.lobbying.groups > 1 ? ' A group that files under two names counts twice.' : ''} ${renamed ? 'Check the words quoted from each before you cite it.' : 'We match filings by the bill numbers in them. Of 300 we checked, 4 had the wrong number, so open a filing before you cite it.'}</p></section>`}
+<p class="s after">A filing shows that a group lobbied, and rarely says which side it took.${bill.lobbying.groups > 1 ? ' A group that files under two names counts twice.' : ''} ${renamed ? 'Check a filing’s own words before you cite it.' : 'We match filings by the bill numbers in them. Of 300 we checked, 4 had the wrong number, so open a filing before you cite it.'}</p></section>`}
 ${votes.length > 0 && html`<section><h2>Recorded votes</h2><p class="lead">Some steps pass without a recorded vote, so they aren’t in this list. <a href="${site.base}lawmakers/">Find your own lawmakers</a> to see how they voted.</p><ol class="tl">${votes.map((v) => html`<li id="vote-${v.id}"><span class="s">${shortDate(v.date)}</span><div><h3>${voteQuestion(v)}</h3>${nameThen(bill, v) !== bill.title && html`<p class="s">Then called “${nameThen(bill, v)}”.</p>`}${bar(v)}${partyLine(view, v)}<p class="soft">${v.chamber}. ${outcome(v)}. <span class="s">Official wording: “${v.question}. ${v.result}”</span></p>${out(v.url, 'Official vote record')}${findingOf(view, v) && html`<a class="lk" href="${site.base}${findingOf(view, v)!.path}">Why this vote stood out</a>`}</div><span class="v">${v.yes} to ${v.no}</span></li>`)}</ol></section>`}
 <section><h2>How it got here</h2>${tally && html`<p class="lead">The committee approved it ${tally.yes} to ${tally.no} on ${longDate(tally.date)}.</p>`}
 ${explained.length > 0 && html`<p class="lead">${explained.length > 1 ? 'Committees explain the bill in their written reports' : 'A committee explains the bill in its written report'}: ${reportLinks(explained)}.</p>`}${final.length > 0 && html`<p class="lead">Members from both chambers explain the version they agreed on: ${reportLinks(final)}.</p>`}

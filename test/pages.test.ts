@@ -530,3 +530,10 @@ test('a bill page gives the party totals of a vote on passing it', () => {
   assert.match(billPage(site, viewOf({ ...records, splits }), defense), /Republicans: 200 yes, 4 no\. Democrats: 5 yes, 212 no\./);
   assert.doesNotMatch(billPage(site, viewOf(records), defense), /Republicans:/);
 });
+test('an unfinished bill says when it expires, and one that both chambers agreed to does not', () => {
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  const page = (actions: { date: string; text: string }[]) => { const bill = { ...lending, actions }; return billPage(site, viewOf({ ...records, bills: [bill], votes: [] }), bill); };
+  const house = { date: '2026-12-01', text: 'Passed/agreed to in House: On passage Passed by voice vote.' };
+  assert.match(page([house]), /It expires if it isn’t finished by January 3, 2027\./);
+  assert.doesNotMatch(page([{ date: '2026-12-20', text: 'Passed/agreed to in Senate: Passed Senate without amendment by Unanimous Consent.' }, house]), /It expires if/);
+});

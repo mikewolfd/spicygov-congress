@@ -70,7 +70,7 @@ export const WORDS: readonly Word[] = [
   { id: 'joint-resolution', word: 'Joint resolution', find: 'joint resolution', means: 'Works like a bill and can become law. It is also how Congress proposes changes to the Constitution, which go to the states and not the president.' },
   { id: 'concurrent-resolution', word: 'Concurrent resolution', find: 'concurrent resolution', means: 'States a view or sets rules for both chambers. It doesn’t go to the president and isn’t a law.' },
   // Where it is printed
-  { id: 'congressional-record', word: 'CR', find: '\\bcr [hse]\\d+', means: 'A page of the Congressional Record, the daily printed account of what happens in the House and Senate.' },
+  { id: 'congressional-record', word: 'CR', find: '\\bcr [hse]\\d+', means: 'A page of the Congressional Record, Congress’s daily account. In the news, CR usually means a continuing resolution, a stopgap funding bill.' },
   { id: 'introductory-remarks', word: 'Sponsor introductory remarks', find: 'sponsor introductory remarks', means: 'What the sponsor said about the bill when introducing it, printed in the Congressional Record.' },
   { id: 'senate-hearing-number', word: 'S.Hrg.', find: '\\bs\\. ?hrg\\.', means: 'The number of the printed record of a Senate hearing.' },
   // Hearings and lobbying
