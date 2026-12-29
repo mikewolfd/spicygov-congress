@@ -28,7 +28,7 @@ function billRow(site: Site, view: View, h: Hearing): Html {
   const carried = (b: Bill): Html | false => {
     const by = carriedBy(view, b);
     // When it moved after the meeting, the section below tells the story.
-    return by !== undefined && (view.standings.get(by.bill.id)!.since > h.date ? html` <a href="${site.base}${billPath(by.bill)}">${billLabel(by.bill)}</a>, ${by.tie === 'same' ? 'listed as identical' : by.tie === 'other' ? 'with the same title' : 'which holds its text'}, got further.` : html` ${carriedText(site, view, b, by)}`);
+    return by !== undefined && (view.standings.get(by.bill.id)!.since > h.date ? html` <a href="${site.base}${billPath(by.bill)}">${billLabel(by.bill)}</a>, ${by.tie === 'same' ? 'listed as identical' : by.tie === 'other' ? 'with the same title' : 'listed as holding its text'}, got further.` : html` ${carriedText(site, view, b, by)}`);
   };
   const then = (b: Bill): string => {
     const name = nameThen(b, { date: h.date });

@@ -16,10 +16,15 @@ const isWebUrl = (u) => typeof u === 'string' && /^https?:\/\/[^\s\u0000-\u001f\
 
 /** Bills that got further come first. A resolution one chamber agrees to is often a tribute, and naming a post office is not what most searches want, so neither counts. */
 const FURTHEST = ['law', 'president', 'both', 'one', 'floor', 'stopped', 'committee'];
-const rankOf = (row) => (/^Agreed to/.test(row[2]) || /^(A bill )?to (designate|name|rename) /i.test(row[1]) ? 5 : FURTHEST.indexOf(/^Vetoed/.test(row[2]) ? 'president' : row[4]));
+const rankOf = (row) => (/^Agreed to in the /.test(row[2]) || /^(A bill )?to (designate|name|rename) /i.test(row[1]) ? 5 : FURTHEST.indexOf(/^Vetoed/.test(row[2]) ? 'president' : row[4]));
 
 /** Wait for a pause in typing: looking up the spelling of a half-typed word is slow on a phone. */
-const soon = (run) => { let timer; return () => { clearTimeout(timer); timer = setTimeout(run, 200); }; };
+const soon = (run) => {
+  let timer;
+  const schedule = () => { clearTimeout(timer); timer = setTimeout(run, 200); };
+  schedule.cancel = () => { clearTimeout(timer); };
+  return schedule;
+};
 
 const loaded = {};
 function load(kind, congress) {
@@ -346,7 +351,7 @@ if (ballots) {
   const votesOf = (c) => files[c] ??= Promise.all(Object.entries(cast[c]).map(async ([chamber, letters]) => {
     const response = await fetch(`${base}data/${c}/${chamber.toLowerCase()}-votes.json`);
     if (!response.ok) throw new Error(`votes: ${response.status}`);
-    return (await response.json()).flatMap((vote, i) => ((letters[i] ?? ' ') === ' ' ? [] : [record(vote[1], `${vote[3]} ${vote[9] ?? ''}`, { vote, letter: letters[i], number: vote[2].split('/')[2] })]));
+    return (await response.json()).flatMap((vote, i) => ((letters[i] ?? ' ') === ' ' ? [] : [record(vote[1], `${vote[3]} ${vote[9] ?? ''}`, { vote, letter: letters[i], congress: String(c), number: vote[2].split('/')[2] })]));
   })).then((parts) => parts.flat().sort((a, b) => b.vote[0].localeCompare(a.vote[0]))).catch((error) => { delete files[c]; throw error; });
   const SHOW = {
     bills: ({ vote }) => vote[8] === 1, all: () => true, missed: ({ letter }) => letter === 'M',
@@ -387,11 +392,12 @@ if (ballots) {
       if (mine === turn) found.textContent = 'The full record could not load. Check your connection and choose again.';
     }
   };
+  const later = soon(draw);
   ballots.hidden = false;
-  ballots.addEventListener('click', (event) => { const b = event.target.closest('[data-show]'); if (b) { kind = b.dataset.show; draw(); } });
-  congress?.addEventListener('change', draw);
+  ballots.addEventListener('click', (event) => { const b = event.target.closest('[data-show]'); if (b) { later.cancel(); kind = b.dataset.show; draw(); } });
+  congress?.addEventListener('change', () => { later.cancel(); draw(); });
   // Someone looking for a bill wants any vote on it, not only the one that passed it.
-  what.addEventListener('input', soon(() => { if (what.value.trim() && kind === 'bills') kind = 'all'; draw(); }));
+  what.addEventListener('input', () => { if (what.value.trim() && kind === 'bills') kind = 'all'; later(); });
   // The page opens on the newest few, before anything has loaded.
   older.hidden = false;
   older.addEventListener('click', () => (turn ? more() : draw()));

@@ -478,7 +478,9 @@ test('a bill page says that no meeting is on record, and names one that was call
   assert.ok(none.indexOf('<h2>How it got here') < none.indexOf('<h2>No record of<'));
   assert.doesNotMatch(none, /called off/);
   const off = { ...hearing, billIds: [lending.id], status: 'Canceled' };
-  assert.match(billPage(site, viewOf({ ...records, hearings: [off] }), lending), /<h2>Committee meetings that list it<\/h2><p class="s after">A meeting that listed it was called off: <a /);
+  const canceled = billPage(site, viewOf({ ...records, hearings: [off] }), lending);
+  assert.match(canceled, /<h2>Committee meetings that list it<\/h2><p class="s after">A meeting that listed it was called off: <a /);
+  assert.doesNotMatch(canceled, /Committee meetings that list this bill/);
 });
 test('a renamed bill says so first, and its old votes, meetings and lobbying don’t borrow the new name', () => {
   const old = 'Lower Health Care Premiums for All Americans Act';
@@ -536,4 +538,154 @@ test('an unfinished bill says when it expires, and one that both chambers agreed
   const house = { date: '2026-12-01', text: 'Passed/agreed to in House: On passage Passed by voice vote.' };
   assert.match(page([house]), /It expires if it isn’t finished by January 3, 2027\./);
   assert.doesNotMatch(page([{ date: '2026-12-20', text: 'Passed/agreed to in Senate: Passed Senate without amendment by Unanimous Consent.' }, house]), /It expires if/);
+});
+test('a bill still listed by its first name names the other chamber’s version in its lobbying note', () => {
+  const access = 'Veterans Accessibility Advisory Committee Act of 2025';
+  const save = 'SAVE America Act';
+  const bill = {
+    ...lending, id: '119-s-1383', type: 's', number: 1383, title: access, replaced: true, nameIn: { House: save },
+    lobbying: { groups: 1, list: [{ client: 'Example Group', filings: 1, latest: '2026-03-01', text: 'S. 1383', url: 'https://lda.senate.gov/x' }] },
+    actions: [{ date: '2026-02-11', text: 'Passed/agreed to in House: On passage Passed by the Yeas and Nays: 218 - 213 (Roll no. 69).' }],
+  };
+  const page = billPage(site, viewOf({ ...records, bills: [bill], votes: [] }), bill);
+  assert.match(page, new RegExp(`Name in the House’s version</dt><dd>“${save}”`));
+  assert.match(page, new RegExp(`which has covered both “${save}” and “${access}”`));
+  assert.doesNotMatch(page, /Of 300/);
+  const signed = { ...bill, actions: [{ date: '2026-04-01', text: 'Signed by President.' }, ...bill.actions] };
+  assert.doesNotMatch(billPage(site, viewOf({ ...records, bills: [signed], votes: [] }), signed), /Name in the House’s version/);
+});
+test('certainty does not credit the rule check when the rule for passing had no data', () => {
+  const noHistoryFiles = { ...files, actions: files.actions.filter((a) => !/over veto/i.test(a.text)) };
+  const houseOverride = { ...votes[0]!, required: '' };
+  const senateOverride = { ...votes[1]!, required: '' };
+  const view = viewOf({ ...records, bills: [noHistoryFiles], votes: [houseOverride, senateOverride], ballots: new Map() });
+  const veto = view.findings.find((f) => f.kind === 'veto')!;
+  const htmlText = findingPage(site, view, veto);
+  assert.match(htmlText, /<h2>How sure are we\?<\/h2><p class="lead">The one check we could run agrees\.<\/p>/);
+  assert.doesNotMatch(htmlText, /fits the count and the rule for passing/);
+  const withRule = viewOf({ ...records, bills: [noHistoryFiles], votes: [votes[0]!, votes[1]!], ballots: new Map() });
+  assert.match(findingPage(site, withRule, withRule.findings.find((f) => f.kind === 'veto')!), /The result fits the count and the rule for passing\./);
+});
+test('lawmaker vote search scopes bill numbers by Congress and cancels pending filter switches on click', async () => {
+  interface FakeNode {
+    tag: string;
+    value: string;
+    textContent: string;
+    hidden: boolean;
+    dataset: Record<string, string>;
+    attrs: Record<string, string>;
+    children: (FakeNode | string)[];
+    append: (...items: (FakeNode | string)[]) => void;
+    replaceChildren: (...items: (FakeNode | string)[]) => void;
+    addEventListener: (type: string, fn: (event?: unknown) => void) => void;
+    setAttribute: (k: string, v: string) => void;
+    closest: (sel: string) => FakeNode | null;
+    querySelector?: (sel: string) => FakeNode | null;
+    querySelectorAll?: (sel: string) => FakeNode[];
+  }
+  const makeNode = (tag: string, props: Partial<FakeNode> = {}): FakeNode => {
+    const node: FakeNode = {
+      tag, value: '', textContent: '', hidden: false, dataset: {}, attrs: {}, children: [],
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = [...items]; },
+      addEventListener() {},
+      setAttribute(k, v) { this.attrs[k] = v; },
+      closest() { return null; },
+      ...props,
+    };
+    return node;
+  };
+  const listeners = new Map<string, ((event?: unknown) => void)[]>();
+  const listen = (node: FakeNode, key: string) => {
+    node.addEventListener = (type, fn) => {
+      const id = `${key}:${type}`;
+      listeners.set(id, [...(listeners.get(id) ?? []), fn]);
+    };
+  };
+  const castBody = makeNode('tbody');
+  const olderBtn = makeNode('button');
+  const foundNote = makeNode('p');
+  const input = makeNode('input');
+  const billsBtn = makeNode('button', { dataset: { show: 'bills' } });
+  const allBtn = makeNode('button', { dataset: { show: 'all' } });
+  const ballotBox = makeNode('div', {
+    dataset: { ballots: 'bills' },
+    querySelector: (s: string) => (s === 'input' ? input : null),
+    querySelectorAll: (s: string) => (s === '[data-show]' ? [billsBtn, allBtn] : []),
+  });
+  listen(olderBtn, 'older');
+  listen(input, 'input');
+  listen(ballotBox, 'ballots');
+
+  const elements: Record<string, unknown> = {
+    '.logo': { getAttribute: () => '/x/' },
+    '[data-ballots]': ballotBox,
+    '#ballots': { textContent: JSON.stringify({ 119: { House: 'YY' } }) },
+    '[data-cast]': castBody,
+    '[data-older]': olderBtn,
+    '[data-found]': foundNote,
+  };
+  const ballotRows = [
+    ['2026-12-20', 'American Lending Fairness Act', 'bills/119/hr7866/', 'On Passage', 'Passed', 220, 200, 'https://clerk.house.gov/1', 1],
+    ['2026-12-19', 'American Lending Fairness Act', 'bills/119/hr7866/', 'On Motion to Recommit', 'Failed', 200, 220, 'https://clerk.house.gov/2', 0],
+  ];
+  const timers = new Map<number, () => void>();
+  let nextTimer = 1;
+  const clientCode = readFileSync(new URL('../src/client.js', import.meta.url), 'utf8');
+  runInNewContext(clientCode, {
+    document: {
+      querySelector: (s: string) => elements[s] ?? null,
+      querySelectorAll: () => [],
+      getElementById: (id: string) => elements[`#${id}`] ?? null,
+      createElement: (tag: string) => makeNode(tag),
+    },
+    record, search,
+    fetch: async () => ({ ok: true, json: async () => ballotRows }),
+    URLSearchParams,
+    location: { search: '', pathname: '/', hash: '' },
+    history: { replaceState() {} },
+    matchMedia: () => ({ matches: false }),
+    requestAnimationFrame: () => {},
+    setTimeout: (fn: () => void) => { const id = nextTimer++; timers.set(id, fn); return id; },
+    clearTimeout: (id: number) => { timers.delete(id); },
+  });
+  const flush = async () => { await new Promise((resolve) => setImmediate(resolve)); };
+
+  // Searching an earlier Congress's bill number while viewing the 119th must not match 119th votes.
+  input.value = 'H.R. 7866 118';
+  for (const fn of listeners.get('input:input') ?? []) fn();
+  for (const fn of [...timers.values()]) { timers.clear(); fn(); }
+  await flush();
+  assert.equal(castBody.children.length, 0);
+  assert.match(foundNote.textContent, /No recorded vote matches that/);
+
+  input.value = 'H.R. 7866 119';
+  for (const fn of listeners.get('input:input') ?? []) fn();
+  for (const fn of [...timers.values()]) { timers.clear(); fn(); }
+  await flush();
+  assert.equal(castBody.children.length, 2);
+
+  // Clicking "On passing bills" within the debounce window must cancel the pending input timer and stay on bills.
+  input.value = '';
+  for (const fn of listeners.get('ballots:click') ?? []) fn({ target: { closest: () => billsBtn } });
+  await flush();
+  assert.equal(billsBtn.attrs['aria-pressed'], 'true');
+  input.value = 'lending';
+  for (const fn of listeners.get('input:input') ?? []) fn();
+  assert.equal(timers.size, 1);
+  for (const fn of listeners.get('ballots:click') ?? []) fn({ target: { closest: () => billsBtn } });
+  assert.equal(timers.size, 0);
+  await flush();
+  assert.equal(billsBtn.attrs['aria-pressed'], 'true');
+  assert.equal(allBtn.attrs['aria-pressed'], 'false');
+  assert.equal(castBody.children.length, 1);
+});
+test('rankOf keeps agreed-to-by-both-chambers bills at rank 2 and single-chamber tributes at rank 5', () => {
+  const clientCode = readFileSync(new URL('../src/client.js', import.meta.url), 'utf8');
+  const rankOf = runInNewContext(`${clientCode.slice(0, clientCode.indexOf('/** Wait for a pause'))}\nrankOf;`, {
+    document: { querySelector: () => ({ getAttribute: () => '/' }), createElement: () => ({ append() {} }) },
+  }) as (row: string[]) => number;
+  assert.equal(rankOf(['bills/119/hconres1/', 'Budget Resolution', 'Agreed to by both chambers', '2026-12-01', 'both', 'H.Con.Res. 1']), 2);
+  assert.equal(rankOf(['bills/119/hres1/', 'Honoring Someone', 'Agreed to in the House', '2026-12-01', 'one', 'H.Res. 1']), 5);
+  assert.equal(rankOf(['bills/119/sres1/', 'Honoring Someone', 'Agreed to in the Senate', '2026-12-01', 'one', 'S.Res. 1']), 5);
 });

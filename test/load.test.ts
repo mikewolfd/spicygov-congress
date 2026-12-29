@@ -249,6 +249,7 @@ test('an answer from the other chamber the same day settles the name, and a moti
     { date: '2026-02-11', text: 'Passed/agreed to in House: On passage Passed by the Yeas and Nays: 218 - 213 (Roll no. 69).' },
   ] };
   assert.equal(nameThen(offered, { date: '2026-03-26', chamber: 'Senate', question: 'On the Cloture Motion' }), save);
+  assert.equal(nameThen(offered, { date: '2026-03-26', chamber: 'Senate', question: 'On the Motion to Concur in the House Amendment to S. 1383 with an Amendment' }), save);
 });
 test('a version answered with changes on the day it passed keeps its own name', () => {
   const bill = { ...renamed('HR', 'Third Act', ['ENR', 'Third Act'], ['EAH', 'Third Act'], ['EAS', 'Second Act'], ['EH', 'First Act'], ['IH', 'First Act']), actions: [
@@ -257,4 +258,15 @@ test('a version answered with changes on the day it passed keeps its own name', 
   ] };
   const on = (question: string) => nameThen(bill, { date: '2026-12-21', chamber: 'Senate', question });
   assert.deepEqual([on('On Passage of the Bill'), on('On the Motion to Concur in the House Amendment')], ['Second Act', 'Third Act']);
+});
+test('a rejected or recommitted conference report does not switch the bill name', () => {
+  const base = { ...renamed('HR', 'Third Act', ['ENR', 'Third Act'], ['EAH', 'Third Act'], ['EAS', 'Second Act'], ['EH', 'First Act'], ['IH', 'First Act']) };
+  const passed = { date: '2026-12-01', text: 'Passed/agreed to in Senate: Passed Senate with an amendment by Yea-Nay Vote. 60 - 39.' };
+  for (const action of [
+    'Conference report not agreed to in House by Yea-Nay Vote: 180 - 240 (Roll no. 12).',
+    'Motion to recommit the conference report agreed to in House.',
+  ]) {
+    const bill = { ...base, actions: [{ date: '2026-12-10', text: action }, passed] };
+    assert.equal(nameThen(bill, { date: '2026-12-12', chamber: 'Senate', question: 'On the Cloture Motion' }), 'Second Act', action);
+  }
 });

@@ -5,8 +5,8 @@ import { topicNamed } from '../topics.ts';
 import { findingOf, carriedBy, sameTitle, type Related, type View } from '../view.ts';
 import { askButton, BAR_KEY, bar, crumb, folded, lawmakerName, listPath, out, page, plural, rows, staleSummary, steps, summaryLabel, summaryText, topicPath, withLaw, type Site } from './layout.ts';
 
-const PARTY: Record<string, string> = { R: 'Republican', D: 'Democrat', I: 'Independent' };
-export const PARTY_PLURAL: Record<string, string> = { R: 'Republicans', D: 'Democrats', I: 'Independents' };
+const PARTY: Record<string, string> = { R: 'Republican', D: 'Democrat', I: 'Independent', L: 'Libertarian', ID: 'Independent' };
+export const PARTY_PLURAL: Record<string, string> = { R: 'Republicans', D: 'Democrats', I: 'Independents', L: 'Libertarians', ID: 'Independents' };
 
 export const memberText = (site: Site, view: View, m: Member): Html => {
   const place = [m.party, m.state].filter(Boolean).join('-');
@@ -95,7 +95,7 @@ export function billPage(site: Site, view: View, bill: Bill): string {
   const carrier = carriedBy(view, bill);
   const second = bill.type.startsWith('h') ? 'Senate' : 'House';
   // The name of a law is its final one, whatever the second chamber called its version.
-  const newer = listedByFirstName(bill) && !bill.law ? bill.nameIn![second] : undefined;
+  const newer = listedByFirstName(bill) && standing.group !== 'law' ? bill.nameIn![second] : undefined;
 
   // What we have comes first, always in the same order. What we don't have takes one line each, at the end.
   const renamed = bill.earlierName ?? newer;

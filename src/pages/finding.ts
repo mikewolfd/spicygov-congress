@@ -33,8 +33,8 @@ function certainty(view: View, f: Finding, bill?: Bill): Html {
   // When nothing disagrees, one line says what was compared, and the list is there for whoever wants it.
   if (!differ) {
     const all = (source: string): boolean => checks.filter((c) => c.source.endsWith(source)).length === f.votes.length && checks.every((c) => !c.source.endsWith(source) || c.verdict === 'agrees');
-    const [names, history] = [all('Each member’s own vote'), all('The bill’s history on Congress.gov')];
-    const line = names ? `The members’ names add up to the official count${history ? ', and Congress.gov agrees' : ''}.` : history ? `Congress.gov ${f.votes.some(tieBroken) ? 'agrees, with the vice president’s vote added' : 'gives the same count'}.` : 'The result fits the count and the rule for passing.';
+    const [names, history, rule] = [all('Each member’s own vote'), all('The bill’s history on Congress.gov'), all('The rule for passing')];
+    const line = names ? `The members’ names add up to the official count${history ? ', and Congress.gov agrees' : ''}.` : history ? `Congress.gov ${f.votes.some(tieBroken) ? 'agrees, with the vice president’s vote added' : 'gives the same count'}.` : rule ? 'The result fits the count and the rule for passing.' : agree === 1 ? 'The one check we could run agrees.' : `All ${agree} checks we could run agree.`;
     return html`<section><h2>How sure are we?</h2><p class="lead">${line}</p><details class="more"><summary>See each check</summary>${list}</details></section>`;
   }
   return html`<section><h2>How sure are we?</h2><p class="lead">One record can hold a mistake, so we check it where we can. ${agree > 0 && `${plural(agree, 'check')} ${agree === 1 ? 'agrees' : 'agree'}. `}${agree ? differ : plural(differ, 'check')} ${differ === 1 ? 'differs' : 'differ'}, so open the official record before you cite this.${none ? ` ${['', 'One', 'Two', 'Three', 'Four'][none] ?? none} had nothing to compare.` : ''}</p>

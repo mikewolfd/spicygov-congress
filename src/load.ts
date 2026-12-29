@@ -494,7 +494,7 @@ export class BallotBox {
         total[side > 0 ? 'yes' : 'no'] += 1;
         totals.set(own, total);
       }
-      const split = [...totals].map(([party, t]) => ({ party, ...t })).sort((a, b) => b.yes + b.no - a.yes - a.no);
+      const split = [...totals].map(([party, t]) => ({ party, ...t })).sort((a, b) => b.yes + b.no - a.yes - a.no || a.party.localeCompare(b.party));
       const sum = (k: 'yes' | 'no'): number => split.reduce((n, p) => n + p[k], 0);
       if (split.length && sum('yes') === v.yes && sum('no') === v.no) out.set(v.id, split);
     }
