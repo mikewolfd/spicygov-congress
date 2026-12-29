@@ -689,3 +689,14 @@ test('rankOf keeps agreed-to-by-both-chambers bills at rank 2 and single-chamber
   assert.equal(rankOf(['bills/119/hres1/', 'Honoring Someone', 'Agreed to in the House', '2026-12-01', 'one', 'H.Res. 1']), 5);
   assert.equal(rankOf(['bills/119/sres1/', 'Honoring Someone', 'Agreed to in the Senate', '2026-12-01', 'one', 'S.Res. 1']), 5);
 });
+test('logo visible text matches its aria-label and the votes search input has a placeholder', () => {
+  const home = read('index.html');
+  const logo = /<a class="logo"[^>]*aria-label="([^"]+)"[^>]*>([\s\S]*?)<\/a>/.exec(home);
+  assert.ok(logo, 'missing .logo link');
+  const visible = logo[2]!.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+  assert.equal(visible, 'SpicyGov Congress');
+  assert.ok(logo[1]!.toLowerCase().includes(visible.toLowerCase()), `${logo[1]} does not contain ${visible}`);
+  const votesHtml = read('votes/index.html');
+  const placeholder = /<input[^>]*data-find="allvotes"[^>]*>/.exec(votesHtml)?.[0].match(/placeholder="([^"]+)"/)?.[1];
+  assert.ok(placeholder && placeholder.trim().length > 0, 'missing /votes/ search placeholder');
+});
