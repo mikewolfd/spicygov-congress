@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
+import { longDate } from '../src/facts.ts';
 import { html, safeUrl } from '../src/html.ts';
 import { billPage } from '../src/pages/bill.ts';
 import { findingPage } from '../src/pages/finding.ts';
@@ -51,9 +52,33 @@ test('a hearing says what is missing and never that a listed witness did not spe
 });
 test('a hearing never lists something as missing that its page links to', () => {
   const coverage = { recording: 'unknown', documents: 'unknown' };
-  assert.deepEqual(gaps({ ...hearing, coverage }), ['A transcript. They often come out months later.']);
+  assert.deepEqual(gaps({ ...hearing, coverage }), ['A transcript. Many come out months later.']);
   assert.ok(gaps({ ...hearing, coverage, recordings: [] }).includes('A recording.'));
-  assert.ok(gaps({ ...hearing, recordings: [] }).includes('A link to the recording. One exists.'));
+  assert.ok(gaps({ ...hearing, recordings: [] }).includes('The recording. One exists, but we have no link to it.'));
+});
+test('a meeting that was called off, or is still ahead, says so first and lists nothing as missing', () => {
+  const bare = { ...hearing, date: '2026-12-10', witnesses: [], documents: [], recordings: [], coverage: {} };
+  const off = hearingPage(site, viewOf(records), { ...bare, status: 'Postponed' });
+  assert.ok(off.indexOf('Listed as postponed.') < off.indexOf('Was set for'));
+  assert.match(off, /<title>Postponed: /);
+  assert.match(off, /<meta name="description" content="Listed as postponed\. /);
+  assert.doesNotMatch(off, /Not in our records|transcript|0 witnesses|0 documents|No witnesses/);
+  assert.match(hearingPage(site, viewOf(records), { ...bare, date: '2026-12-30' }), /Set for a day after our newest records, which are from December 23, 2026\./);
+  const held = hearingPage(site, viewOf(records), bare);
+  assert.match(held, /No witnesses are on record\.[\s\S]*Not in our records/);
+  assert.doesNotMatch(held, /0 witnesses|0 documents/);
+});
+test('a vote that failed with more yes than no says how many it needed, and the list of votes that stood out says what it leaves out', () => {
+  const debate = { ...votes[0]!, id: 'senate-2-9', chamber: 'Senate' as const, number: 9, question: 'On the Cloture Motion', required: '3/5', yes: 52, no: 45, result: 'Cloture Motion Rejected' };
+  const text = homePage(site, viewOf({ ...records, votes: [debate] }));
+  assert.match(text, /Failed, needed 60</);
+  const list = read('findings/index.html');
+  assert.match(list, /Votes that stood out in this Congress/);
+  assert.match(list, /unusual, not always important/);
+  assert.match(list, /end debate aren’t counted/);
+  const nominee = read('findings/119/senate-2-334/index.html');
+  assert.match(nominee, /What happened<\/dt><dd>Rejected, 47 to 51\./);
+  assert.ok(nominee.indexOf('What happened next') < nominee.indexOf('How sure are we?'));
 });
 test('a bill page names its Congress for searchers, and lists as missing only what could be there', () => {
   assert.match(read('bills/118/hr7866/index.html'), /<title>An Earlier Lending Act \(H\.R\. 7866, 118th Congress\)[\s\S]*content="H\.R\. 7866, 118th Congress: /);
@@ -244,14 +269,14 @@ test('free-prose bill summaries and lobbying excerpts are wrapped in .no-words w
   assert.match(bill, /<li>Reported in House, Nov 24, 2026<\/li>/);
 
   const home = homePage(site, view);
-  assert.ok(home.includes(`<span class="no-words">${movingWithSummary.summary.text}</span> <span class="s">Official summary.</span>`));
+  assert.ok(home.includes(`<span class="no-words">${movingWithSummary.summary.text}</span> <span class="s">Official summary of the ${longDate(movingWithSummary.summary.date)} version.</span>`));
   const homeWrapped = [...home.matchAll(/<span class="no-words">([\s\S]*?)<\/span>/g)].map((m) => m[1]);
   assert.deepEqual(homeWrapped, [movingWithSummary.summary.text]);
 
   const veto = view.findings.find((f) => f.kind === 'veto');
   assert.ok(veto);
   const finding = findingPage(site, view, veto);
-  assert.ok(finding.includes(`<span class="no-words">${movingWithSummary.summary.text}</span> <span class="s">Official summary.</span>`));
+  assert.ok(finding.includes(`<span class="no-words">${movingWithSummary.summary.text}</span> <span class="s">Official summary of the ${longDate(movingWithSummary.summary.date)} version.</span>`));
   const findingWrapped = [...finding.matchAll(/<span class="no-words">([\s\S]*?)<\/span>/g)].map((m) => m[1]);
   assert.deepEqual(findingWrapped, [movingWithSummary.summary.text]);
 

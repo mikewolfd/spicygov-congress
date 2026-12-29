@@ -35,13 +35,13 @@ export function share(part: number, whole: number): string {
 const SOURCES: [part: string, from: string, by: string, url: string][] = [
   ['Bills, sponsors and official steps', 'Congress.gov, run by the Library of Congress. The offices of the House and Senate supply the records.', 'Congress.gov', 'https://www.congress.gov/'],
   ['Summaries of bills', 'The Congressional Research Service, which works for Congress and takes no side. We show the start of its summary and don’t rewrite it.', 'About its summaries', 'https://www.congress.gov/help/bill-summaries'],
-  ['Recorded votes', 'The Clerk of the House and the Senate’s own vote records.', 'House votes', 'https://clerk.house.gov/Votes'],
+  ['Recorded votes', 'The House Clerk’s and the Senate’s own vote records.', 'House votes', 'https://clerk.house.gov/Votes'],
   ['Hearings, witnesses and documents', 'The committees’ own notices and files, mostly through the House’s document library, Congress.gov and GovInfo. Some come from Senate committees’ own sites.', 'House committee documents', 'https://docs.house.gov/'],
   ['Recordings', 'YouTube and the Senate’s website.', '', ''],
   ['ZIP codes and districts', 'Lists from the Census Bureau and the housing department, joined by Data and Democracy, a sister site.', 'How it joins them', 'https://github.com/civictechdc/dad_data/blob/main/site/scripts/match_districts.py'],
   ['Lobbying', 'The reports lobbyists must file with Congress every three months.', 'Lobbying filings', 'https://lda.senate.gov/'],
   ['Cost estimates', 'The Congressional Budget Office, which works for Congress and takes no side.', 'CBO', 'https://www.cbo.gov/cost-estimates'],
-  ['Research reports', 'The Congressional Research Service. A bill’s page lists a report only when its title names the bill or its text does at least four times, because most reports mention many bills in passing.', 'All its reports', 'https://www.congress.gov/crs-products'],
+  ['Research reports', 'The Congressional Research Service. A bill’s page lists a report only when the report’s title names the bill, or its text names it at least four times, because most reports mention many bills in passing.', 'All its reports', 'https://www.congress.gov/crs-products'],
 ];
 
 const RULES: [what: string, how: string, wrong: string][] = [
@@ -50,9 +50,9 @@ const RULES: [what: string, how: string, wrong: string][] = [
   ['How many votes were needed', 'The Senate’s records state the rule for each vote. The House Clerk labels votes that need two-thirds or three-fifths, and when it leaves that blank we work it out from the question and description.', 'We show no number when neither the Clerk’s label nor the question settles it.'],
   ['What kind of meeting it was', 'We use the kind that the House or Senate states. Until April 2026 the Senate stated none, so for older meetings we read the title.', 'When neither says, we call it only a meeting.'],
   ['Which hearings go with a bill', 'We link the two only when the meeting’s record lists the bill.', 'A listed bill may never have come up, and a few were introduced only after the meeting. A hearing on the same subject that doesn’t list the bill isn’t linked.'],
-  ['Which recording goes with a meeting', 'Most links come from the meeting’s own record. The archive matches the rest, about one in four of the YouTube links, to a meeting itself.', 'A video could be matched to the wrong meeting. Check its title and date.'],
+  ['Which recording goes with a meeting', 'Most links come from the meeting’s own record. The archive makes the other matches, about one in four of the YouTube links.', 'A video could be matched to the wrong meeting. Check its title and date.'],
   ['Who lobbied on a bill', 'Filings describe bills in free text, so we look for bill numbers in it. We try to leave out a number when the words around it point to another bill or an earlier Congress.', 'This is our least certain match. On December 25 and 27, 2026, we read 300 of the matches, picked at random, and 4 were wrong. In all 4, the filing gave the wrong number for the bill it meant. We have removed about 650 matches with that kind of mistake or an old bill number, but some remain. We also miss some, such as a filing that uses a nickname. Open the filing before you cite it.'],
-  ['Which votes stood out', 'Fixed rules look only at the count and the kind of vote: overridden vetoes, rejected nominees, very close votes, and votes that failed with a majority in favor.', 'A vote can matter a great deal and fit none of the rules, so don’t read the list as the most important votes.'],
+  ['Which votes stood out', 'Fixed rules look only at the count and the kind of vote: overridden vetoes, rejected nominees, and votes on passage that were very close or failed with a majority in favor. Senate votes to end debate aren’t counted.', 'A vote can matter a great deal and fit none of the rules, so don’t read the list as the most important votes.'],
   ['A matching bill', 'Congress’s research service lists bills with identical text, and bills whose text went into a law. A bill’s page says when one of those passed a chamber or became law.', 'A bill can be emptied and filled with something else after it was listed, and resolutions are often listed for another year or event. We show those only as related.'],
   ['A bill’s topic', 'Congress’s research service gives each bill one main topic. A topic page finds meetings, votes and lobbying through its bills.', 'A bill about two things has only one topic, and a hearing that lists no bill has none.'],
   ['Which lawmakers go with a ZIP code', 'We use the district lines that today’s representatives were elected on. The percentages count the homes in each part of the ZIP code in 2020, or its land where it had no homes.', 'A ZIP code is a mail route, so it can cross district lines, and one with only post office boxes may have no district we can name. Your street address settles it.'],
@@ -63,10 +63,10 @@ const RULES: [what: string, how: string, wrong: string][] = [
 const LIMITS: [title: string, text: string][] = [
   ['A missing record doesn’t mean it never happened', '“Not in our records” means that we don’t have it. It may exist elsewhere, or come out later. Hearing transcripts often take months.'],
   ['A witness list isn’t proof of who spoke', 'It shows who the committee expected. People drop out, and others are added on the day.'],
-  ['Many decisions leave no list of names', 'Bills often pass by voice vote or because nobody objects. For votes in committee, we show the total when the official steps give one, but not how each member voted.'],
+  ['Many decisions leave no list of names', 'Bills often pass by voice vote or because nobody objects. For votes in committee, we show the total when we have one, and link the committee’s vote sheet when there is one.'],
   ['A lobbying filing doesn’t show a side, or a price', 'It says a group lobbied on a bill, rarely whether it was for or against. The money it reports covers everything in the filing, so we don’t put an amount on any one bill.'],
   ['Records show what happened, not why', 'A hearing before a vote, or a filing before a change, doesn’t mean that one caused the other.'],
-  ['We don’t show what’s coming up', 'We have no schedule of floor votes, so a page never says when a bill will come to a vote.'],
+  ['We don’t know when a bill will get a vote', 'We have no schedule of floor votes.'],
 ];
 
 const REPO = 'https://github.com/mikewolfd/spicygov-congress';
