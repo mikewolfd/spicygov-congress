@@ -31,8 +31,10 @@ npm run bundle          # part of the site in one file, to pass to a reviewer
 | `src/load.ts`, `src/lobbying.ts` | Turn the tables into the one shape in `src/model.ts` |
 | `src/lawmakers.ts` | Who held which seat, how they voted and what they introduced |
 | `src/facts.ts` | What the pages say about a record, such as where a bill stands |
+| `src/reports.ts` | Finds the reports committees wrote about a bill in its official steps |
 | `src/topics.ts` | Congress's 32 topics, what each covers, and the records that belong to each |
 | `src/findings.ts` | Picks the votes that stood out, by fixed rules. Each finding rests on its own votes alone, so its page keeps its address in every later build |
+| `src/research.ts` | Picks the research reports that really discuss a bill, out of all that mention one |
 | `src/pages/` | The pages. `src/client.js` adds search, filters and pickers |
 | `src/ask.js` | “Ask AI about this bill”: writes a message from the facts on the page, to paste into an AI app |
 | `src/pages/ai.ts` | `llms.txt`, the guide for AI tools, and the CSV tables in `data/` |

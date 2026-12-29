@@ -55,15 +55,15 @@
   }
 
   /** Long parts lose web addresses first, then lines, and say so. Chat apps limit how much can be pasted. */
-  const [WITH_LINKS, MOST] = [3000, 4500];
-  function write({ heading, lines }) {
+  const [WITH_LINKS, MOST, WHOLE] = [3000, 4500, 20_000];
+  function write({ heading, lines }, most) {
     const kept = [];
     let size = 0;
     for (const { full, bare } of lines) {
-      let line = size + full.length <= WITH_LINKS ? full : bare;
-      if (size + line.length > MOST) {
+      let line = size + full.length <= Math.min(WITH_LINKS, most) ? full : bare;
+      if (size + line.length > most) {
         if (kept.length) break;
-        line = `${line.slice(0, line.lastIndexOf(' ', MOST))}… (cut short here)`;
+        line = `${line.slice(0, line.lastIndexOf(' ', most))}… (cut short here)`;
       }
       kept.push(line);
       size += line.length;
@@ -71,6 +71,14 @@
     const left = lines.length - kept.length;
     if (left) kept.push(`(${left} more ${left === 1 ? 'line is' : 'lines are'} on the page and not in this message.)`);
     return `${heading && `## ${heading}\n`}${kept.join('\n')}`;
+  }
+
+  /** The whole record. A page with many long parts gives each of them less room, and short parts stay whole. */
+  function record(parts) {
+    for (let most = MOST; ; most -= 250) {
+      const text = parts.map((p) => write(p, most)).join('\n\n');
+      if (text.length <= WHOLE || most <= 500) return text;
+    }
   }
 
   const KINDS = {
@@ -110,7 +118,7 @@ ${kind.rules.map((r) => `- ${r}\n`).join('')}- The record is copied from public 
 
 The public record, from ${home}
 
-${partsOf(main).map(write).join('\n\n')}
+${record(partsOf(main))}
 
 To look up other bills, hearings and votes, start with ${new URL(`${root}llms.txt`, home)}
 

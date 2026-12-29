@@ -1,7 +1,8 @@
 import { billLabel, billPath, hearingPath, longDate, ordinal, shortDate, wasHeld } from '../facts.ts';
 import { html, safeUrl, type Html } from '../html.ts';
-import type { Hearing, Witness } from '../model.ts';
-import { guestsFirst, roleOf, type View } from '../view.ts';
+import type { Bill, Hearing, Witness } from '../model.ts';
+import { carriedBy, guestsFirst, roleOf, type View } from '../view.ts';
+import { carriedText } from './bill.ts';
 import { askButton, crumb, folded, lawmakerName, listPath, out, page, plural, rows, withLaw, type Site } from './layout.ts';
 
 export const isHearing = (h: Hearing): boolean => /hearing/i.test(h.type);
@@ -24,7 +25,11 @@ export function gaps(h: Hearing): string[] {
 
 function billRow(site: Site, view: View, h: Hearing): Html {
   const linked = h.billIds.map((id) => view.bills.get(id)).filter((b) => b !== undefined);
-  return folded(linked, 6, `Show all ${linked.length} bills`, (items) => html`<ul class="plain">${items.map((b) => html`<li><a href="${site.base}${billPath(b)}">${b.title}, ${billLabel(b)}</a>. ${withLaw(view.standings.get(b.id)!.sentence, b)}</li>`)}</ul>`);
+  const carried = (b: Bill): Html | false => {
+    const by = carriedBy(view, b);
+    return by !== undefined && html` ${carriedText(site, view, b, by)}`;
+  };
+  return folded(linked, 6, `Show all ${linked.length} bills`, (items) => html`<ul class="plain">${items.map((b) => html`<li><a href="${site.base}${billPath(b)}">${b.title}, ${billLabel(b)}</a>. ${withLaw(view.standings.get(b.id)!.sentence, b)}${carried(b)}</li>`)}</ul>`);
 }
 
 export function hearingPage(site: Site, view: View, h: Hearing): string {
