@@ -19,8 +19,15 @@ test('committee reports are read from the official steps, each once', () => {
     ['Senate Report 119-62', '2026-08-01', 'https://www.congress.gov/119/crpt/srpt62/CRPT-119srpt62.pdf'],
   ]);
 });
+test('the report on a final version is told apart from a committee’s', () => {
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  const bill = { ...files, actions: [...files.actions, { date: '2026-12-10', text: 'Conference report H. Rept. 119-990 filed.' }] };
+  const page = billPage(site, viewOf(records), bill);
+  assert.match(page, /Members from both chambers explain the version they agreed on: <a [^>]*>House Report 119-990<\/a>/);
+  assert.doesNotMatch(page, /written report/);
+});
 test('a bill links the report its committee wrote', () => {
   const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
-  assert.match(billPage(site, viewOf(records), lending), /A committee explains the bill in its written report: <a class="" href="https:\/\/www\.congress\.gov\/119\/crpt\/hrpt893\/CRPT-119hrpt893\.pdf">House Report 119-893<\/a> \(Nov 24, 2026\)\./);
+  assert.match(billPage(site, viewOf(records), lending), /Read the text<\/a>, or <a [^>]*CRPT-119hrpt893\.pdf">the committee’s explanation<\/a>[^]*A committee explains the bill in its written report: <a class="" href="https:\/\/www\.congress\.gov\/119\/crpt\/hrpt893\/CRPT-119hrpt893\.pdf">House Report 119-893<\/a> \(Nov 24, 2026\)\./);
   assert.doesNotMatch(billPage(site, viewOf(records), files), /written report/);
 });
