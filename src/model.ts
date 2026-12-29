@@ -122,6 +122,8 @@ export interface Lawmaker { id: string; name: string; lastName: string; nickname
  * O anything else, and a space when they had no part in it. A small letter went against most of their party that day.
  */
 export type Ballots = Partial<Record<Chamber, string>>;
+/** How each party voted on one measure, the larger party first. */
+export type PartyVotes = { party: string; yes: number; no: number }[];
 export interface VotingRecord { ballots: Ballots; /** As the votes state it, the earliest first. */ parties: string[]; }
 
 export interface Records {
@@ -139,4 +141,6 @@ export interface Records {
   voting: ReadonlyMap<string, VotingRecord>;
   /** How each member voted, for the votes that stood out, by vote id. */
   ballots: ReadonlyMap<string, Ballot[]>;
+  /** Party totals for votes on passing a bill, by vote id. */
+  splits?: ReadonlyMap<string, PartyVotes>;
 }

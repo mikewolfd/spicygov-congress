@@ -39,7 +39,7 @@ export function voting(c: Chapter): string {
 }
 
 /** What the script needs to show any vote: the same for everyone who voted. */
-export type VoteRow = [date: string, title: string, path: string, question: string, outcome: string, yes: number, no: number, url: string, onBill: 0 | 1];
+export type VoteRow = [date: string, title: string, path: string, question: string, outcome: string, yes: number, no: number, url: string, onBill: 0 | 1, topic: string];
 const titleOf = (view: View, v: Vote): { title: string; path: string; question: string } => {
   const bill = v.billId ? view.bills.get(v.billId) : undefined;
   const question = voteQuestion(v);
@@ -48,7 +48,7 @@ const titleOf = (view: View, v: Vote): { title: string; path: string; question: 
 };
 export const ballotIndex = (view: View, votes: readonly Vote[]): VoteRow[] => votes.map((v) => {
   const { title, path, question } = titleOf(view, v);
-  return [v.date, title, path, question, outcome(v), v.yes, v.no, safeUrl(v.url) ?? '', onBill(v) ? 1 : 0];
+  return [v.date, title, path, question, outcome(v), v.yes, v.no, safeUrl(v.url) ?? '', onBill(v) ? 1 : 0, (v.billId && view.bills.get(v.billId)?.policyArea) || ''];
 });
 
 /** Rows of a chapter's table, written while the bills are at hand. */
@@ -82,7 +82,7 @@ ${rows(['Time in office', tenure(m, seatedOn(site.current, site.asOf))], [`Intro
 <div class="rule"><div class="k pg"><div>
 <section id="votes"><h2>How they voted</h2>${shown
     ? html`<p class="lead">The newest come first${voted.length > 1 || (shown === now && !shown.ended) ? '' : `, from the ${ordinal(shown.congress)} Congress`}. A vote shows what a lawmaker did, not why.</p>
-<div data-ballots="${bills ? 'bills' : 'all'}" hidden><div class="ballots">${voted.length > 1 ? html`<div><label for="in">Congress</label><select id="in">${voted.map((c) => html`<option value="${c.congress}">${ordinal(c.congress)}, ${yearsOf(c.congress)}</option>`)}</select></div>` : ''}<div class="pills" role="group" aria-label="Show">${[...(bills ? [['bills', 'On passing bills']] : []), ['all', 'Every vote'], ...(voted.some((c) => ownParty(c.parties) && !isDelegate(c.term)) ? [['split', 'Against most of the party']] : []), ['missed', 'Missed']].map(([k, t], i) => html`<button type="button" aria-pressed="${i ? 'false' : 'true'}" data-show="${k}">${t}</button>`)}</div></div><p class="s" data-found aria-live="polite"></p></div>
+<div data-ballots="${bills ? 'bills' : 'all'}" hidden><div class="ballots"><div class="grow"><label for="what">Find a bill or subject</label><input id="what" type="search" autocomplete="off"></div>${voted.length > 1 ? html`<div><label for="in">Congress</label><select id="in">${voted.map((c) => html`<option value="${c.congress}">${ordinal(c.congress)}, ${yearsOf(c.congress)}</option>`)}</select></div>` : ''}<div class="pills" role="group" aria-label="Show">${[...(bills ? [['bills', 'On passing bills']] : []), ['all', 'Every vote'], ...(voted.some((c) => ownParty(c.parties) && !isDelegate(c.term)) ? [['split', 'Against most of the party']] : []), ['missed', 'Missed']].map(([k, t], i) => html`<button type="button" aria-pressed="${i ? 'false' : 'true'}" data-show="${k}">${t}</button>`)}</div></div><p class="s" data-found aria-live="polite"></p></div>
 <table class="stk"><thead><tr><th>Date</th><th>What they voted on</th><th>Their vote</th><th>Result</th></tr></thead><tbody data-cast>${shown.castRows}</tbody></table><button type="button" class="btn o after" data-older hidden>Show more votes</button><noscript><p class="s after">${bills && 'These are the latest votes on passing bills. '}The full record needs JavaScript. <a href="${site.base}${listPath(site, 'votes', shown.congress)}">Every recorded vote</a> links to its official page, which lists how each lawmaker voted.</p></noscript>`
     : html`<p class="lead">${isDelegate(term) ? `${nonvoting(term)} can vote in committee, but our records don’t say how each member voted there.` : 'We have no recorded votes.'}</p>`}</section>
 <section id="bills"><h2>What they introduced</h2>${chapters.some((c) => c.bills.length) && html`<p class="lead">${chapters.some((c) => c.bills.length > 1) && 'The ones that got furthest come first. '}A bill can also become law as part of another bill, which this list doesn’t show.</p>`}

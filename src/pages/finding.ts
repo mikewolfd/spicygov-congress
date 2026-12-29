@@ -29,8 +29,16 @@ function certainty(view: View, f: Finding, bill?: Bill): Html {
   const [agree, differ, none] = [n('agrees'), n('differs'), n('none')];
   // A row of gaps would read as doubt about a result that the official record states.
   if (!agree && !differ) return html`<section><h2>How sure are we?</h2><p class="lead">The ${f.votes.at(-1)!.chamber}’s own vote record gives this result. We have no second record of the count.</p></section>`;
-  return html`<section><h2>How sure are we?</h2><p class="lead">One record can hold a mistake, so we check it where we can. ${!agree ? '' : differ ? `${plural(agree, 'check')} ${agree === 1 ? 'agrees' : 'agree'}.` : agree === 1 ? 'The one check we could run agrees.' : agree === 2 ? 'Both checks we could run agree.' : `All ${agree} checks we could run agree.`}${differ ? ` ${agree ? differ : plural(differ, 'check')} ${differ === 1 ? 'differs' : 'differ'}, so open the official record before you cite this.` : ''}${none ? ` ${['', 'One', 'Two', 'Three', 'Four'][none] ?? none}${agree || differ ? '' : none === 1 ? ' check' : ' checks'} had nothing to compare.` : ''}</p>
-<ul class="checks">${checks.map((c) => html`<li><b class="v ${c.verdict}">${VERDICT[c.verdict]}</b><div><h3>${c.source}</h3><p class="soft">${bill ? withLaw(c.text, bill) : c.text}</p></div></li>`)}</ul></section>`;
+  const list = html`<ul class="checks">${checks.map((c) => html`<li><b class="v ${c.verdict}">${VERDICT[c.verdict]}</b><div><h3>${c.source}</h3><p class="soft">${bill ? withLaw(c.text, bill) : c.text}</p></div></li>`)}</ul>`;
+  // When nothing disagrees, one line says what was compared, and the list is there for whoever wants it.
+  if (!differ) {
+    const all = (source: string): boolean => checks.filter((c) => c.source.endsWith(source)).length === f.votes.length && checks.every((c) => !c.source.endsWith(source) || c.verdict === 'agrees');
+    const [names, history] = [all('Each member’s own vote'), all('The bill’s history on Congress.gov')];
+    const line = names ? `The members’ names add up to the official count${history ? ', and Congress.gov agrees' : ''}.` : history ? 'Congress.gov gives the same count.' : 'The result fits the count and the rule for passing.';
+    return html`<section><h2>How sure are we?</h2><p class="lead">${line}</p><details class="more"><summary>See each check</summary>${list}</details></section>`;
+  }
+  return html`<section><h2>How sure are we?</h2><p class="lead">One record can hold a mistake, so we check it where we can. ${agree > 0 && `${plural(agree, 'check')} ${agree === 1 ? 'agrees' : 'agree'}. `}${agree ? differ : plural(differ, 'check')} ${differ === 1 ? 'differs' : 'differ'}, so open the official record before you cite this.${none ? ` ${['', 'One', 'Two', 'Three', 'Four'][none] ?? none} had nothing to compare.` : ''}</p>
+${list}</section>`;
 }
 
 /** What the records can't settle. Each line names a real gap for this finding. */

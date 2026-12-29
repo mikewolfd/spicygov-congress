@@ -1,6 +1,6 @@
 import { billLabel, billPath, canBeLaw, committeeTally, congressGovUrl, decode, hearingPath, longDate, nameThen, opening, ordinal, shortDate, outcome, STATES, voteQuestion, type Standing } from '../facts.ts';
 import { html, safeUrl, type Html } from '../html.ts';
-import type { Action, Bill, CommitteeReport, Member, Tie } from '../model.ts';
+import type { Action, Bill, CommitteeReport, Member, Tie, Vote } from '../model.ts';
 import { topicNamed } from '../topics.ts';
 import { findingOf, carriedBy, sameTitle, type Related, type View } from '../view.ts';
 import { askButton, BAR_KEY, bar, crumb, folded, lawmakerName, listPath, out, page, plural, rows, staleSummary, steps, summaryLabel, summaryText, topicPath, withLaw, type Site } from './layout.ts';
@@ -71,6 +71,12 @@ export function carriedText(site: Site, view: View, bill: Bill, by: Related): Ht
 }
 const plainText = (h: Html): string => decode(h.text.replace(/<[^>]+>/g, ''));
 
+/** "Republicans: 210 yes, 3 no. Democrats: 6 yes, 208 no." */
+const partyLine = (view: View, v: Vote): Html | false => {
+  const split = view.records.splits?.get(v.id);
+  return split !== undefined && html`<p class="s">${split.map((p) => `${p.party === 'Not on record' ? 'Party not on record' : `${p.party}s`}: ${p.yes} yes, ${p.no} no.`).join(' ')}</p>`;
+};
+
 export function billPage(site: Site, view: View, bill: Bill): string {
   const label = billLabel(bill);
   const standing = view.standings.get(bill.id)!;
@@ -120,7 +126,7 @@ ${folded(hearings, 5, `Show all ${hearings.length} meetings`, (items) => html`<u
 ${bill.lobbying.groups > 0 && html`<section><h2>Who lobbied on it</h2><p class="lead">${plural(bill.lobbying.groups, 'group')} reported lobbying on this bill.${bill.lobbying.groups > bill.lobbying.list.length ? ` Here are the ${bill.lobbying.list.length} with the most filings.` : ''}${renamed && ` We match filings by the bill’s number, so some can be about it as “${newer ? bill.title : bill.earlierName!.name}”.`}</p>
 ${folded(bill.lobbying.list, 6, `Show ${bill.lobbying.list.length - 6} more groups`, (items) => html`<table class="stk"><thead><tr><th>Group</th><th>Filings</th><th>What its latest filing says</th></tr></thead><tbody>${items.map((l) => html`<tr><td><span class="t">${l.client}</span></td><td class="nw">${plural(l.filings, 'filing')}</td><td>“<span class="no-words">${opening(l.text, 260)}</span>” ${out(l.url, 'Read the filing', 's')}</td></tr>`)}</tbody></table>`)}
 <p class="s after">A filing shows that a group lobbied, and rarely says which side it took.${bill.lobbying.groups > 1 ? ' A group that files under two names counts twice.' : ''} ${renamed ? 'Open a filing before you cite it.' : 'We match filings by the bill numbers in them. In a check of 300, 4 had the wrong bill number, so open a filing before you cite it.'}</p></section>`}
-${votes.length > 0 && html`<section><h2>Recorded votes</h2><p class="lead">Some steps pass without a recorded vote, so they aren’t in this list.</p><ol class="tl">${votes.map((v) => html`<li id="vote-${v.id}"><span class="s">${shortDate(v.date)}</span><div><h3>${voteQuestion(v)}</h3>${nameThen(bill, v) !== bill.title && html`<p class="s">Then called “${nameThen(bill, v)}”.</p>`}${bar(v)}<p class="soft">${v.chamber}. ${outcome(v)}. <span class="s">Official wording: “${v.question}. ${v.result}”</span></p>${out(v.url, 'Official vote record')}${findingOf(view, v) && html`<a class="lk" href="${site.base}${findingOf(view, v)!.path}">Why this vote stood out</a>`}</div><span class="v">${v.yes} to ${v.no}</span></li>`)}</ol></section>`}
+${votes.length > 0 && html`<section><h2>Recorded votes</h2><p class="lead">Some steps pass without a recorded vote, so they aren’t in this list. <a href="${site.base}lawmakers/">Find your own lawmakers</a> to see how they voted.</p><ol class="tl">${votes.map((v) => html`<li id="vote-${v.id}"><span class="s">${shortDate(v.date)}</span><div><h3>${voteQuestion(v)}</h3>${nameThen(bill, v) !== bill.title && html`<p class="s">Then called “${nameThen(bill, v)}”.</p>`}${bar(v)}${partyLine(view, v)}<p class="soft">${v.chamber}. ${outcome(v)}. <span class="s">Official wording: “${v.question}. ${v.result}”</span></p>${out(v.url, 'Official vote record')}${findingOf(view, v) && html`<a class="lk" href="${site.base}${findingOf(view, v)!.path}">Why this vote stood out</a>`}</div><span class="v">${v.yes} to ${v.no}</span></li>`)}</ol></section>`}
 <section><h2>How it got here</h2>${tally && html`<p class="lead">The committee approved it ${tally.yes} to ${tally.no} on ${longDate(tally.date)}.</p>`}
 ${explained.length > 0 && html`<p class="lead">${explained.length > 1 ? 'Committees explain the bill in their written reports' : 'A committee explains the bill in its written report'}: ${reportLinks(explained)}.</p>`}${final.length > 0 && html`<p class="lead">Members from both chambers explain the version they agreed on: ${reportLinks(final)}.</p>`}
 ${actions.length ? folded(actions, 6, `Show all ${actions.length} steps`, (items) => html`<ol class="tl">${items.map((a) => html`<li><span class="s">${shortDate(a.date)}</span><p class="soft">${withLaw(a.text, bill)}</p></li>`)}</ol>`) : html`<p class="lead">No official steps are on record.</p>`}</section>

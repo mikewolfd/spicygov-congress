@@ -13,6 +13,7 @@ import { featuredHearing, homePage } from '../src/pages/home.ts';
 import { ballotIndex } from '../src/pages/lawmaker.ts';
 import { withLaw, type Site } from '../src/pages/layout.ts';
 import { carriedBy, guestsFirst, sameSubject, sameTitle, viewOf } from '../src/view.ts';
+import { record, search } from '../src/search.js';
 import { SiteWriter } from '../src/write.ts';
 import { defense, earlier, files, hearing, lending, nasa, records, votes } from './records.ts';
 
@@ -210,7 +211,7 @@ test('unsafe vote URLs are stripped from serialized JSON and never turned into l
   const castBody = makeNode('tbody');
   const olderBtn = makeNode('button');
   const foundNote = makeNode('p');
-  const ballotBox = makeNode('div', { dataset: { ballots: 'all' }, querySelector: () => null, querySelectorAll: () => [] });
+  const ballotBox = makeNode('div', { dataset: { ballots: 'all' }, querySelector: (s: string) => (s === 'input' ? Object.assign(makeNode('input'), { value: '' }) : null), querySelectorAll: () => [] });
   const listeners = new Map<string, () => void>();
   olderBtn.addEventListener = (_type, fn) => { listeners.set('older', fn); };
   const clientUrls = [...badUrls, validUrl];
@@ -231,6 +232,7 @@ test('unsafe vote URLs are stripped from serialized JSON and never turned into l
       getElementById: (id: string) => elements[`#${id}`] ?? null,
       createElement: (tag: string) => makeNode(tag),
     },
+    record, search,
     fetch: async () => ({ ok: true, json: async () => ballotRows }),
     URLSearchParams,
     location: { search: '', pathname: '/', hash: '' },
@@ -520,4 +522,11 @@ test('the lobbying section gives the groups first, and the error rate only where
   const other = billPage(site, viewOf({ ...records, bills: [renamed] }), renamed);
   assert.doesNotMatch(other, /check of 300/);
   assert.match(other, /some can be about it as “Old Act”/);
+});
+test('a bill page gives the party totals of a vote on passing it', () => {
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  const v = records.votes.find((x) => x.billId === defense.id)!;
+  const splits = new Map([[v.id, [{ party: 'Republican', yes: 200, no: 4 }, { party: 'Democrat', yes: 5, no: 212 }]]]);
+  assert.match(billPage(site, viewOf({ ...records, splits }), defense), /Republicans: 200 yes, 4 no\. Democrats: 5 yes, 212 no\./);
+  assert.doesNotMatch(billPage(site, viewOf(records), defense), /Republicans:/);
 });

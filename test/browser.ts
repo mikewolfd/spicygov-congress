@@ -91,6 +91,16 @@ try {
       await page.waitForFunction('/^[\\d,]+ votes?\\./.test(document.querySelector("[data-found]").textContent)');
       assert.ok(await page.locator('[data-cast] tr', { hasText: sign! }).count() > 0, kind);
     }
+    // A bill on the record can be found by its name, and the list says so when there is none.
+    await page.click('[data-show="all"]');
+    await page.waitForFunction('/^[\\d,]+ votes?\\./.test(document.querySelector("[data-found]").textContent)');
+    const firstTitle = (await page.locator('[data-cast] tr a.t').first().textContent())!;
+    await page.fill('#what', firstTitle);
+    await page.waitForFunction('/^\\d{1,3} votes?\\./.test(document.querySelector("[data-found]").textContent)');
+    assert.equal(await page.locator('[data-cast] tr a.t').first().textContent(), firstTitle);
+    await page.fill('#what', 'H.R. 99999');
+    await page.waitForFunction('/No recorded vote here matches/.test(document.querySelector("[data-found]").textContent)');
+    await page.fill('#what', '');
     await page.selectOption('#in', '118');
     await page.waitForFunction('/202[34]$/.test(document.querySelector("[data-cast] td").textContent)');
     await page.goto(`${base}search/?q=H.R.+1&in=all`);

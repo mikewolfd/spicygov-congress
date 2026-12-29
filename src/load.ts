@@ -6,9 +6,9 @@ import { findLaws } from './laws.ts';
 import { findReports } from './reports.ts';
 import { lobbyingByBill, plainTitle } from './lobbying.ts';
 import { researchByBill } from './research.ts';
-import { ballotOf, hasSides, PARTY_NAME, seatIn, votesIn } from './lawmakers.ts';
+import { ballotOf, hasSides, onBill, PARTY_NAME, seatIn, votesIn } from './lawmakers.ts';
 import { sameSubject, sameTitle } from './view.ts';
-import type { Action, Ballot, Ballots, Bill, Chamber, Hearing, HearingDocument, Lawmaker, Member, Records, Term, TextVersion, Tie, Vote, VotingRecord, Witness } from './model.ts';
+import type { Action, Ballot, Ballots, Bill, Chamber, Hearing, HearingDocument, Lawmaker, Member, PartyVotes, Records, Term, TextVersion, Tie, Vote, VotingRecord, Witness } from './model.ts';
 
 type Struct = Record<string, unknown>;
 const text = (v: unknown): string => decode(String(v ?? '')).replace(/\s+/g, ' ').replace(/,(?:\s*,)+/g, ',').trim();
@@ -475,6 +475,27 @@ export class BallotBox {
     });
   }
 
+  /** Party totals for these votes, left out where the names on record don't add up to the official count. */
+  splits(votes: readonly Vote[]): Map<string, PartyVotes> {
+    const out = new Map<string, PartyVotes>();
+    for (const v of votes) {
+      const at = this.#place.get(v.id)!;
+      const totals = new Map<string, { yes: number; no: number }>();
+      for (const { cast, party } of this.#seen.values()) {
+        const side = yesOrNo(cast[v.chamber]?.[at] ?? ' ');
+        if (!side) continue;
+        const own = party[v.chamber]![at]! || 'Not on record';
+        const total = totals.get(own) ?? { yes: 0, no: 0 };
+        total[side > 0 ? 'yes' : 'no'] += 1;
+        totals.set(own, total);
+      }
+      const split = [...totals].map(([party, t]) => ({ party, ...t })).sort((a, b) => b.yes + b.no - a.yes - a.no);
+      const sum = (k: 'yes' | 'no'): number => split.reduce((n, p) => n + p[k], 0);
+      if (split.length && sum('yes') === v.yes && sum('no') === v.no) out.set(v.id, split);
+    }
+    return out;
+  }
+
   records(): Map<string, VotingRecord> {
     const out = new Map([...this.#seen].map(([id, s]): [string, VotingRecord] => [id, { ballots: {}, parties: [...s.days].sort((a, b) => a[1].localeCompare(b[1])).map(([party]) => party) }]));
     for (const chamber of ['House', 'Senate'] as const) {
@@ -577,6 +598,9 @@ export async function loadRecords({ gov, archive, congress, newest, today, cache
   const lawmakers = [...(congress === newest ? box.refresh(settled, congress) : settled), ...unlisted];
   if (unlisted.length) log(`On the roll but not on the member list: ${unlisted.map((m) => `${m.name} (${m.id})`).join(', ')}`);
   const voting = box.records();
+  const passing = votes.filter(onBill);
+  const splits = box.splits(passing);
+  log(`Party totals on ${splits.size} of ${passing.length} votes on passing a bill`);
   const named = (rows: Row[]): Row[] => rows.map((row) => ({ ...row, bioguide_id: box.idOf(row) }));
   const ballots = ballotsFrom(named(notableRows), members);
   log(`${votes.length} votes by ${voting.size} people, ${lawmakers.length} lawmakers`);
@@ -611,5 +635,5 @@ export async function loadRecords({ gov, archive, congress, newest, today, cache
   log(`${Object.keys(lobbying).length} bills with lobbying`);
 
   const asOf = [...votes.map((v) => v.date), ...bills.flatMap((b) => (b.actions[0] ? [b.actions[0].date] : []))].reduce((max, d) => (d > max ? d : max), '');
-  return { congress, ended, asOf, releases: [gov, archive].map((c) => ({ catalog: c.name, id: c.releaseId })), bills, votes, hearings, lawmakers, voting, ballots };
+  return { congress, ended, asOf, releases: [gov, archive].map((c) => ({ catalog: c.name, id: c.releaseId })), bills, votes, hearings, lawmakers, voting, ballots, splits };
 }

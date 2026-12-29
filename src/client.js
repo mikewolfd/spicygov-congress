@@ -339,13 +339,14 @@ if (ballots) {
   const cast = JSON.parse(document.getElementById('ballots').textContent);
   const [body, older, found] = ['[data-cast]', '[data-older]', '[data-found]'].map((s) => document.querySelector(s));
   const congress = ballots.querySelector('select');
+  const what = ballots.querySelector('input');
   const buttons = [...ballots.querySelectorAll('[data-show]')];
   const WORD = { Y: ['sq y', 'Yes'], N: ['sq', 'No'], G: ['sq y', 'Guilty'], Q: ['sq', 'Not guilty'], P: ['sq a', 'Present'], M: ['sq a', 'Did not vote'], O: ['sq a', 'Other'] };
   const files = {};
   const votesOf = (c) => files[c] ??= Promise.all(Object.entries(cast[c]).map(async ([chamber, letters]) => {
     const response = await fetch(`${base}data/${c}/${chamber.toLowerCase()}-votes.json`);
     if (!response.ok) throw new Error(`votes: ${response.status}`);
-    return (await response.json()).flatMap((vote, i) => ((letters[i] ?? ' ') === ' ' ? [] : [{ vote, letter: letters[i] }]));
+    return (await response.json()).flatMap((vote, i) => ((letters[i] ?? ' ') === ' ' ? [] : [record(vote[1], `${vote[3]} ${vote[9] ?? ''}`, { vote, letter: letters[i], number: vote[2].split('/')[2] })]));
   })).then((parts) => parts.flat().sort((a, b) => b.vote[0].localeCompare(a.vote[0]))).catch((error) => { delete files[c]; throw error; });
   const SHOW = {
     bills: ({ vote }) => vote[8] === 1, all: () => true, missed: ({ letter }) => letter === 'M',
@@ -360,11 +361,13 @@ if (ballots) {
       el('td', {}, el('span', { className: 'nw' }, `${result}, ${count(yes)} to ${count(no)}`), ' ', ...(isWebUrl(url) ? [el('a', { className: 's', href: url }, 'Vote record')] : [])));
   };
   let [kind, rows, shown, turn] = [ballots.dataset.ballots, [], 0, 0];
+  let note = '';
   const more = () => {
     body.append(...rows.slice(shown, shown + 25).map(line));
     shown = Math.min(shown + 25, rows.length);
     older.hidden = shown >= rows.length;
-    found.textContent = rows.length ? `${count(rows.length)} ${rows.length === 1 ? 'vote' : 'votes'}.${shown < rows.length ? ` ${count(shown)} shown.` : ''}` : 'No votes like that on record.';
+    found.textContent = `${note}${rows.length ? `${count(rows.length)} ${rows.length === 1 ? 'vote' : 'votes'}.${shown < rows.length ? ` ${count(shown)} shown.` : ''}`
+      : what.value.trim() ? `No recorded vote here matches that. Many bills pass without one.${congress ? ' You can also try another Congress.' : ''}` : 'No votes like that on record.'}`;
   };
   const draw = async () => {
     const mine = ++turn;
@@ -373,7 +376,11 @@ if (ballots) {
     try {
       const votes = await votesOf(congress?.value ?? Object.keys(cast)[0]);
       if (mine !== turn) return;
-      [rows, shown] = [votes.filter(SHOW[kind]), 0];
+      const text = what.value.trim();
+      const result = text ? search([votes], text) : { found: [votes], changed: [] };
+      note = result.changed.map(([typed, used]) => `Showing “${used}” for “${typed}”. `).join('');
+      // The newest first, like the rest of the record.
+      [rows, shown] = [result.found[0].filter(SHOW[kind]).sort((a, b) => b.vote[0].localeCompare(a.vote[0])), 0];
       body.replaceChildren();
       more();
     } catch {
@@ -383,6 +390,8 @@ if (ballots) {
   ballots.hidden = false;
   ballots.addEventListener('click', (event) => { const b = event.target.closest('[data-show]'); if (b) { kind = b.dataset.show; draw(); } });
   congress?.addEventListener('change', draw);
+  // Someone looking for a bill wants any vote on it, not only the one that passed it.
+  what.addEventListener('input', soon(() => { if (what.value.trim() && kind === 'bills') kind = 'all'; draw(); }));
   // The page opens on the newest few, before anything has loaded.
   older.hidden = false;
   older.addEventListener('click', () => (turn ? more() : draw()));
