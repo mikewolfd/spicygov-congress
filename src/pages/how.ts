@@ -41,7 +41,7 @@ const SOURCES: [part: string, from: string, by: string, url: string][] = [
   ['ZIP codes and districts', 'Lists from the Census Bureau and the housing department, joined by Data and Democracy, a sister site.', 'How it joins them', 'https://github.com/civictechdc/dad_data/blob/main/site/scripts/match_districts.py'],
   ['Lobbying', 'The reports lobbyists must file with Congress every three months.', 'Lobbying filings', 'https://lda.senate.gov/'],
   ['Cost estimates', 'The Congressional Budget Office, which works for Congress and takes no side.', 'CBO', 'https://www.cbo.gov/cost-estimates'],
-  ['Research reports', 'The Congressional Research Service. A bill’s page lists a report only when its title names the bill or its text does at least four times, because most reports mention many bills in passing.', 'All its reports', 'https://www.congress.gov/crs-products'],
+  ['Research reports', 'The Congressional Research Service. A bill’s page lists a report only when the report’s title names the bill, or its text names it at least four times, because most reports mention many bills in passing.', 'All its reports', 'https://www.congress.gov/crs-products'],
 ];
 
 const RULES: [what: string, how: string, wrong: string][] = [
