@@ -90,7 +90,8 @@ export function billPage(site: Site, view: View, bill: Bill): string {
   const carrier = carriedBy(view, bill);
   const absent = missing(bill, standing);
   const second = bill.type.startsWith('h') ? 'Senate' : 'House';
-  const newer = listedByFirstName(bill) ? bill.nameIn![second] : undefined;
+  // The name of a law is its final one, whatever the second chamber called its version.
+  const newer = listedByFirstName(bill) && !bill.law ? bill.nameIn![second] : undefined;
 
   const does = bill.summary
     ? html`${summaryText(bill, 700)} <span class="s">From Congress’s research service, for the version “${bill.summary.version || 'on record'}”${bill.summary.date && ` of ${longDate(bill.summary.date)}`}.${!staleSummary(bill) && bill.versions.some((v) => bill.summary!.date && v.date > bill.summary!.date && !SAME_TEXT.test(v.name)) ? ' A later version of the text exists.' : ''}</span>`
