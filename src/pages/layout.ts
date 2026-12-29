@@ -118,7 +118,7 @@ export const summaryText = (bill: Bill, limit: number): Html => {
   const text = html`<span class="no-words">${opening(bill.summary!.text, limit)}</span>`;
   return staleSummary(bill) ? html`<b>The ${bill.type.startsWith('h') ? 'Senate' : 'House'} has since replaced the text, and we have no summary of the new version.</b> The old one: “${text}”` : text;
 };
-export const summaryOf = (bill: Bill, limit: number): Html => html`${summaryText(bill, limit)} <span class="s">Official summary.</span>`;
+export const summaryOf = (bill: Bill, limit: number): Html => html`${summaryText(bill, limit)} <span class="s">Official summary${bill.summary?.date ? ` of the ${longDate(bill.summary.date)} version` : ''}.</span>`;
 
 /** The first few items, with the rest one click away and still in the page for search and print. */
 export function folded<T>(items: readonly T[], shown: number, label: string, wrap: (items: readonly T[]) => Html): Html {

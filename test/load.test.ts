@@ -145,6 +145,7 @@ test('a Senate hearing filed only as a meeting is still a hearing', () => {
   assert.equal(meetingType('Meeting', 'Business meeting to consider pending nominations.'), 'Business meeting');
   assert.equal(meetingType('Meeting', 'An oversight hearing to examine the Federal Communications Commission.'), 'Hearing');
   assert.equal(meetingType('Meeting', 'To receive a closed briefing on Iran.'), 'Briefing');
+  assert.equal(meetingType('Meeting', 'Markup of S. 1 and other matters'), 'Markup');
   // Nothing says what these were, so the page must not either.
   assert.equal(meetingType('HMTG', 'Organizational meeting'), 'Meeting');
   assert.equal(meetingType('Meeting', 'The future of rural hearing care'), 'Meeting');
@@ -172,4 +173,9 @@ test('a document name loses the marks before it, and nothing else', () => {
   assert.equal(withoutMarks(':: H. Rept. 118-886'), 'H. Rept. 118-886');
   assert.equal(withoutMarks('• Rules Committee Print 118-12'), 'Rules Committee Print 118-12');
   assert.equal(withoutMarks('[Discussion Draft] H.R. 1'), '[Discussion Draft] H.R. 1');
+});
+test('the bills tied to a bill are read once each, with how they are tied', () => {
+  const tie = (number: string, ...types: string[]): object => ({ bill_type: 'S', congress: '119', number, relationship_details: types.map((type) => ({ type, identifiedBy: 'CRS' })) });
+  const [bill] = billsFrom({ ...NONE, bills: [{ ...BILL, related_bills: [tie('12', 'Related bill', 'Identical bill'), tie('9', 'Procedurally-related'), tie('7', 'Contained in public law', 'Identical bill'), tie('8', 'Related bill', 'Contained in public law'), { bill_type: 'HR', congress: '119', number: '7866' }, { number: '' }] }] }, 119, TODAY);
+  assert.deepEqual(bill!.related, [{ id: '119-s-12', tie: 'same' }, { id: '119-s-9', tie: 'other' }, { id: '119-s-7', tie: 'same' }, { id: '119-s-8', tie: 'within' }]);
 });

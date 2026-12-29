@@ -35,7 +35,7 @@ export const WORDS: readonly Word[] = [
   { id: 'previous-question', word: 'Previous question', find: 'previous question', means: 'A House vote to stop debate and changes, and move on to the decision.' },
   { id: 'committee-of-the-whole', word: 'Committee of the Whole', find: 'committee of the whole(?: house on the state of the union)?', means: 'The full House, meeting under looser rules to debate a bill and vote on changes to it.' },
   { id: 'postponed', word: 'Postponed proceedings', find: 'postponed proceedings|further proceedings[^.]{0,80} postponed', means: 'The House put the recorded vote off until later, often to hold several votes in a row.' },
-  { id: 'quorum', word: 'Quorum', find: 'quorum', means: 'The number of members who must be present, which is more than half. Members often raise it to get a recorded vote.' },
+  { id: 'quorum', word: 'Quorum', find: 'quorum', means: 'The number of members who must be present, which is more than half. Members often say it is missing to get a recorded vote.' },
   { id: 'postponing-rule', word: 'Clause 8 of rule XX', find: 'clause 8(?:,| of) rule xx', means: 'The House rule that lets the Speaker put some votes off until later.' },
   { id: 'unfinished-business', word: 'Unfinished business', find: 'unfinished business', means: 'Something the House has started but not finished. It can come back to it later.' },
   { id: 'privileged-matter', word: 'Privileged matter', find: 'privileged matter', means: 'Something the House can take up ahead of its other business.' },
