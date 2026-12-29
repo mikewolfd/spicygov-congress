@@ -144,6 +144,8 @@ const REPORT_RETURNED = /^conference report recommitted\b|\brecommit(?:ted)? the
 /** Lines that hold "agreed" without accepting the other chamber's text. */
 const NO_DEAL = /\bnot agreed\b|\brejected\b|\bfailed\b|\bmotion to (?:table|proceed)\b|\btabled\b|\brecommit|\binstruct|\bcloture\b/i;
 const deals = (text: string, pattern: RegExp): boolean => pattern.test(text) && !NO_DEAL.test(text) && !APART.test(text);
+/** One chamber takes the other's changes and adds its own. */
+const ANSWERED = /\b(?:concur|agree)\w*\b.*\bamendments?\b.*\bwith (?:an? |further )?amendments?\b|\b(?:concur|agree)\w* with (?:an? |further )?amendments?\b/i;
 /** The count in an official line, such as "by the Yeas and Nays: 219 - 210". */
 const TALLY = /(?:yeas and nays|yea-nay vote|recorded vote)\b(?:[:. ]|\([^)]*\))*(\d+)\s*[-–]\s*(\d+)/i;
 const counted = (line: string): string => {
@@ -164,19 +166,28 @@ export function committeeTally(actions: readonly Action[]): { yes: number; no: n
   return undefined;
 }
 
-/** The name of the text a vote was on. A chamber can put different text, and a new name, under a number that members voted on before. */
+/**
+ * The name of the text a vote was on. A chamber can put different text, and a new name, under a number that members voted on before.
+ * The first chamber's name holds until the second one passes its own version, on its votes too. That version's name holds until the
+ * two agree on another one: a conference report, or an answer with more changes, carries the name the bill has today.
+ */
 export function nameThen(bill: Pick<Bill, 'type' | 'title' | 'nameIn' | 'actions'>, on: Pick<Vote, 'date'> & Partial<Pick<Vote, 'chamber' | 'question'>>): string {
   if (!bill.nameIn) return bill.title;
   const origin = originOf(bill.type);
   const second = other(origin);
-  const changed = bill.actions.some((a) => a.date < on.date && PASSED[second].test(a.text));
-  return bill.nameIn[on.chamber === second || changed || (on.question && isConcurrence({ question: on.question })) ? second : origin] ?? bill.title;
+  const question = { question: on.question ?? '' };
+  const passed = bill.actions.filter((a) => PASSED[second].test(a.text)).map((a) => a.date).sort()[0];
+  const answers = passed !== undefined && on.date >= passed && bill.actions.some((a) => a.date >= passed && a.date < on.date && (/\bconference report\b.*\bagreed to\b/i.test(a.text) || (ANSWERED.test(a.text) && !NO_DEAL.test(a.text))));
+  if (answers || isFinalText(question) || (isConcurrence(question) && isCounterOffer(question))) return bill.title;
+  const theirs = isConcurrence(question) || (passed !== undefined && (on.chamber === second ? on.date >= passed : on.date > passed));
+  return bill.nameIn[theirs ? second : origin] ?? bill.title;
 }
-/** The same, with today's title after it when the two differ. */
-export function nameThenAndNow(bill: Parameters<typeof nameThen>[0], on: Parameters<typeof nameThen>[1]): string {
+/** True when the list still shows the first chamber's name, and only the second one's version has another. */
+export const listedByFirstName = (bill: Pick<Bill, 'type' | 'nameIn'>): boolean => Boolean(bill.nameIn && !bill.nameIn[originOf(bill.type)]);
+/** The same, with today's title after it when the two differ, and the bill's number if given. */
+export function nameThenAndNow(bill: Parameters<typeof nameThen>[0], on: Parameters<typeof nameThen>[1], label = ''): string {
   const name = nameThen(bill, on);
-  if (name === bill.title) return name;
-  return `${name} (${name === bill.nameIn?.[originOf(bill.type)] ? 'now' : 'listed as'} ${bill.title})`;
+  return name === bill.title ? name : `${name} (${label ? `${label}, ` : ''}${listedByFirstName(bill) ? 'listed as' : 'now'} ${bill.title})`;
 }
 
 const originOf = (type: string): Chamber => (type.startsWith('h') ? 'House' : 'Senate');
