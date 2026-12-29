@@ -42,7 +42,7 @@ export const onBill = (v: Vote): boolean => canBeLaw(v.billId) && isPassage(v);
 export interface Cast { vote: Vote; ballot: string; }
 /** Whether a yes or no went against most of the party. */
 export const isSplit = (ballot: string): boolean => /[a-z]/.test(ballot);
-export interface SponsoredBill { path: string; title: string; label: string; standing: string; since: string; group: Standing['group']; passed: Chamber[]; }
+export interface SponsoredBill { path: string; title: string; label: string; standing: string; since: string; group: Standing['group']; passed: Chamber[]; /** The furthest step it reached. */ reach: number; }
 /** What one Congress holds about one lawmaker. */
 export interface Chapter {
   congress: number;
@@ -62,7 +62,14 @@ export interface Chapter {
   latest: Cast[];
 }
 
-const FURTHEST: Standing['group'][] = ['law', 'president', 'both', 'one', 'floor', 'stopped', 'committee'];
+/** How far a bill got. One that was stopped keeps the steps it took first: a vetoed bill had reached the president. */
+export function reach({ group, steps }: Pick<Standing, 'group' | 'steps'>): number {
+  if (group !== 'stopped') return { law: 6, president: 5, both: 4, one: 3, floor: 1, committee: 0 }[group];
+  if (steps.some((s) => s.name === 'President' && s.state === 'stopped')) return 5;
+  const chambers = steps.filter((s) => s.name === 'House' || s.name === 'Senate');
+  const passed = chambers.filter((s) => s.state === 'done').length;
+  return passed ? passed + 2 : chambers.some((s) => s.state === 'stopped') ? 2 : 0;
+}
 export const LATEST = 10;
 
 /** Missing from over a tenth of the roll between their first vote and their last. Someone sworn in late is not: their gap comes before. */
@@ -89,7 +96,7 @@ export function chaptersOf(view: View, votes: Record<Chamber, Vote[]>): Map<stri
   for (const bill of records.bills) {
     const standing = view.standings.get(bill.id)!;
     chapters.get(bill.sponsor?.id ?? '')?.bills.push({
-      path: billPath(bill), title: bill.title, label: billLabel(bill), standing: standing.label, since: standing.since, group: standing.group,
+      path: billPath(bill), title: bill.title, label: billLabel(bill), standing: standing.label, since: standing.since, group: standing.group, reach: reach(standing),
       passed: standing.steps.flatMap((s) => (s.state === 'done' && (s.name === 'House' || s.name === 'Senate') ? [s.name] : [])),
     });
     for (const c of bill.cosponsors) {
@@ -97,7 +104,7 @@ export function chaptersOf(view: View, votes: Record<Chamber, Vote[]>): Map<stri
       if (chapter) chapter.signedOn += 1;
     }
   }
-  for (const { bills } of chapters.values()) bills.sort((a, b) => FURTHEST.indexOf(a.group) - FURTHEST.indexOf(b.group) || b.since.localeCompare(a.since) || a.path.localeCompare(b.path));
+  for (const { bills } of chapters.values()) bills.sort((a, b) => b.reach - a.reach || b.since.localeCompare(a.since) || a.path.localeCompare(b.path));
   return chapters;
 }
 
@@ -119,6 +126,6 @@ export const tenure = (m: Lawmaker, asOf: string): string => {
   const { term, serving, since, until } = service(m, asOf);
   if (m.terms.length === 1 && term.fromVotes === 'start') return `First recorded vote on ${longDate(since)}. Our list of members doesn’t include them yet${term.chamber === 'House' && term.district === undefined ? ', so their full name and district are missing here' : ''}.`;
   const began = `First took office on ${longDate(since)}`;
-  if (!serving) return term.fromVotes === 'end' ? `${began}. Last on the roll for a vote on ${longDate(until!)}.` : `${began} and left on ${longDate(until!)}.`;
+  if (!serving) return term.fromVotes === 'end' ? `${began}. Last on the roll for a vote on ${longDate(until!)}.` : `${began} and served until ${longDate(until!)}.`;
   return term.fromVotes === 'start' ? `${began}. First recorded vote as ${roleName(term).toLowerCase()} on ${longDate(term.start)}${m.terms[1]!.end < term.start ? ', after time away' : ''}.` : `${began}.`;
 };

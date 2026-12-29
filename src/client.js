@@ -16,7 +16,7 @@ const isWebUrl = (u) => typeof u === 'string' && /^https?:\/\/[^\s\u0000-\u001f\
 
 /** Bills that got further come first. A resolution one chamber agrees to is often a tribute, and naming a post office is not what most searches want, so neither counts. */
 const FURTHEST = ['law', 'president', 'both', 'one', 'floor', 'stopped', 'committee'];
-const rankOf = (row) => (/^Agreed to/.test(row[2]) || /^(A bill )?to (designate|name|rename) /i.test(row[1]) ? 5 : FURTHEST.indexOf(row[4]));
+const rankOf = (row) => (/^Agreed to/.test(row[2]) || /^(A bill )?to (designate|name|rename) /i.test(row[1]) ? 5 : FURTHEST.indexOf(/^Vetoed/.test(row[2]) ? 'president' : row[4]));
 
 /** Wait for a pause in typing: looking up the spelling of a half-typed word is slow on a phone. */
 const soon = (run) => { let timer; return () => { clearTimeout(timer); timer = setTimeout(run, 200); }; };
@@ -248,6 +248,8 @@ if (finder) {
   const names = people.map((li) => record(li.querySelector('a').textContent, `${li.textContent} ${li.dataset.also ?? ''}`, { li }));
   const all = note.textContent;
   const everyone = document.querySelector('[data-everyone]');
+  // The answer to a ZIP code says whether it is split.
+  const maybeSplit = document.querySelector('[data-split]');
   const placeNames = Object.fromEntries([...state.options].map((o) => [o.value, o.textContent.replace(/^(?=District|Northern|U\.S\.)/, 'the ')]));
   let open = false;
   let turn = 0;
@@ -273,6 +275,7 @@ if (finder) {
       return;
     }
     if (mine !== turn) return;
+    maybeSplit.hidden = Boolean(found);
     everyone.hidden = true;
     if (gone) gone.hidden = true;
     const parts = (found?.now ?? []).filter(([place]) => placeNames[place]);
@@ -301,6 +304,7 @@ if (finder) {
     const text = input.value.trim();
     if (zipIn(text)) { state.value = ''; drawZip(zipIn(text)); return; }
     turn += 1;
+    maybeSplit.hidden = false;
     if (moved) serving[0].parentElement.append(...serving);
     moved = false;
     const half = /^\d{1,4}$/.test(text);
@@ -360,7 +364,7 @@ if (ballots) {
     body.append(...rows.slice(shown, shown + 25).map(line));
     shown = Math.min(shown + 25, rows.length);
     older.hidden = shown >= rows.length;
-    found.textContent = rows.length ? `${count(rows.length)} ${rows.length === 1 ? 'vote' : 'votes'}. ${count(shown)} shown.` : 'No votes like that on record.';
+    found.textContent = rows.length ? `${count(rows.length)} ${rows.length === 1 ? 'vote' : 'votes'}.${shown < rows.length ? ` ${count(shown)} shown.` : ''}` : 'No votes like that on record.';
   };
   const draw = async () => {
     const mine = ++turn;

@@ -111,13 +111,20 @@ const UNDONE: Record<Chamber, RegExp> = {
   House: /^vitiation of earlier proceedings\b.*\bwas passed\b/i,
   Senate: /^senate vitiated previous passage\b/i,
 };
-const NOT_INVOKED = /^(?:upon reconsideration, |(?:second|third|fourth|fifth) )?cloture\b.*\bnot invoked\b/i;
+/** A committee can send a bill on while advising against it, or without advice. */
+const UNBACKED = /\badverse|\bunfavorabl|\bwithout recommendation\b/i;
+const CLOTURE = '(?:upon reconsideration, )?(?:(?:the )?(?:second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth) )?cloture\\b';
+const INVOKED = new RegExp(`^${CLOTURE}(?!.*\\bnot invoked\\b).*\\binvoked\\b`, 'i');
+const NOT_INVOKED = new RegExp(`^${CLOTURE}.*\\bnot invoked\\b`, 'i');
 const HELD_AT_DESK = /^(?:held at the desk|received in the (?:house|senate))/i;
 const PRESENTED = /^presented to president\b/i;
 const SIGNED = /^signed by president\b/i;
-const VETOED = /^vetoed by president\b/i;
+const VETOED = /^(?:pocket )?vetoed by president\b/i;
 const LAW = /^became (public|private) law no:?\s*([\d-]+)/i;
-const CLEARED = /^(?:message on senate action sent|resolving differences|cleared for white house)/i;
+const CLEARED = /^cleared for white house/i;
+/** Whether the second chamber passed the first one's text. A message between them says only that one of them acted. */
+const UNCHANGED = /\bwithout amendment\b/i;
+const CHANGED = /\bwith (?:an? )?amendments?\b|\bas amended\b/i;
 const AGREED_AMENDMENT = /\b(house|senate) (?:agreed to|concurred in) (?:the )?(?:senate|house) amendments?\b|on motion (?:to|that the) (?:concur|house (?:suspend the rules and )?(?:agree|concur)).*\bagreed to\b/i;
 
 /** A chamber's last agreement with the other one, after both had passed the bill. */
@@ -125,6 +132,18 @@ const SETTLED: Record<Chamber, RegExp> = {
   House: /^(?:resolving differences -- house actions:(?!.*\b(?:disagree|failed|instruct|close portions)\b).*\bagreed\b|conference report agreed to in house\b)/i,
   Senate: /^(?:resolving differences -- senate actions:(?!.*\b(?:disagree|failed|to the title by)\b).*\b(?:agreed|concurred)\b|conference report agreed to in senate\b)/i,
 };
+/** More changes, or a call for a conference, leave the other chamber something to answer. */
+const WITH_CHANGES = /\bwith (?:an? |further |portions? of (?:an? )?)?amendments?\b/i;
+const STILL_OPEN = new RegExp(`\\bdisagree|${WITH_CHANGES.source}|\\binsist|\\b(?:request|ask)\\w* (?:for )?a conference\\b`, 'i');
+/** Holding to its own version, or asking to work one out together. */
+const APART = /\bdisagree|\binsist|\b(?:request|ask)\w* (?:for )?(?:a )?conference\b/i;
+const REPORT_AGREED = /^conference report agreed to in (house|senate)\b/i;
+/** The agreed version was turned down, or went back to the people who wrote it. */
+const REPORT_LOST = /^conference report (?:not agreed to|rejected)\b/i;
+const REPORT_RETURNED = /^conference report recommitted\b|\brecommit(?:ted)? the conference report\b(?!.*\bnot agreed to\b).*\bagreed to\b/i;
+/** Lines that hold "agreed" without accepting the other chamber's text. */
+const NO_DEAL = /\bnot agreed\b|\brejected\b|\bfailed\b|\bmotion to (?:table|proceed)\b|\btabled\b|\brecommit|\binstruct|\bcloture\b/i;
+const deals = (text: string, pattern: RegExp): boolean => pattern.test(text) && !NO_DEAL.test(text) && !APART.test(text);
 /** The count in an official line, such as "by the Yeas and Nays: 219 - 210". */
 const TALLY = /(?:yeas and nays|yea-nay vote|recorded vote)\b(?:[:. ]|\([^)]*\))*(\d+)\s*[-–]\s*(\d+)/i;
 const counted = (line: string): string => {
@@ -132,11 +151,15 @@ const counted = (line: string): string => {
   return m ? `, ${m[1]} to ${m[2]}` : ' without a recorded vote';
 };
 
-/** A committee's own tally, such as "by the Yeas and Nays: 31 - 18". */
+/** A committee's own tally in favor, such as "by the Yeas and Nays: 31 - 18". */
 export function committeeTally(actions: readonly Action[]): { yes: number; no: number; date: string } | undefined {
-  for (const a of newestFirst(actions)) {
+  const lines = newestFirst(actions);
+  for (const [i, a] of lines.entries()) {
     const m = ORDERED.test(a.text) ? /yeas and nays:\s*(\d+)\s*[-–]\s*(\d+)/i.exec(a.text) : null;
-    if (m) return { yes: Number(m[1]), no: Number(m[2]), date: a.date };
+    if (!m) continue;
+    // Sometimes only the report that followed says that the committee advised against it.
+    const report = lines.slice(0, i).findLast((line) => REPORTED.test(line.text));
+    return [a, report].some((line) => line && UNBACKED.test(line.text)) ? undefined : { yes: Number(m[1]), no: Number(m[2]), date: a.date };
   }
   return undefined;
 }
@@ -152,6 +175,8 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = fals
   const second = other(origin);
   const single = bill.type === 'hres' || bill.type === 'sres';
   const lawful = CAN_BE_LAW.has(bill.type);
+  // The president has no part in changing the Constitution. Congress proposes and the states decide.
+  const amends = /jres$/.test(bill.type) && [bill.title, bill.officialTitle].some((t) => t && /\bproposing (?:an? )?(?:[\w-]+ ){0,4}amendments? to the constitution\b/i.test(t));
 
   const passageVote = (c: Chamber): Vote | undefined => votes
     .filter((v) => v.chamber === c && isPassage(v))
@@ -186,11 +211,15 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = fals
   const latest = actions[0]?.date ?? introduced;
 
   const [inOrigin, inSecond] = [passed(origin), passed(second)];
+  const overrode = (c: Chamber): boolean => votes.some((v) => v.chamber === c && isOverride(v) && didPass(v)) || actions.some((a) => new RegExp(`^passed ${c} over veto\\b`, 'i').test(a.text));
   const steps: Step[] = [];
   // The second chamber's committee reports the bill too, after the first one has passed it.
   const before = inOrigin ? actions.filter((a) => a.date <= inOrigin.date) : actions;
   const tally = committeeTally(before);
-  const committeeDone = before.find((a) => REPORTED.test(a.text)) ?? before.find((a) => ORDERED.test(a.text));
+  const sentOn = before.find((a) => REPORTED.test(a.text));
+  // The committee votes when it orders the report. The report itself can follow months later.
+  const committeeDone = before.find((a) => ORDERED.test(a.text)) ?? sentOn;
+  const unbacked = [committeeDone, sentOn].some((a) => a && UNBACKED.test(a.text));
   const down = committeeDone ? undefined : first(VOTED_DOWN);
   const downTally = down && VOTED_DOWN.exec(down.text);
   const downText = downTally?.[1] ? `Voted down ${downTally[1]} to ${downTally[2]}` : 'Voted down';
@@ -198,10 +227,11 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = fals
     committeeDone || inOrigin || calendar || failed(origin)
       ? {
           name: `${origin} committee`, state: 'done',
-          text: tally ? `Approved ${tally.yes} to ${tally.no}` : committeeDone ? 'Approved' : 'No committee vote on record',
-          detail: tally ? longDate(tally.date) : committeeDone ? longDate(committeeDone.date) : 'It went to the full chamber',
+          text: unbacked ? 'Sent on without its support' : tally ? `Approved ${tally.yes} to ${tally.no}` : committeeDone ? 'Approved' : 'No committee vote on record',
+          detail: tally ? longDate(tally.date) : committeeDone ? `${ORDERED.test(committeeDone.text) ? '' : 'Reported '}${longDate(committeeDone.date)}` : 'It went to the full chamber',
         }
       : down ? { name: `${origin} committee`, state: 'stopped', text: downText, detail: longDate(down.date) }
+            : !actions.length ? { name: `${origin} committee`, state: 'waiting', text: 'No step on record', detail: introduced ? `Introduced ${longDate(introduced)}` : undefined }
       : { name: `${origin} committee`, state: 'waiting', text: 'In committee', detail: introduced ? `Since ${longDate(introduced)}` : undefined },
   );
   const chamberStep = (c: Chamber, got: Find, reached: boolean): Step => {
@@ -209,13 +239,13 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = fals
     if (got) {
       const own = votes.filter((v) => v.chamber === c && isPassage(v) && didPass(v))
         .sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number)[0];
-      const settled = first(SETTLED[c]);
+      const settled = actions.find((a) => deals(a.text, SETTLED[c]));
       if (settled && settled.date > (own?.date ?? got.date)) {
-        return { name: c, state: 'done', text: `${/^conference/i.test(settled.text) ? 'Agreed to the final version' : `Accepted the ${other(c)}’s changes${/\bwith (?:an )?amendments?\b/i.test(settled.text) ? ', with more changes' : ''}`}${counted(settled.text)}`, detail: longDate(settled.date) };
+        return { name: c, state: 'done', text: `${/^conference/i.test(settled.text) ? 'Agreed to the final version' : `Accepted the ${other(c)}’s changes${WITH_CHANGES.test(settled.text) ? ', with more changes' : ''}`}${counted(settled.text)}`, detail: longDate(settled.date) };
       }
       return {
         name: c, state: 'done',
-        text: own ? `${isOverride(own) ? 'Overrode the veto,' : isConcurrence(own) ? `Accepted the ${other(c)}’s changes,` : isFinalText(own) ? 'Agreed to the final version,' : 'Passed'} ${own.yes} to ${own.no}` : `Passed${counted(got.text)}`.replace(',', ''),
+        text: own ? `${isOverride(own) ? `${law ? 'Overrode' : 'Voted to override'} the veto,` : isConcurrence(own) ? `Accepted the ${other(c)}’s changes,${isCounterOffer(own) ? ' with more changes,' : ''}` : isFinalText(own) ? 'Agreed to the final version,' : 'Passed'} ${own.yes} to ${own.no}` : `Passed${counted(got.text)}`.replace(',', ''),
         detail: longDate(own?.date ?? got.date), voteId: own?.id,
       };
     }
@@ -227,24 +257,32 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = fals
   const elsewhere = sentBack && reported && sentBack.date > reported.date;
   const onFloor = Boolean(calendar || (reported && !elsewhere));
   const originStep = chamberStep(origin, inOrigin, onFloor);
-  if (originStep.state === 'waiting' && calendar) originStep.detail = `On the calendar since ${longDate(calendar.date)}`;
-  const blocked = origin === 'Senate' && !inOrigin ? first(NOT_INVOKED) : undefined;
+  if (originStep.state === 'waiting' && calendar) originStep.detail = `${ended ? 'Put on the calendar' : 'On the calendar since'} ${longDate(calendar.date)}`;
+  // A vote to end debate that fails can be followed by one that succeeds, sometimes the same day.
+  const missed = first(NOT_INVOKED);
+  const through = first(INVOKED);
+  const stalled = missed && through && actions.indexOf(through) < actions.indexOf(missed) ? undefined : missed;
+  const fellShort = stalled && TALLY.exec(stalled.text);
+  const shortOn = stalled && `${fellShort ? `${fellShort[1]} to ${fellShort[2]}` : 'Not enough votes'} on ${longDate(stalled.date)}`;
+  const blocked = origin === 'Senate' && !inOrigin ? stalled : undefined;
   const tabled = inOrigin ? undefined : (single ? first(TABLED) : undefined) ?? actions.find((a) => laidAside(bill, a.text)) ?? (origin === 'Senate' ? first(POSTPONED) : undefined);
   const votedAside = tabled && TABLED.test(tabled.text);
   if (originStep.state !== 'stopped') {
     if (tabled) Object.assign(originStep, { state: 'stopped', text: votedAside ? 'Voted to set it aside' : 'Set aside', detail: longDate(tabled.date) });
-    else if (blocked) Object.assign(originStep, { state: 'waiting', text: 'Held up', detail: `Not enough votes on ${longDate(blocked.date)}` });
+    else if (blocked) Object.assign(originStep, { state: 'waiting', text: 'Held up', detail: shortOn });
   }
   if ((tabled || blocked) && steps[0]!.state === 'waiting') Object.assign(steps[0]!, { state: 'done', text: 'No committee vote on record', detail: 'It went to the full chamber' });
   steps.push(originStep);
   if (!single) {
     const next = chamberStep(second, inSecond, Boolean(inOrigin));
-    const stuck = second === 'Senate' && next.state === 'waiting' ? first(NOT_INVOKED) : undefined;
-    steps.push(stuck ? { ...next, text: 'Held up', detail: `Not enough votes on ${longDate(stuck.date)}` } : next);
+    const stuck = second === 'Senate' && next.state === 'waiting' ? stalled : undefined;
+    steps.push(stuck ? { ...next, text: 'Held up', detail: shortOn } : next);
   }
-  if (lawful) {
+  if (amends) steps.push({ name: 'States', state: 'ahead', text: 'Not reached' });
+  else if (lawful) {
     steps.push(
-      law && vetoed ? { name: 'President', state: 'done', text: 'Vetoed it', detail: `${longDate(vetoed.date)}. Both chambers then voted to make it law` }
+      vetoed && !law && overrode('House') && overrode('Senate') ? { name: 'President', state: 'done', text: 'Vetoed it', detail: `${longDate(vetoed.date)}. Both chambers then voted to override` }
+      : law && vetoed ? { name: 'President', state: 'done', text: 'Vetoed it', detail: `${longDate(vetoed.date)}. Both chambers then voted to make it law` }
       : signed ? { name: 'President', state: 'done', text: 'Signed', detail: longDate(signed.date) }
       : law ? { name: 'President', state: 'done', text: 'Became law', detail: longDate(lawAction!.date) }
       : vetoed ? { name: 'President', state: 'stopped', text: 'Vetoed it', detail: longDate(vetoed.date) }
@@ -255,46 +293,115 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = fals
 
   if (ended) for (const step of steps) {
     if (step.state !== 'waiting') continue;
-    if (step.text === 'In committee') Object.assign(step, { state: 'stopped', text: 'Never left committee' });
-    if (step.text === 'Held up') step.state = 'stopped';
+    if (step.text === 'In committee') Object.assign(step, { state: 'stopped', text: 'Never left committee', detail: step.detail?.replace(/^Since/, 'Introduced') });
+    if (step.text === 'Held up' || step.text === 'No step on record') step.state = 'stopped';
     if (step.text === 'Waiting for a vote') Object.assign(step, { state: 'stopped', text: 'No vote on record' });
   }
 
   const say = (group: Standing['group'], label: string, sentence: string, since: string): Standing => ({ group, label, sentence, since, law, steps });
   if (law) return say('law', vetoed ? 'Law, over a veto' : 'Law', `It became ${law} on ${longDate(lawAction!.date)}${vetoed ? ', after both chambers overrode a veto' : ''}.`, lawAction!.date);
   if (signed) return say('law', 'Signed', `The president signed it on ${longDate(signed.date)}. No law number is on record yet.`, signed.date);
+  if (vetoed && /^pocket/i.test(vetoed.text)) return say('stopped', 'Vetoed', `The president pocket vetoed it on ${longDate(vetoed.date)}, leaving it unsigned while Congress was away.`, vetoed.date);
   if (vetoed) {
-    const kept = votes.filter((v) => isOverride(v) && !didPass(v)).sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number)[0];
-    return say('stopped', 'Vetoed', `The president vetoed it on ${longDate(vetoed.date)}.${kept ? ` The ${kept.chamber} then voted ${kept.yes} to ${kept.no} to override, short of two-thirds.` : ''}`, vetoed.date);
+    const tried = votes.filter(isOverride).sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number);
+    const kept = tried.find((v) => !didPass(v));
+    const won = tried.find(didPass);
+    const stepsSay = (c: Chamber): boolean => actions.some((a) => new RegExp(`\\b${c}\\b.*\\bover veto\\b`, 'i').test(a.text));
+    if (overrode('House') && overrode('Senate')) return say('president', 'Veto overridden', `The president vetoed it on ${longDate(vetoed.date)}. Both chambers then voted to override. No law number is on record yet.`, vetoed.date);
+    const half = won && !tried.some((v) => v.chamber !== won.chamber) && !stepsSay(other(won.chamber)) ? ` The ${won.chamber} then voted ${won.yes} to ${won.no} to override. No ${other(won.chamber)} vote to override is on record.` : '';
+    // The bill's own steps can hold an override vote that isn't among the recorded ones.
+    const untried = !tried.length && !actions.some((a) => /\bover veto\b|\boverrid|objections of the president/i.test(a.text));
+    return say('stopped', 'Vetoed', `The president vetoed it on ${longDate(vetoed.date)}.${kept ? ` The ${kept.chamber} then voted ${kept.yes} to ${kept.no} to override, short of two-thirds.` : half || (untried ? ' No vote to override it is on record.' : '')}`, vetoed.date);
   }
   if (presented) return say('president', 'Sent to the president', `It went to the president on ${longDate(presented.date)}. No signature or veto is on record.`, presented.date);
   if (inOrigin && inSecond) {
     const when = inOrigin.date > inSecond.date ? inOrigin.date : inSecond.date;
     // Passing twice is not the same as agreeing: the second chamber may have changed the text.
-    const refused = votes.filter((v) => isConcurrence(v) && v.date >= when).sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number)[0];
-    if (refused && !didPass(refused)) return say('both', 'The chambers disagree', `Both chambers passed it, in different versions. ${refused.yes > refused.no
-      ? `A ${refused.chamber} vote to accept the ${other(refused.chamber)}’s changes fell short, ${refused.yes} to ${refused.no}, on ${longDate(refused.date)}. ${neededText(refused)}`
-      : `The ${refused.chamber} voted down the ${other(refused.chamber)}’s changes, ${refused.yes} to ${refused.no}, on ${longDate(refused.date)}.`}`, refused.date);
-    const agreed = first(AGREED_AMENDMENT) ?? first(CLEARED);
-    return say('both', 'Passed both chambers', lawful
-      ? ended ? 'Both chambers passed it. It isn’t on record as sent to the president before this Congress ended.' : agreed ? 'Both chambers passed it. It isn’t on record as sent to the president yet.' : 'Both chambers passed it. If the second one changed the text, the first must agree before it goes to the president.'
-      : 'Both chambers agreed to it.', when);
+    const later = inOrigin.date > inSecond.date ? inOrigin : inSecond;
+    const changer = later === inSecond ? second : origin;
+    type Answer = { date: string; by: Chamber; kind: 'agreed' | 'countered' | 'apart' | 'final' | 'lost' | 'returned'; vote?: Vote };
+    const chamberOf = (text: string): Chamber => (/\bin house\b|house actions|that the house|^on motion/i.test(text) ? 'House' : /\bin senate\b|senate actions/i.test(text) ? 'Senate' : /^(?:the )?house\b/i.test(text) ? 'House' : 'Senate');
+    const answers: Answer[] = [
+      ...votes.filter((v) => v.date >= when && (isConcurrence(v) || isFinalText(v))).sort((a, b) => a.number - b.number)
+        .map((v): Answer => ({ date: v.date, by: v.chamber, vote: v, kind: !didPass(v) ? 'lost' : isFinalText(v) ? 'final' : isCounterOffer(v) ? 'countered' : 'agreed' })),
+      // Within a day the steps are in order and say what the votes led to, so they follow the votes.
+      ...actions.filter((a) => a.date >= when).reverse().flatMap((a): Answer[] => {
+        const by = chamberOf(a.text);
+        if (REPORT_LOST.test(a.text)) return [{ date: a.date, by, kind: 'lost' }];
+        if (REPORT_AGREED.test(a.text)) return [{ date: a.date, by, kind: 'final' }];
+        if (REPORT_RETURNED.test(a.text)) return [{ date: a.date, by, kind: 'returned' }];
+        if (/^resolving differences\b/i.test(a.text) && APART.test(a.text) && !NO_DEAL.test(a.text)) return [{ date: a.date, by, kind: 'apart' }];
+        if (![SETTLED.House, SETTLED.Senate, AGREED_AMENDMENT].some((pattern) => deals(a.text, pattern))) return [];
+        return [{ date: a.date, by, kind: STILL_OPEN.test(a.text) ? 'countered' : 'agreed' }];
+      }),
+    ].sort((a, b) => a.date.localeCompare(b.date));
+    // Accepting the other chamber's changes settles it at once. A version written together needs both to say yes.
+    const finals = new Set<Chamber>();
+    let last: Answer | undefined;
+    let settled: string | undefined;
+    for (const answer of answers) {
+      if (answer.kind === 'lost' || answer.kind === 'returned') {
+        // One chamber's no takes back only its own yes. Sending the version back undoes both.
+        if (settled) continue;
+        if (answer.kind === 'lost') finals.delete(answer.by); else finals.clear();
+        last = answer;
+        continue;
+      }
+      if (answer.kind === 'final') finals.add(answer.by); else finals.clear();
+      settled = answer.kind === 'agreed' || finals.size === 2 ? answer.date : undefined;
+      last = answer;
+    }
+    const agreed = settled !== undefined || first(CLEARED) !== undefined || (!last && UNCHANGED.test(later.text));
+    const reached = settled ?? when;
+    const goes = amends ? 'the states' : lawful ? 'the president' : '';
+    const mustAnswer = (c: Chamber): string => ended ? `This Congress ended before the ${c} agreed to ${last ? 'them' : 'the changes'}.` : `The ${c} must agree${goes && ` before it goes to ${goes}`}.`;
+    if (!agreed && last?.kind === 'lost') {
+      const v = last.vote ?? answers.findLast((a) => a.kind === 'lost' && a.vote && a.date === last!.date)?.vote;
+      const what = v && isFinalText(v) ? 'the final version' : `the ${other(last.by)}’s changes`;
+      return say('both', 'The chambers disagree', `Both chambers passed it, in different versions. ${!v ? 'They haven’t agreed on a final one.' : v.yes > v.no
+        ? `A ${v.chamber} vote to accept ${what} fell short, ${v.yes} to ${v.no}, on ${longDate(v.date)}. ${neededText(v)}`
+        : `The ${v.chamber} voted down ${what}, ${v.yes} to ${v.no}, on ${longDate(v.date)}.`}`, last.date);
+    }
+    if (!agreed && last?.kind === 'final') return say('both', 'Passed both chambers', `Both chambers passed it, in different versions. ${ended ? `Only the ${last.by} agreed to the final one before this Congress ended.` : `The ${last.by} has agreed to a final one, and the ${other(last.by)} must too.`}`, when);
+    if (!agreed && last?.kind === 'countered') return say('both', 'Passed both chambers', `Both chambers passed it, but the ${last.by} then made more changes. ${mustAnswer(other(last.by))}`, when);
+    if (!agreed && (last?.kind === 'apart' || last?.kind === 'returned')) return say('both', 'Passed both chambers', `Both chambers passed it, in different versions. ${ended ? 'This Congress ended before they agreed on one.' : 'They haven’t agreed on one yet.'}`, when);
+    const open = CHANGED.test(later.text) ? `Both chambers passed it, but the ${changer} changed the text. ${mustAnswer(other(changer))}` : undefined;
+    if (amends && agreed) Object.assign(steps.at(-1)!, { state: 'waiting', text: 'Sent to the states', detail: longDate(reached) });
+    if (!lawful) return say('both', 'Passed both chambers', !agreed && open ? open : 'Both chambers agreed to it.', reached);
+    return say('both', 'Passed both chambers', agreed
+      ? amends ? 'Both chambers agreed to propose it. It takes effect only if three-fourths of the states approve it.'
+        : `Both chambers agreed on the text. It isn’t on record as sent to the president ${ended ? 'before this Congress ended' : 'yet'}.`
+      : open ?? (ended ? `Both chambers passed it. It isn’t on record as sent to ${goes} before this Congress ended.` : `Both chambers passed it. If the second one changed the text, the first must agree before it goes to ${goes}.`), reached);
   }
+  /** With the count, and why more yes than no wasn't enough. */
+  const lostBy = (c: Chamber, date: string): string => {
+    const vote = passageVote(c);
+    return vote && !didPass(vote) && vote.date === date ? `, ${vote.yes} to ${vote.no}, on ${longDate(date)}.${vote.yes > vote.no ? ` ${neededText(vote)}` : ''}` : ` on ${longDate(date)}.`;
+  };
+  /** Only when the vote itself is on record, because its rule isn't in the bill's steps. */
+  const neededThen = (step: NonNullable<Find>): string => {
+    const vote = votes.find((v) => v.chamber === 'Senate' && /cloture/i.test(v.question) && v.date === step.date && !didPass(v) && (!fellShort || v.yes === Number(fellShort[1])));
+    const need = vote && votesNeeded(vote);
+    return need && need > vote.yes ? ` It needed ${need}.` : '';
+  };
+  const heldUp = (step: NonNullable<Find>): string => `A Senate vote to move ahead fell short${fellShort ? `, ${fellShort[1]} to ${fellShort[2]},` : ''} on ${longDate(step.date)}.${neededThen(step)}`;
   if (inOrigin) {
-    if (single) return say('one', `Agreed to in the ${origin}`, `The ${origin} agreed to it on ${longDate(inOrigin.date)}. It doesn’t go any further.`, inOrigin.date);
+    if (single) return say('one', `Agreed to in the ${origin}`, `The ${origin} agreed to it on ${longDate(inOrigin.date)}. ${/^impeaching\b/i.test(bill.title) ? 'An impeachment then goes to the Senate.' : `It needed only the ${origin}, so that was its last step.`}`, inOrigin.date);
     const lost = failed(second);
-    if (lost) return say('stopped', `Failed in the ${second}`, `It passed the ${origin}, then failed in the ${second} on ${longDate(lost.date)}.`, lost.date);
+    if (lost) return say('stopped', `Failed in the ${second}`, `It passed the ${origin}, then failed in the ${second}${lostBy(second, lost.date)}`, lost.date);
+    if (second === 'Senate' && stalled && stalled.date >= inOrigin.date) return say('one', 'Held up in the Senate', `It passed the House on ${longDate(inOrigin.date)}. ${heldUp(stalled)}`, stalled.date);
     return say('one', `Passed the ${origin}`, `It passed the ${origin} on ${longDate(inOrigin.date)}. ${ended ? `This Congress ended before the ${second} passed it.` : `It still needs the ${second}.`}`, inOrigin.date);
   }
   const lost = failed(origin);
-  if (lost) return say('stopped', `Failed in the ${origin}`, `It failed in the ${origin} on ${longDate(lost.date)}.`, lost.date);
+  if (lost) return say('stopped', `Failed in the ${origin}`, `It failed in the ${origin}${lostBy(origin, lost.date)}`, lost.date);
   if (tabled) return say('stopped', `Set aside in the ${origin}`, votedAside ? `The ${origin} voted to set it aside on ${longDate(tabled.date)}.` : `The ${origin} set it aside on ${longDate(tabled.date)} without voting on it.`, tabled.date);
-  if (blocked) return say('floor', 'Held up in the Senate', `The Senate didn’t get the votes it needed to move ahead on ${longDate(blocked.date)}.`, blocked.date);
+  if (blocked) return say('floor', 'Held up in the Senate', heldUp(blocked), blocked.date);
   if (calendar && ended) return say('floor', `Never got a ${origin} vote`, `It went on the full ${origin}’s calendar on ${longDate(calendar.date)}. No vote on it is on record before this Congress ended.`, calendar.date);
   if (calendar) return say('floor', `Waiting for a ${origin} vote`, `It is waiting for a vote in the full ${origin}, on the calendar since ${longDate(calendar.date)}.`, calendar.date);
-  if (reported || ordered) return say('floor', 'Approved in committee', `A ${origin} committee approved it on ${longDate((reported ?? ordered)!.date)}.${ended ? ' It went no further before this Congress ended.' : ''}`, (reported ?? ordered)!.date);
+  if (committeeDone) return say('floor', unbacked ? 'Out of committee' : 'Approved in committee', `A ${origin} committee ${unbacked ? 'sent it on without its support' : ORDERED.test(committeeDone.text) ? 'approved it' : 'reported it to the full chamber'} on ${longDate(committeeDone.date)}.${ended ? ' It went no further before this Congress ended.' : ''}`, committeeDone.date);
   if (down) return say('stopped', 'Voted down in committee', `A ${origin} committee voted not to send it to the full ${origin} on ${longDate(down.date)}${downTally?.[1] ? `, ${downTally[1]} to ${downTally[2]}` : ''}.`, down.date);
   if (first(HELD_AT_DESK) && !bill.introduced) return say('one', 'Received', 'It was received by the other chamber.', latest);
+  if (!actions.length && introduced) return say('committee', 'No later step on record', `It was introduced on ${longDate(introduced)}. No later step is on record.`, introduced);
   if (ended) return say('committee', 'Never left committee', introduced ? `It was introduced on ${longDate(introduced)} and was still in committee when this Congress ended.` : 'It was still in committee when this Congress ended.', introduced || latest);
   return say('committee', 'In committee', introduced ? `It was introduced on ${longDate(introduced)} and is still in committee.` : 'It is in committee.', introduced || latest);
 }
@@ -302,14 +409,17 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = fals
 /** A vote on the bill itself, not on debate rules, amendments or sending it back. */
 export function isPassage(v: Pick<Vote, 'question'>): boolean {
   const q = v.question;
+  if (/\bcloture\b|\bmotion to (?:table|proceed|recommit)\b/i.test(q)) return false;
   if (/recommit|amendment(?!s? to the constitution)|previous question|table|cloture|proceed|rule\b/i.test(q) && !/concur|agree to (?:the )?(?:house|senate) amendment/i.test(q)) return false;
   return /\bpassage\b|suspend the rules and (?:pass|agree)|on the (?:joint |concurrent )?resolution|agreeing to the (?:joint |concurrent )?resolution|agreeing to article [ivx]+ of the resolution|on (?:agreeing to )?the conference report|concur|objections of the president|veto/i.test(q);
 }
 export const isOverride = (v: Pick<Vote, 'question'>): boolean => /veto|objections of the president/i.test(v.question);
 /** Agreeing to the other chamber’s changes. */
-export const isConcurrence = (v: Pick<Vote, 'question'>): boolean => /\bconcur\b/i.test(v.question);
+export const isConcurrence = (v: Pick<Vote, 'question'>): boolean => /\bconcur\b/i.test(v.question) && !/\bcloture\b|\btable\b|\bproceed\b/i.test(v.question);
+/** Agreeing to them with changes of its own, which the other chamber must answer. */
+export const isCounterOffer = (v: Pick<Vote, 'question'>): boolean => /with more changes$/.test(voteQuestion(v)) || /\bconcur\b.*\bwith\b.*\bamendment/i.test(v.question);
 /** Agreeing to the one text both chambers worked out. */
-export const isFinalText = (v: Pick<Vote, 'question'>): boolean => /conference report/i.test(v.question);
+export const isFinalText = (v: Pick<Vote, 'question'>): boolean => /conference report/i.test(v.question) && !/\bcloture\b|\btable\b|\bproceed\b|\brecommit\b|\binstruct\b/i.test(v.question);
 export const didPass = (v: Pick<Vote, 'result'>): boolean =>
   !/\b(?:failed|rejected|not agreed|not sustained|veto sustained|defeated)\b/i.test(v.result) && /\b(?:passed|agreed|confirmed|adopted|sustained|overridden|well taken)\b/i.test(v.result);
 
