@@ -4,6 +4,7 @@ import { congressYears, dayWithin, decode, isPassage, SIGNING_DAYS } from './fac
 import { standsOut } from './findings.ts';
 import { findLaws } from './laws.ts';
 import { lobbyingByBill, plainTitle } from './lobbying.ts';
+import { researchByBill } from './research.ts';
 import { ballotOf, hasSides, PARTY_NAME, seatIn, votesIn } from './lawmakers.ts';
 import type { Action, Ballot, Ballots, Bill, Chamber, Hearing, HearingDocument, Lawmaker, Member, Records, Term, TextVersion, Tie, Vote, VotingRecord, Witness } from './model.ts';
 
@@ -505,6 +506,13 @@ export async function loadRecords({ gov, archive, congress, newest, today, cache
   const bills = billsFrom(tables, congress, today);
   const { laws, asked, waiting } = await findLaws(bills, today);
   log(`${bills.length} bills, ${laws} public laws. Asked for the text of ${asked}${waiting.length ? `, and not out yet: ${waiting.join(', ')}` : ''}`);
+
+  const research = researchByBill(await gov.rows('crs_reports', ['report_id', 'title', 'published_date', 'update_date', 'summary', 'related_materials']), congress);
+  for (const bill of bills) {
+    const reports = research.get(bill.id);
+    if (reports) bill.research = reports;
+  }
+  log(`${[...research.values()].flat().length} research reports on ${research.size} bills`);
 
   const votes = votesFrom(await gov.rows('roll_call_votes', ['vote_id', 'congress', 'chamber', 'roll_number', 'vote_day', 'question', 'result', 'yea', 'nay', 'bill_id', 'vote_desc', 'vote_title', 'majority_requirement', 'documents', 'source_url'], ofCongress, ['vote_type']), congress, today);
   const notable = new Set(votes.filter(standsOut).map((v) => v.id));
