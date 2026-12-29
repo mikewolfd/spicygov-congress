@@ -14,9 +14,10 @@ const count = (n: number): string => n.toLocaleString('en-US');
 /** "2 became law and 5 more passed the House." */
 export function progress(bills: readonly SponsoredBill[]): string {
   const laws = bills.filter((b) => b.group === 'law').length;
-  const rest = bills.filter((b) => b.group !== 'law' && b.passed.length);
+  const vetoed = bills.filter((b) => b.group === 'stopped' && b.reach === 5);
+  const rest = bills.filter((b) => b.group !== 'law' && b.passed.length && !vetoed.includes(b));
   const only = (chamber: string): number => rest.filter((b) => b.passed.length === 1 && b.passed[0] === chamber).length;
-  const parts = ([[laws, 'became law'], [rest.filter((b) => b.passed.length > 1).length, 'passed both chambers'], [only('House'), 'passed the House'], [only('Senate'), 'passed the Senate']] as [number, string][])
+  const parts = ([[laws, 'became law'], [vetoed.length, vetoed.length === 1 ? 'was vetoed' : 'were vetoed'], [rest.filter((b) => b.passed.length > 1).length, 'passed both chambers'], [only('House'), 'passed the House'], [only('Senate'), 'passed the Senate']] as [number, string][])
     .filter(([n]) => n).map(([n, what], i) => `${count(n)}${i ? ' more' : ''} ${what}`);
   if (!parts.length) return bills.length === 1 ? 'It hasn’t passed a chamber.' : 'None has passed a chamber.';
   return `${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}.`;
@@ -25,7 +26,8 @@ export function progress(bills: readonly SponsoredBill[]): string {
 const introduced = (c: Chapter): string => (c.bills.length ? `${plural(c.bills.length, 'bill or resolution', 'bills and resolutions')}. ${progress(c.bills)}` : 'No bills or resolutions on record.');
 
 /** The House's own names for the six people who sit there without a vote on passing bills. */
-const cannotPass = (t: Term): string => (t.state === 'PR' ? 'The resident commissioner' : 'Delegates').concat(' can’t vote on passing bills.');
+const nonvoting = (t: Term): string => (t.state === 'PR' ? 'The resident commissioner' : 'Delegates');
+const cannotPass = (t: Term): string => `${nonvoting(t)} can’t vote on passing bills.`;
 
 export function voting(c: Chapter): string {
   if (!c.could) return `No recorded votes.${isDelegate(c.term) ? ` ${cannotPass(c.term)}` : ''}`;
@@ -82,8 +84,8 @@ ${rows(['Time in office', tenure(m, seatedOn(site.current, site.asOf))], [`Intro
     ? html`<p class="lead">The newest come first${voted.length > 1 || (shown === now && !shown.ended) ? '' : `, from the ${ordinal(shown.congress)} Congress`}. A vote shows what a lawmaker did, not why.</p>
 <div data-ballots="${bills ? 'bills' : 'all'}" hidden><div class="ballots">${voted.length > 1 ? html`<div><label for="in">Congress</label><select id="in">${voted.map((c) => html`<option value="${c.congress}">${ordinal(c.congress)}, ${yearsOf(c.congress)}</option>`)}</select></div>` : ''}<div class="pills" role="group" aria-label="Show">${[...(bills ? [['bills', 'On passing bills']] : []), ['all', 'Every vote'], ...(voted.some((c) => ownParty(c.parties) && !isDelegate(c.term)) ? [['split', 'Against most of the party']] : []), ['missed', 'Missed']].map(([k, t], i) => html`<button type="button" aria-pressed="${i ? 'false' : 'true'}" data-show="${k}">${t}</button>`)}</div></div><p class="s" data-found aria-live="polite"></p></div>
 <table class="stk"><thead><tr><th>Date</th><th>What they voted on</th><th>Their vote</th><th>Result</th></tr></thead><tbody data-cast>${shown.castRows}</tbody></table><button type="button" class="btn o after" data-older hidden>Show more votes</button><noscript><p class="s after">${bills && 'These are the latest votes on passing bills. '}The full record needs JavaScript. <a href="${site.base}${listPath(site, 'votes', shown.congress)}">Every recorded vote</a> links to its official page, which lists how each lawmaker voted.</p></noscript>`
-    : html`<p class="lead">${isDelegate(term) ? 'They can vote in committee, but our records don’t say how each member voted there.' : 'No recorded votes are on record.'}</p>`}</section>
-<section id="bills"><h2>What they introduced</h2><p class="lead">${chapters.some((c) => c.bills.length > 1) && 'The ones that got furthest come first. '}A bill can also become law as part of another bill, which this list doesn’t show.</p>
+    : html`<p class="lead">${isDelegate(term) ? `${nonvoting(term)} can vote in committee, but our records don’t say how each member voted there.` : 'We have no recorded votes.'}</p>`}</section>
+<section id="bills"><h2>What they introduced</h2>${chapters.some((c) => c.bills.length) && html`<p class="lead">${chapters.some((c) => c.bills.length > 1) && 'The ones that got furthest come first. '}A bill can also become law as part of another bill, which this list doesn’t show.</p>`}
 ${chapters.map((c) => html`${chapters.length > 1 && html`<h3 class="cong">${ordinal(c.congress)} Congress, ${yearsOf(c.congress)}</h3>`}${c.bills.length ? billRows(site, c.bills) : html`<p class="s after">None on record.</p>`}`)}</section>
 ${before.length > 0 && html`<section><h2>One Congress at a time</h2><table class="stk"><thead><tr><th>Congress</th><th>Seat</th><th>Introduced</th><th>Votes</th></tr></thead><tbody>${chapters.map((c) => html`<tr><td class="nw"><span class="t">${ordinal(c.congress)}</span> <span class="s">${yearsOf(c.congress)}</span></td><td>${seatOf(c.term)}, ${c.parties.join(', then ')}</td><td>${introduced(c)}</td><td>${voting(c)}</td></tr>`)}</tbody></table></section>`}
 </div><aside class="side">
@@ -128,7 +130,7 @@ export function lawmakersPage(site: Site, all: readonly Lawmaker[]): string {
 <p class="s after" data-count aria-live="polite">${plural(serving.length, 'lawmaker')} in office as of ${longDate(seatedOn(site.current, site.asOf))}.</p>${site.ended && html`<p class="s">The ${ordinal(site.congress + 1)} Congress began on ${longDate(congressYears(site.congress).end)}. Its new members and district lines aren’t here yet.</p>`}
 ${list(serving)}
 ${former.length > 0 && html`<section class="gone"><h2>No longer in Congress</h2><p class="lead">They held a seat at some point since ${yearsOf(site.congresses.at(-1)!).slice(0, 4)}.</p>${list(former)}</section>`}<button type="button" class="btn o after" data-everyone hidden>Show everyone since ${yearsOf(site.congresses.at(-1)!).slice(0, 4)}</button>
-<p class="s after">If your ZIP code is split between districts, ${out(FIND_YOURS, 'look up your street address', '')} on the House’s site. A seat with nobody listed was empty, or its new holder isn’t in our records yet.</p></div>`;
+<p class="s after"><span data-split>If your ZIP code is split between districts, ${out(FIND_YOURS, 'look up your street address', '')} on the House’s site. </span>A seat with nobody listed was empty, or its new holder isn’t in our records yet.</p></div>`;
   return page(site, { title: 'Find your lawmakers | SpicyGov Congress', description: 'Every senator and representative since 2019, with how they voted and what they introduced.', path: 'lawmakers/', nav: 'Lawmakers', body });
 }
 
