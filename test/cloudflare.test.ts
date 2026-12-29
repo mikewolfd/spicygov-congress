@@ -402,6 +402,16 @@ test('end-to-end: SiteWriter -> publishR2 -> Worker routing, caching, incrementa
     assert.equal(store.getCalls.filter((k) => k === 'current.json').length, afterFirstEnv, 'whitespace POINTER_TTL_MS should cache pointer instead of using 0ms');
     assert.ok(store.getCalls.length >= callsBeforeEnv);
 
+    // The test copy's address stays out of search engines, and the real address stays in.
+    const env = { SITE_BUCKET: envStoreA };
+    for (const [path, status] of [['/', 200], ['/bills', 301], ['/nothing-here/', 404]] as const) {
+      const copy = await worker.fetch(new Request(`https://spicygov-congress.example.workers.dev${path}`), env, edge.ctx);
+      assert.equal(copy.status, status);
+      assert.equal(copy.headers.get('x-robots-tag'), 'noindex');
+      const real = await worker.fetch(new Request(`https://congress.spicygov.ai${path}`), env, edge.ctx);
+      assert.equal(real.headers.get('x-robots-tag'), null);
+    }
+
     // Edge cache put failure is logged and never causes an unhandled rejection or fails the response.
     const cacheErrors: Record<string, unknown>[] = [];
     const failingCacheHandler = createSiteHandler(store.asBucket(), {

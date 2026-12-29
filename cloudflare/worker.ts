@@ -318,10 +318,13 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContextLike): Promise<Response> {
     const prefix = env.R2_PREFIX ?? '';
     const pointerTtlMs = parsePositiveMs(env.POINTER_TTL_MS, 60_000);
-    return createSiteHandler(env.SITE_BUCKET, {
+    const response = await createSiteHandler(env.SITE_BUCKET, {
       prefix,
       pointerTtlMs,
       metadataCache: metadataForPrefix(prefix),
     })(request, ctx);
+    // The workers.dev address is the test copy. Search engines should list the real address only.
+    if (new URL(request.url).hostname.endsWith('.workers.dev')) response.headers.set('x-robots-tag', 'noindex');
+    return response;
   },
 };
