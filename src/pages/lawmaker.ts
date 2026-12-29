@@ -129,7 +129,9 @@ ${former.length > 0 && html`<section class="gone"><h2>No longer in Congress</h2>
 }
 
 /** The way in from the home page. */
+export const zipForm = (site: Site): Html =>
+  html`<form class="yours" action="${site.base}lawmakers/"><label for="yours">Or see how your own lawmakers voted</label><input id="yours" name="q" inputmode="numeric" autocomplete="postal-code" maxlength="10" placeholder="Your ZIP code" required><button type="submit" class="btn o">Find them</button></form>`;
 export const lawmakerDoor = (site: Site, all: readonly Lawmaker[]): Html => {
   const { serving } = inOrder(all, seatedOn(site.current, site.asOf));
-  return html`<div><h2>Start with your lawmakers</h2><p class="soft">See how your senators and representative voted and what they introduced.</p><form class="yours" action="${site.base}lawmakers/"><label for="yours">Your ZIP code</label><input id="yours" name="q" inputmode="numeric" autocomplete="postal-code" maxlength="10" required><button type="submit" class="btn">Find them</button></form><a class="lk" href="${site.base}lawmakers/">All ${plural(serving.length, 'lawmaker')}</a></div>`;
+  return html`<div><h2>Start with your lawmakers</h2><p class="soft">See how your senators and representative voted and what they introduced.</p><a class="lk" href="${site.base}lawmakers/">All ${plural(serving.length, 'lawmaker')}</a></div>`;
 };

@@ -3,7 +3,7 @@ import { html, safeUrl, type Html } from '../html.ts';
 import type { Action, Bill, Member } from '../model.ts';
 import { topicNamed } from '../topics.ts';
 import { findingOf, type View } from '../view.ts';
-import { askButton, BAR_KEY, bar, crumb, folded, lawmakerName, listPath, out, page, plural, rows, steps, topicPath, withLaw, type Site } from './layout.ts';
+import { askButton, BAR_KEY, bar, crumb, folded, lawmakerName, listPath, out, page, plural, replacedNote, rows, steps, topicPath, withLaw, type Site } from './layout.ts';
 
 const PARTY: Record<string, string> = { R: 'Republican', D: 'Democrat', I: 'Independent' };
 export const PARTY_PLURAL: Record<string, string> = { R: 'Republicans', D: 'Democrats', I: 'Independents' };
@@ -69,7 +69,7 @@ export function billPage(site: Site, view: View, bill: Bill): string {
   const absent = missing(bill, standing, hearings.length, view.records.ended);
 
   const does = bill.summary
-    ? html`<span class="no-words">${opening(bill.summary.text, 700)}</span> <span class="s">From Congress’s research service, for the version “${bill.summary.version || 'on record'}”${bill.summary.date && ` of ${longDate(bill.summary.date)}`}.${bill.replaced ? ' The other chamber has since replaced this text, so the summary may describe a different bill.' : bill.versions.some((v) => bill.summary!.date && v.date > bill.summary!.date && !SAME_TEXT.test(v.name)) ? ' A later version of the text exists.' : ''}</span>`
+    ? html`${replacedNote(bill)}<span class="no-words">${opening(bill.summary.text, 700)}</span> <span class="s">From Congress’s research service, for the version “${bill.summary.version || 'on record'}”${bill.summary.date && ` of ${longDate(bill.summary.date)}`}.${!bill.replaced && bill.versions.some((v) => bill.summary!.date && v.date > bill.summary!.date && !SAME_TEXT.test(v.name)) ? ' A later version of the text exists.' : ''}</span>`
     : html`No official summary is on record${!view.records.ended && ' yet'}. ${out(`${source}/text`, 'Read the text', '')}`;
 
   const body = html`<div class="k ph">${crumb(site, 'Bills', listPath(site, 'bills'), label)}

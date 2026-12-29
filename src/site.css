@@ -362,3 +362,7 @@ tr:target{background:#E6F0E8}
 @media(max-width:820px){
   .reclist.people li{grid-template-columns:minmax(0,1fr)}
 }
+/* The ZIP code, beside search */
+.hero .yours{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:18px 0 0}
+.hero .yours label{font-size:16px}
+.hero .yours input{width:150px;margin:0}

@@ -1,6 +1,6 @@
 import { html, raw, safeUrl, type Html } from '../html.ts';
 import type { Standing } from '../facts.ts';
-import { congressYears, longDate, ordinal, yearsOf } from '../facts.ts';
+import { congressYears, longDate, opening, ordinal, yearsOf } from '../facts.ts';
 import { lawmakerPath } from '../lawmakers.ts';
 import type { Bill, Vote } from '../model.ts';
 import type { View } from '../view.ts';
@@ -108,6 +108,13 @@ export const BAR_KEY = html`<p class="s key">In each bar, green is yes, gray is 
 
 export const crumb = (site: Site, section: string, path: string, here: string): Html =>
   html`<nav class="crumb" aria-label="Where you are"><a href="${site.base}">Home</a><span>/</span><a href="${site.base}${path}">${section}</a><span>/</span><span>${here}</span></nav>`;
+
+/** Said before the summary, because it changes how to read it. */
+export const replacedNote = (bill: Pick<Bill, 'replaced'>): Html | false =>
+  Boolean(bill.replaced) && html`<b>The other chamber has since replaced this bill’s text, so this summary may describe a different bill.</b> `;
+/** The start of the official summary, for pages that aren’t the bill’s own. */
+export const summaryOf = (bill: Bill, limit: number): Html =>
+  html`${replacedNote(bill)}<span class="no-words">${opening(bill.summary!.text, limit)}</span> <span class="s">Official summary.</span>`;
 
 /** The first few items, with the rest one click away and still in the page for search and print. */
 export function folded<T>(items: readonly T[], shown: number, label: string, wrap: (items: readonly T[]) => Html): Html {
