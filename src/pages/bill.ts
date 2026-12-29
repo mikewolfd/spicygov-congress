@@ -1,10 +1,9 @@
 import { billLabel, canBeLaw, committeeTally, congressGovUrl, hearingPath, longDate, opening, ordinal, shortDate, outcome, STATES, voteQuestion, type Standing } from '../facts.ts';
 import { html, safeUrl, type Html } from '../html.ts';
-import type { Action, Bill, Member } from '../model.ts';
+import type { Action, Bill, CommitteeReport, Member } from '../model.ts';
 import { topicNamed } from '../topics.ts';
 import { findingOf, type View } from '../view.ts';
 import { askButton, BAR_KEY, bar, crumb, folded, lawmakerName, listPath, out, page, plural, rows, staleSummary, steps, summaryLabel, summaryText, topicPath, withLaw, type Site } from './layout.ts';
-import { committeeReports, type CommitteeReport } from '../reports.ts';
 
 const PARTY: Record<string, string> = { R: 'Republican', D: 'Democrat', I: 'Independent' };
 export const PARTY_PLURAL: Record<string, string> = { R: 'Republicans', D: 'Democrats', I: 'Independents' };
@@ -43,7 +42,7 @@ function introducedText(site: Site, view: View, bill: Bill): Html {
   return html`${who}${bill.introduced && `, on ${longDate(bill.introduced)}`}. ${n ? `${plural(n, 'other member has', 'other members have')} signed on: ${partyCount(bill.cosponsors)}.` : 'No other member has signed on.'}`;
 }
 
-const reportLinks = (reports: readonly CommitteeReport[]): Html => html`${reports.map((r, i) => html`${i > 0 && ', '}${out(r.url, r.name, '')} (${shortDate(r.date)})`)}`;
+const reportLinks = (reports: readonly CommitteeReport[]): Html => html`${reports.map((r, i) => html`${i > 0 && ', '}${r.url ? out(r.url, r.name, '') : r.name} (${shortDate(r.date)}${!r.url && ', not published yet'})`)}`;
 
 /** What the tables don't hold for this bill, apart from hearings and lobbying, whose own sections say so. "Not on record" never means it doesn't exist. */
 export function missing(bill: Bill, standing: Standing, ended = false): string[] {
@@ -64,7 +63,9 @@ export function billPage(site: Site, view: View, bill: Bill): string {
   const hearings = [...(view.hearingsOf.get(bill.id) ?? [])].sort((a, b) => b.date.localeCompare(a.date));
   const actions = timeline(bill.actions);
   const tally = committeeTally(bill.actions);
-  const [explained, final] = [false, true].map((last) => committeeReports(bill).filter((r) => r.final === last)) as [CommitteeReport[], CommitteeReport[]];
+  const reports = bill.reports ?? [];
+  const [explained, final] = [false, true].map((last) => reports.filter((r) => r.final === last)) as [CommitteeReport[], CommitteeReport[]];
+  const firstExplained = explained.find((r) => r.url);
   const source = congressGovUrl(bill);
   const stepRow = steps(standing, view.votes);
   const topic = topicNamed(bill.policyArea);
@@ -72,7 +73,7 @@ export function billPage(site: Site, view: View, bill: Bill): string {
 
   const does = bill.summary
     ? html`${summaryText(bill, 700)} <span class="s">From Congress’s research service, for the version “${bill.summary.version || 'on record'}”${bill.summary.date && ` of ${longDate(bill.summary.date)}`}.${!staleSummary(bill) && bill.versions.some((v) => bill.summary!.date && v.date > bill.summary!.date && !SAME_TEXT.test(v.name)) ? ' A later version of the text exists.' : ''}</span>`
-    : html`No official summary is on record${!view.records.ended && ' yet'}. ${out(`${source}/text`, 'Read the text', '')}${explained[0] && html`, or ${out(explained[0].url, 'the committee’s explanation', '')}`}`;
+    : html`No official summary is on record${!view.records.ended && ' yet'}. ${out(`${source}/text`, 'Read the text', '')}${firstExplained && html`, or ${out(firstExplained.url, 'the committee’s explanation', '')}`}`;
 
   const body = html`<div class="k ph">${crumb(site, 'Bills', listPath(site, 'bills'), label)}
 <p class="num">${label}, ${ordinal(bill.congress)} Congress</p><h1>${bill.title}</h1>

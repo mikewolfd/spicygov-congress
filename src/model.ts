@@ -13,6 +13,15 @@ export interface Summary { text: string; date: string; version: string; }
 
 export interface Lobbying { client: string; filings: number; latest: string; text: string; url?: string; }
 
+export interface CommitteeReport {
+  name: string;
+  date: string;
+  /** Omitted when a recent report's PDF isn't online yet. */
+  url?: string;
+  /** Set when both chambers' negotiators wrote it, about the version they agreed on. */
+  final: boolean;
+}
+
 export interface Bill {
   id: string;
   congress: number;
@@ -34,6 +43,8 @@ export interface Bill {
   actions: Action[];
   /** Set for a public law. Until the law's own text is out, `published` is false and `url` opens the final bill. */
   law?: { number: string; published: boolean; url?: string };
+  /** Committee and conference reports found in the bill's official steps, oldest first. */
+  reports?: CommitteeReport[];
   cosponsors: Member[];
   versions: TextVersion[];
   /** Reports by Congress's research service that discuss the bill, the newest first. */
