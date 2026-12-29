@@ -21,7 +21,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     outputs:
       pages: ${{ steps.target.outputs.pages }}
       r2: ${{ steps.target.outputs.r2 }}
@@ -82,6 +82,9 @@ jobs:
           echo "pages=$pages" >> "$GITHUB_OUTPUT"
       - name: Publish to Cloudflare R2
         if: steps.target.outputs.r2 == 'true'
+        # While GitHub Pages serves the site, trouble with the test copy must not hold back the daily update.
+        continue-on-error: ${{ steps.host.outputs.value == 'both' }}
+        timeout-minutes: 25
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
