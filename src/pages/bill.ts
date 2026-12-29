@@ -94,7 +94,8 @@ export function billPage(site: Site, view: View, bill: Bill): string {
   const related = view.relatedOf.get(bill.id) ?? [];
   const carrier = carriedBy(view, bill);
   const second = bill.type.startsWith('h') ? 'Senate' : 'House';
-  const newer = listedByFirstName(bill) ? bill.nameIn![second] : undefined;
+  // The name of a law is its final one, whatever the second chamber called its version.
+  const newer = listedByFirstName(bill) && !bill.law ? bill.nameIn![second] : undefined;
 
   // What we have comes first, always in the same order. What we don't have takes one line each, at the end.
   const renamed = bill.earlierName ?? newer;

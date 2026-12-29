@@ -235,3 +235,18 @@ test('the second chamber votes on the first one’s bill until it passes its own
   const on = (date: string, question: string) => nameThen(bill, { date, chamber: 'Senate', question });
   assert.deepEqual([on('2025-09-19', 'On Passage of the Bill'), on('2025-09-30', 'On the Cloture Motion'), on('2025-11-10', 'On Passage of the Bill')], [short, short, long]);
 });
+test('an answer from the other chamber the same day settles the name, and a motion only offered does not', () => {
+  const [trade, budget] = ['United States-Mexico Economic Partnership Act', 'Consolidated Appropriations Act, 2021'];
+  const bill = { ...renamed('HR', budget, ['ENR', budget], ['EAH', budget], ['EAS', trade], ['EH', trade], ['IH', trade]), actions: [
+    { date: '2020-12-21', text: 'Resolving differences -- House actions: On motion that the House agree with an amendment to the Senate amendment Agreed to by the Yeas and Nays: 327 - 85 (Roll no. 250).' },
+    { date: '2020-01-15', text: 'Passed/agreed to in Senate: Passed Senate with an amendment by Unanimous Consent.' },
+  ] };
+  const senate = { date: '2020-12-21', chamber: 'Senate' as const };
+  assert.equal(nameThen(bill, { ...senate, question: 'On the Cloture Motion' }), budget);
+  const [access, save] = ['Veterans Accessibility Advisory Committee Act of 2025', 'SAVE America Act'];
+  const offered = { ...renamed('S', access, ['EAH', save], ['ES', access], ['IH', access]), actions: [
+    { date: '2026-03-20', text: 'Motion by Senator Thune to concur in the House amendment to S. 1383 with an amendment (SA 4400) made in Senate.' },
+    { date: '2026-02-11', text: 'Passed/agreed to in House: On passage Passed by the Yeas and Nays: 218 - 213 (Roll no. 69).' },
+  ] };
+  assert.equal(nameThen(offered, { date: '2026-03-26', chamber: 'Senate', question: 'On the Cloture Motion' }), save);
+});
