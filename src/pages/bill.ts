@@ -60,7 +60,8 @@ export function billPage(site: Site, view: View, bill: Bill): string {
   const votes = [...(view.votesOf.get(bill.id) ?? [])].sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number);
   const hearings = [...(view.hearingsOf.get(bill.id) ?? [])].sort((a, b) => b.date.localeCompare(a.date));
   const actions = timeline(bill.actions);
-  const tally = committeeTally(bill.actions);
+  const votedOut = committeeTally(bill.actions);
+  const tally = votedOut?.unbacked ? undefined : votedOut;
   const source = congressGovUrl(bill);
   const stepRow = steps(standing, view.votes);
   const topic = topicNamed(bill.policyArea);

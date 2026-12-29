@@ -18,7 +18,7 @@ export function progress(bills: readonly SponsoredBill[]): string {
   const rest = bills.filter((b) => b.group !== 'law' && b.passed.length && !vetoed.includes(b));
   const only = (chamber: string): number => rest.filter((b) => b.passed.length === 1 && b.passed[0] === chamber).length;
   const parts = ([[laws, 'became law'], [vetoed.length, vetoed.length === 1 ? 'was vetoed' : 'were vetoed'], [rest.filter((b) => b.passed.length > 1).length, 'passed both chambers'], [only('House'), 'passed the House'], [only('Senate'), 'passed the Senate']] as [number, string][])
-    .filter(([n]) => n).map(([n, what], i) => `${count(n)}${i ? ' more' : ''} ${what}`);
+    .filter(([n]) => n).map(([n, what], i) => `${count(n)}${i && !what.includes('vetoed') ? ' more' : ''} ${what}`);
   if (!parts.length) return bills.length === 1 ? 'It hasn’t passed a chamber.' : 'None has passed a chamber.';
   return `${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}.`;
 }
