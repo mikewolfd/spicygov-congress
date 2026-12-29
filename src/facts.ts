@@ -178,7 +178,8 @@ export function nameThen(bill: Pick<Bill, 'type' | 'title' | 'nameIn' | 'actions
   const question = { question: on.question ?? '' };
   const passed = bill.actions.filter((a) => PASSED[second].test(a.text)).map((a) => a.date).sort()[0];
   // An answer from the other chamber on the same day came first: this chamber was voting on what it sent over.
-  const before = (a: Action): boolean => a.date < on.date || (a.date === on.date && on.chamber !== undefined && (/\bsenate actions\b|\bin senate\b|\bsenate (?:agreed|concurred)\b/i.test(a.text) ? 'Senate' : 'House') !== on.chamber);
+  // Not on the day this chamber passed its own version, though. Then its passage came first, and the answer after it.
+  const before = (a: Action): boolean => a.date < on.date || (a.date === on.date && (on.date !== passed || isConcurrence(question)) && on.chamber !== undefined && (/\bsenate actions\b|\bin senate\b|\bsenate (?:agreed|concurred)\b/i.test(a.text) ? 'Senate' : 'House') !== on.chamber);
   const answers = passed !== undefined && on.date >= passed && bill.actions.some((a) => a.date >= passed && before(a) && (/\bconference report\b.*\bagreed to\b/i.test(a.text) || (ANSWERED.test(a.text) && /\b(?:agreed|concurred)\b/i.test(a.text) && !NO_DEAL.test(a.text))));
   if (answers || isFinalText(question) || (isConcurrence(question) && isCounterOffer(question))) return bill.title;
   const theirs = isConcurrence(question) || (passed !== undefined && (on.chamber === second ? on.date >= passed : on.date > passed));

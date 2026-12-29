@@ -250,3 +250,11 @@ test('an answer from the other chamber the same day settles the name, and a moti
   ] };
   assert.equal(nameThen(offered, { date: '2026-03-26', chamber: 'Senate', question: 'On the Cloture Motion' }), save);
 });
+test('a version answered with changes on the day it passed keeps its own name', () => {
+  const bill = { ...renamed('HR', 'Third Act', ['ENR', 'Third Act'], ['EAH', 'Third Act'], ['EAS', 'Second Act'], ['EH', 'First Act'], ['IH', 'First Act']), actions: [
+    { date: '2026-12-21', text: 'Resolving differences -- House actions: On motion that the House agree with an amendment to the Senate amendment Agreed to by the Yeas and Nays: 300 - 100 (Roll no. 9).' },
+    { date: '2026-12-21', text: 'Passed/agreed to in Senate: Passed Senate with an amendment by Yea-Nay Vote. 60 - 39.' },
+  ] };
+  const on = (question: string) => nameThen(bill, { date: '2026-12-21', chamber: 'Senate', question });
+  assert.deepEqual([on('On Passage of the Bill'), on('On the Motion to Concur in the House Amendment')], ['Second Act', 'Third Act']);
+});
