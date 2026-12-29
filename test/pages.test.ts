@@ -455,3 +455,24 @@ test('a held conferee meeting with no committee or witnesses omits an empty deta
   assert.match(page, /Conferees meeting<\/a><\/b><\/div><\/li>/);
   assert.doesNotMatch(page, /<span class="s">\.<\/span>/);
 });
+test('a related bill with exactly the same title counts when it got further, later', () => {
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  const passed = { ...defense, id: '119-s-5600', type: 's', number: 5600, title: nasa.title, related: [{ id: nasa.id, tie: 'other' as const }], actions: [{ date: '2025-06-01', text: 'Passed/agreed to in Senate: Passed Senate without amendment by Unanimous Consent.' }] };
+  const view = viewOf({ ...records, votes: [], bills: [passed, nasa] });
+  assert.equal(carriedBy(view, passed)?.bill.id, nasa.id);
+  const page = billPage(site, view, passed);
+  assert.match(page, /Same title, further along<\/dt><dd><a [^>]*>H\.R\. 7273<\/a> has the same title and got further: it went to the president[^<]*\. The texts may differ\./);
+  assert.ok(page.indexOf('Same title, further along') < page.indexOf('Where it stands'));
+  // Another title, or a bill the chambers left behind, is only related.
+  for (const b of [{ ...passed, title: 'Another Act' }, { ...passed, related: [] }]) {
+    assert.equal(carriedBy(viewOf({ ...records, votes: [], bills: [b, nasa] }), b), undefined);
+  }
+});
+test('a bill page says that no meeting is on record, and names one that was called off', () => {
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  const none = billPage(site, viewOf({ ...records, hearings: [] }), lending);
+  assert.match(none, /No committee meeting on record lists this bill\./);
+  assert.doesNotMatch(none, /called off/);
+  const off = { ...hearing, billIds: [lending.id], status: 'Canceled' };
+  assert.match(billPage(site, viewOf({ ...records, hearings: [off] }), lending), /No committee meeting on record lists this bill\.[^]*A meeting that listed it was called off: <a /);
+});

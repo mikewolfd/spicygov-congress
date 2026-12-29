@@ -67,6 +67,7 @@ export function carriedText(site: Site, view: View, bill: Bill, by: Related): Ht
   const full = view.standings.get(by.bill.id)!.sentence;
   const then = `${full[0]!.toLowerCase()}${full.slice(1).replace(/\. [A-Z].*$/, '.')}`;
   if (by.tie === 'same') return html`${billLink(site, by.bill)}, listed as identical to this one, got further: ${withLaw(then, by.bill)}`;
+  if (by.tie === 'other') return html`${billLink(site, by.bill)} has the same title and got further: ${withLaw(then, by.bill)} The texts may differ.`;
   const alike = sameTitle(by.bill.title, bill.title);
   const law = then.startsWith('it ') ? `${alike ? ' and' : ', which'} ${then.slice(3)}` : `. ${full}`;
   return html`Congress’s research service lists this bill’s text as part of ${alike ? html`${billLink(site, by.bill)}, which has the same title` : named(site, by.bill)}${withLaw(law, by.bill)}`;
@@ -78,6 +79,7 @@ export function billPage(site: Site, view: View, bill: Bill): string {
   const standing = view.standings.get(bill.id)!;
   const votes = [...(view.votesOf.get(bill.id) ?? [])].sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number);
   const hearings = [...(view.hearingsOf.get(bill.id) ?? [])].sort((a, b) => b.date.localeCompare(a.date));
+  const calledOff = view.calledOffOf.get(bill.id) ?? [];
   const actions = timeline(bill.actions);
   const tally = committeeTally(bill.actions);
   const reports = bill.reports ?? [];
@@ -96,7 +98,7 @@ export function billPage(site: Site, view: View, bill: Bill): string {
 
   const body = html`<div class="k ph">${crumb(site, 'Bills', listPath(site, 'bills'), label)}
 <p class="num">${label}, ${ordinal(bill.congress)} Congress</p><h1>${bill.title}</h1>
-${rows([summaryLabel(bill), does], carrier && [carrier.tie === 'same' || sameTitle(carrier.bill.title, bill.title) ? 'Matching bill' : 'Inside another law', html`${carriedText(site, view, bill, carrier)} <span class="s">The final wording can be quite different.</span>`], view.records.ended
+${rows([summaryLabel(bill), does], carrier && [carrier.tie === 'other' ? 'Same title, further along' : carrier.tie === 'same' || sameTitle(carrier.bill.title, bill.title) ? 'Matching bill' : 'Inside another law', html`${carriedText(site, view, bill, carrier)} <span class="s">The final wording can be quite different.</span>`], view.records.ended
     ? ['How it ended', html`${withLaw(standing.sentence, bill)}${canBeLaw(bill.id) && standing.group !== 'law' && html` <span class="s">A bill that isn’t finished ends with its Congress.${!carrier && ' Parts of it can still have passed inside another bill.'}</span>`}`]
     : ['Where it stands', withLaw(standing.sentence, bill)], bill.officialTitle ? ['Official title', bill.officialTitle] : false, ['Who introduced it', introducedText(site, view, bill)], bill.policyArea ? ['Topic', topic ? html`<a href="${site.base}${topicPath(site, topic.slug)}">${topic.name}</a>` : bill.policyArea] : false)}
 ${stepRow}${stepRow.text.includes('<u ') && BAR_KEY}
@@ -108,7 +110,7 @@ ${folded(hearings, 5, `Show all ${hearings.length} meetings`, (items) => html`<u
   const detail = [h.committees.join(' and '), h.witnesses.length ? plural(h.witnesses.length, 'witness', 'witnesses') : /hearing/i.test(h.type) && 'No witnesses on record'].filter(Boolean).join('. ');
   return html`<li><span class="s">${shortDate(h.date)}</span><div><b><a href="${site.base}${hearingPath(h)}">${h.title}</a></b>${detail && html`<span class="s">${detail}.</span>`}</div></li>`;
 })}</ul>`)}`
-    : html`<p class="lead">Apart from any that were called off, no committee meeting we have lists this bill. A committee may still have discussed it under another title.</p>`}</section>
+    : html`<p class="lead">No committee meeting on record lists this bill. A committee may still have discussed it under another title.</p>`}${calledOff.length > 0 && html`<p class="s after">${calledOff.length === 1 ? 'A meeting that listed it was' : 'Meetings that listed it were'} called off: ${calledOff.slice(0, 5).map((h, i) => html`${i > 0 && '; '}<a href="${site.base}${hearingPath(h)}">${h.title}</a>, ${shortDate(h.date)}`)}.</p>`}</section>
 <section><h2>Who lobbied on it</h2>${bill.lobbying.groups
     ? html`<p class="lead">${plural(bill.lobbying.groups, 'group')} reported lobbying on this bill.${bill.lobbying.groups > bill.lobbying.list.length ? ` Here are the ${bill.lobbying.list.length} with the most filings.` : ''} A filing shows that a group lobbied, and rarely says which side it took.${bill.lobbying.groups > 1 ? ' A group that files under two names counts twice.' : ''} Our matches can be wrong, so open a filing before you cite it.</p>
 ${folded(bill.lobbying.list, 6, `Show ${bill.lobbying.list.length - 6} more groups`, (items) => html`<table class="stk"><thead><tr><th>Group</th><th>Filings</th><th>What its latest filing says</th></tr></thead><tbody>${items.map((l) => html`<tr><td><span class="t">${l.client}</span></td><td class="nw">${plural(l.filings, 'filing')}</td><td>“<span class="no-words">${opening(l.text, 260)}</span>” ${out(l.url, 'Read the filing', 's')}</td></tr>`)}</tbody></table>`)}`

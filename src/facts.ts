@@ -95,7 +95,7 @@ const FAILED: Record<Chamber, RegExp> = {
   House: /^failed of passage\/not agreed to in house\b|^on (?:passage|motion to suspend the rules and (?:pass|agree)).*\bfailed\b/i,
   Senate: /^failed of passage\/not agreed to in senate\b/i,
 };
-const REPORTED = /^(?:reported\b|(?:select |special )committee on .*\. original measure reported\b|committee on .*\breported by\b|the committee on .* reported|committee on .*\. (?:original measure )?reported\b)/i;
+const REPORTED = /^(?:reported\b|(?:select |special )committee on .*\. original measure reported\b|committee on .*\breported by\b|the (?:house |senate )?committee on .* reported|committee on .*\. (?:original measure )?reported\b)/i;
 const ORDERED = /^(?:ordered to be reported|committee on .*\bordered to be reported)\b/i;
 const CALENDAR = /\bplaced on (?:the )?(?:union|house|senate legislative) calendar(?! under read the first time)/i;
 const SENT_BACK = /^(?:referred sequentially|re-?referred|recommitted)\b/i;
@@ -250,7 +250,7 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = fals
       };
     }
     const lost = failed(c);
-    if (lost) return { name: c, state: 'stopped', text: vote && !didPass(vote) ? `Failed ${vote.yes} to ${vote.no}` : 'Failed', detail: longDate(lost.date), voteId: vote?.id };
+    if (lost) return { name: c, state: 'stopped', text: vote && !didPass(vote) ? `${vote.yes > vote.no ? 'Fell short,' : 'Failed'} ${vote.yes} to ${vote.no}` : 'Failed', detail: longDate(lost.date), voteId: vote?.id };
     return { name: c, state: reached ? 'waiting' : 'ahead', text: reached ? 'Waiting for a vote' : 'Not reached' };
   };
   // A second committee can take a bill the first one approved.
@@ -354,6 +354,7 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = fals
     const agreed = settled !== undefined || first(CLEARED) !== undefined || (!last && UNCHANGED.test(later.text));
     const reached = settled ?? when;
     const goes = amends ? 'the states' : lawful ? 'the president' : '';
+    const backTo = (c: Chamber): string => (ended ? 'Passed both chambers' : `Back to the ${c}`);
     const mustAnswer = (c: Chamber): string => ended ? `This Congress ended before the ${c} agreed to ${last ? 'them' : 'the changes'}.` : `The ${c} must agree${goes && ` before it goes to ${goes}`}.`;
     if (!agreed && last?.kind === 'lost') {
       const v = last.vote ?? answers.findLast((a) => a.kind === 'lost' && a.vote && a.date === last!.date)?.vote;
@@ -362,21 +363,33 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = fals
         ? `A ${v.chamber} vote to accept ${what} fell short, ${v.yes} to ${v.no}, on ${longDate(v.date)}. ${neededText(v)}`
         : `The ${v.chamber} voted down ${what}, ${v.yes} to ${v.no}, on ${longDate(v.date)}.`}`, last.date);
     }
-    if (!agreed && last?.kind === 'final') return say('both', 'Passed both chambers', `Both chambers passed it, in different versions. ${ended ? `Only the ${last.by} agreed to the final one before this Congress ended.` : `The ${last.by} has agreed to a final one, and the ${other(last.by)} must too.`}`, when);
-    if (!agreed && last?.kind === 'countered') return say('both', 'Passed both chambers', `Both chambers passed it, but the ${last.by} then made more changes. ${mustAnswer(other(last.by))}`, when);
-    if (!agreed && (last?.kind === 'apart' || last?.kind === 'returned')) return say('both', 'Passed both chambers', `Both chambers passed it, in different versions. ${ended ? 'This Congress ended before they agreed on one.' : 'They haven’t agreed on one yet.'}`, when);
-    const open = CHANGED.test(later.text) ? `Both chambers passed it, but the ${changer} changed the text. ${mustAnswer(other(changer))}` : undefined;
+    if (!agreed && last?.kind === 'final') return say('both', 'Passed both chambers', `Both chambers passed it, in different versions. ${ended ? `Only the ${last.by} agreed to the final one before this Congress ended.` : `The ${last.by} has agreed to a final one, and the ${other(last.by)} must too.`}`, last.date);
+    if (!agreed && last?.kind === 'countered') return say('both', backTo(other(last.by)), `Both chambers passed it, but the ${last.by} then made more changes. ${mustAnswer(other(last.by))}`, last.date);
+    if (!agreed && (last?.kind === 'apart' || last?.kind === 'returned')) return say('both', 'Passed both chambers', `Both chambers passed it, in different versions. ${ended ? 'This Congress ended before they agreed on one.' : 'They haven’t agreed on one yet.'}`, last.date);
+    // The House's line can say only that the bill passed. The message that follows, or a note on where to read the new text, says that it changed.
+    const changed = CHANGED.test(later.text) || actions.some((a) => a.date >= later.date && (new RegExp(`^message on ${changer} action\\b.*\\b${changer} amendments? to\\b`, 'i').test(a.text) || (PASSED[changer].test(a.text) && /\(text of (?:the )?amendment/i.test(a.text))));
+    const open = changed ? `Both chambers passed it, but the ${changer} changed the text. ${mustAnswer(other(changer))}` : undefined;
     if (amends && agreed) Object.assign(steps.at(-1)!, { state: 'waiting', text: 'Sent to the states', detail: longDate(reached) });
-    if (!lawful) return say('both', 'Passed both chambers', !agreed && open ? open : 'Both chambers agreed to it.', reached);
-    return say('both', 'Passed both chambers', agreed
+    const label = agreed ? 'Agreed by both chambers' : open ? backTo(other(changer)) : 'Passed both chambers';
+    if (!lawful) return say('both', !agreed && open ? label : 'Agreed by both chambers', !agreed && open ? open : 'Both chambers agreed to it.', reached);
+    return say('both', label, agreed
       ? amends ? 'Both chambers agreed to propose it. It takes effect only if three-fourths of the states approve it.'
         : `Both chambers agreed on the text. It isn’t on record as sent to the president ${ended ? 'before this Congress ended' : 'yet'}.`
       : open ?? (ended ? `Both chambers passed it. It isn’t on record as sent to ${goes} before this Congress ended.` : `Both chambers passed it. If the second one changed the text, the first must agree before it goes to ${goes}.`), reached);
   }
-  /** With the count, and why more yes than no wasn't enough. */
-  const lostBy = (c: Chamber, date: string): string => {
-    const vote = passageVote(c);
-    return vote && !didPass(vote) && vote.date === date ? `, ${vote.yes} to ${vote.no}, on ${longDate(date)}.${vote.yes > vote.no ? ` ${neededText(vote)}` : ''}` : ` on ${longDate(date)}.`;
+  /**
+   * With the count, and why more yes than no wasn't enough. The House often tries a bill first under a rule that needs two-thirds.
+   * Losing there leaves the bill alive, so the page says that it can come back.
+   */
+  const lostBy = (c: Chamber, { date }: NonNullable<Find>): { label: string; how: string } => {
+    const known = passageVote(c);
+    const vote = known && !didPass(known) && known.date === date ? known : undefined;
+    const short = Boolean(vote && vote.yes > vote.no);
+    const fast = c === 'House' && (vote ? /suspend the rules/i.test(vote.question) : actions.some((a) => a.date === date && FAILED[c].test(a.text) && /suspend the rules/i.test(a.text)));
+    const need = vote && votesNeeded(vote);
+    const why = fast ? ` That vote was under a faster rule that needs two-thirds${short && need ? `, which was ${need} votes` : ''}.${ended ? '' : ` The House can vote on it again before this Congress ends on ${longDate(congressYears(bill.congress).end)}.`}`
+      : short ? ` ${neededText(vote!)}` : '';
+    return { label: `${short ? 'Fell short' : 'Failed'} in the ${c}`, how: `${short ? 'fell short' : 'failed'} in the ${c}${vote ? `, ${vote.yes} to ${vote.no},` : ''} on ${longDate(date)}.${why}` };
   };
   /** Only when the vote itself is on record, because its rule isn't in the bill's steps. */
   const neededThen = (step: NonNullable<Find>): string => {
@@ -388,12 +401,13 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = fals
   if (inOrigin) {
     if (single) return say('one', `Agreed to in the ${origin}`, `The ${origin} agreed to it on ${longDate(inOrigin.date)}. ${/^impeaching\b/i.test(bill.title) ? 'An impeachment then goes to the Senate.' : `It needed only the ${origin}, so that was its last step.`}`, inOrigin.date);
     const lost = failed(second);
-    if (lost) return say('stopped', `Failed in the ${second}`, `It passed the ${origin}, then failed in the ${second}${lostBy(second, lost.date)}`, lost.date);
+    if (lost) return say('stopped', lostBy(second, lost).label, `It passed the ${origin}, then ${lostBy(second, lost).how}`, lost.date);
     if (second === 'Senate' && stalled && stalled.date >= inOrigin.date) return say('one', 'Held up in the Senate', `It passed the House on ${longDate(inOrigin.date)}. ${heldUp(stalled)}`, stalled.date);
     return say('one', `Passed the ${origin}`, `It passed the ${origin} on ${longDate(inOrigin.date)}. ${ended ? `This Congress ended before the ${second} passed it.` : `It still needs the ${second}.`}`, inOrigin.date);
   }
   const lost = failed(origin);
-  if (lost) return say('stopped', `Failed in the ${origin}`, `It failed in the ${origin}${lostBy(origin, lost.date)}`, lost.date);
+  if (lost && calendar && calendar.date > lost.date && !ended) return say('floor', `Waiting for a ${origin} vote`, `${`It ${lostBy(origin, lost).how}`.replace(/\. .*$/, '.')} It has been back on the ${origin}’s calendar since ${longDate(calendar.date)}.`, calendar.date);
+  if (lost) return say('stopped', lostBy(origin, lost).label, `It ${lostBy(origin, lost).how}`, lost.date);
   if (tabled) return say('stopped', `Set aside in the ${origin}`, votedAside ? `The ${origin} voted to set it aside on ${longDate(tabled.date)}.` : `The ${origin} set it aside on ${longDate(tabled.date)} without voting on it.`, tabled.date);
   if (blocked) return say('floor', 'Held up in the Senate', heldUp(blocked), blocked.date);
   if (calendar && ended) return say('floor', `Never got a ${origin} vote`, `It went on the full ${origin}’s calendar on ${longDate(calendar.date)}. No vote on it is on record before this Congress ended.`, calendar.date);

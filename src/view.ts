@@ -14,6 +14,8 @@ export interface View {
   lawmakers: ReadonlyMap<string, Lawmaker>;
   votesOf: ReadonlyMap<string, Vote[]>;
   hearingsOf: ReadonlyMap<string, Hearing[]>;
+  /** Meetings that listed a bill and were then called off. */
+  calledOffOf: ReadonlyMap<string, Hearing[]>;
   standings: ReadonlyMap<string, Standing>;
   /** The bills tied to each bill that have a page here, identical ones first, then the ones that got furthest. */
   relatedOf: ReadonlyMap<string, readonly Related[]>;
@@ -92,13 +94,24 @@ function relatedIn(bills: ReadonlyMap<string, Bill>, standings: ReadonlyMap<stri
     .sort((a, b) => FIRST[a.tie] - FIRST[b.tie] || reach(b) - reach(a) || a.bill.type.localeCompare(b.bill.type) || a.bill.number - b.bill.number)]));
 }
 
-/** The bill that carried this one's text further than this one got, through at least one chamber. A law comes before anything else. */
+/**
+ * The bill that carried this one's text further than this one got, through at least one chamber. A law comes before anything else.
+ * With none on record, a bill that Congress lists as related counts when it has exactly the same title and moved later: otherwise
+ * a page says a bill is waiting when its namesake has gone to the president.
+ */
 export function carriedBy(view: View, bill: Bill): Related | undefined {
   const own = far(view.standings.get(bill.id)!);
   const reach = (r: Related): number => far(view.standings.get(r.bill.id)!);
-  return (view.relatedOf.get(bill.id) ?? [])
+  const related = view.relatedOf.get(bill.id) ?? [];
+  const since = view.standings.get(bill.id)!.since;
+  const namesake = (r: Related): boolean => {
+    const theirs = view.standings.get(r.bill.id)!;
+    return r.tie === 'other' && canBeLaw(bill.id) && canBeLaw(r.bill.id) && sameTitle(r.bill.title, bill.title) && theirs.group !== 'stopped'
+      && reach(r) > Math.max(own, FAR.floor) && (reach(r) >= FAR.president || theirs.since > since);
+  };
+  return related
     .filter((r) => (r.tie === 'same' && reach(r) > Math.max(own, FAR.floor)) || (r.tie === 'within' && own < FAR.law && reach(r) === FAR.law))
-    .sort((a, b) => reach(b) - reach(a))[0];
+    .sort((a, b) => reach(b) - reach(a))[0] ?? related.filter(namesake).sort((a, b) => reach(b) - reach(a))[0];
 }
 
 export function viewOf(records: Records): View {
@@ -113,6 +126,7 @@ export function viewOf(records: Records): View {
     lawmakers: new Map(records.lawmakers.map((m) => [m.id, m])),
     votesOf,
     hearingsOf: groupBy(records.hearings.filter(wasHeld), (h) => h.billIds),
+    calledOffOf: groupBy(records.hearings.filter((h) => !wasHeld(h)), (h) => h.billIds),
     standings,
     relatedOf: relatedIn(bills, standings),
     findings: findingsIn(records.congress, records.votes, bills),
