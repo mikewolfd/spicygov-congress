@@ -62,7 +62,7 @@ const BY_NAME = new Map(TOPICS.map((t) => [t.name, t]));
 /** Nothing for a label outside the 32, so a page never links to a topic that isn’t there. */
 export const topicNamed = (name?: string): Topic | undefined => BY_NAME.get(name ?? '');
 
-/** A meeting with a topic's bills on its agenda. A long agenda can hold bills on many topics. */
+/** A meeting that lists a topic's bills. One meeting can list bills on many topics. */
 export interface TopicMeeting { hearing: Hearing; own: number; all: number; }
 
 export interface TopicFacts {

@@ -1,11 +1,11 @@
 /** Reads the live tables into the one shape the pages use. */
 import { Catalog, type Row } from './ddk.ts';
-import { canBeLaw, congressYears, dayWithin, decode, isPassage, SIGNING_DAYS, STATES } from './facts.ts';
+import { congressYears, dayWithin, decode, isPassage, SIGNING_DAYS } from './facts.ts';
 import { standsOut } from './findings.ts';
 import { findLaws } from './laws.ts';
 import { lobbyingByBill, plainTitle } from './lobbying.ts';
 import { ballotOf, hasSides, PARTY_NAME, seatIn, votesIn } from './lawmakers.ts';
-import type { Action, Ballot, Ballots, Bill, Chamber, Hearing, HearingDocument, Lawmaker, Member, Records, SenatorVotes, Term, TextVersion, Vote, VotingRecord, Witness } from './model.ts';
+import type { Action, Ballot, Ballots, Bill, Chamber, Hearing, HearingDocument, Lawmaker, Member, Records, Term, TextVersion, Vote, VotingRecord, Witness } from './model.ts';
 
 type Struct = Record<string, unknown>;
 const text = (v: unknown): string => decode(String(v ?? '')).replace(/\s+/g, ' ').replace(/,(?:\s*,)+/g, ',').trim();
@@ -289,22 +289,6 @@ export function hearingsFrom(t: HearingTables, congress: number, today: string):
   });
 }
 
-export function senatorsFrom(rows: Row[], members: Row[], voteIds: string[]): SenatorVotes {
-  const official = new Map(members.map((m) => [text(m.bioguide_id), officialName(m)]));
-  const states: SenatorVotes['states'] = {};
-  for (const row of rows) {
-    const [state, at] = [text(row.state), voteIds.indexOf(text(row.vote_id))];
-    if (at < 0 || !STATES[state]) continue;
-    const id = text(row.bioguide_id);
-    const name = official.get(id) || text(row.member_name).replace(/\s*\([^)]*\)$/, '');
-    const pair = states[state] ??= [];
-    let person = pair.find((p) => p.name === name);
-    if (!person) pair.push(person = { id, name, votes: voteIds.map(() => '') });
-    person.votes[at] = titleCase(text(row.position_normalized));
-  }
-  return { voteIds, states };
-}
-
 /** The name as the member list gives it, without the comma in "Joe Manchin, III". */
 const officialName = (row: Row): string => text(row.name_official_full).replace(/,(?= [IV]+$)/, '');
 
@@ -511,13 +495,11 @@ export async function loadRecords({ gov, archive, congress, newest, today, cache
   log(`${bills.length} bills, ${laws} public laws. Asked for the text of ${asked}${waiting.length ? `, and not out yet: ${waiting.join(', ')}` : ''}`);
 
   const votes = votesFrom(await gov.rows('roll_call_votes', ['vote_id', 'congress', 'chamber', 'roll_number', 'vote_day', 'question', 'result', 'yea', 'nay', 'bill_id', 'vote_desc', 'vote_title', 'majority_requirement', 'documents', 'source_url'], ofCongress, ['vote_type']), congress, today);
-  const passage = senatePassage(votes);
-  const [shown, notable] = [passage, votes.filter(standsOut)].map((list) => new Set(list.map((v) => v.id))) as [Set<string>, Set<string>];
-  const [box, senateRows, notableRows]: [BallotBox, Row[], Row[]] = [new BallotBox(votes), [], []];
+  const notable = new Set(votes.filter(standsOut).map((v) => v.id));
+  const [box, notableRows]: [BallotBox, Row[]] = [new BallotBox(votes), []];
   for await (const batch of gov.batches('member_votes', ['vote_id', 'chamber', 'member_key', 'bioguide_id', 'member_name', 'party', 'state', 'position', 'position_normalized'], { vote_id: { $gte: `${congress}-`, $lt: `${congress}.` } })) {
     box.add(batch);
     for (const row of batch) {
-      if (shown.has(text(row.vote_id))) senateRows.push(row);
       if (notable.has(text(row.vote_id))) notableRows.push(row);
     }
   }
@@ -529,7 +511,6 @@ export async function loadRecords({ gov, archive, congress, newest, today, cache
   if (unlisted.length) log(`On the roll but not on the member list: ${unlisted.map((m) => `${m.name} (${m.id})`).join(', ')}`);
   const voting = box.records();
   const named = (rows: Row[]): Row[] => rows.map((row) => ({ ...row, bioguide_id: box.idOf(row) }));
-  const senators = senatorsFrom(named(senateRows), members, [...shown]);
   const ballots = ballotsFrom(named(notableRows), members);
   log(`${votes.length} votes by ${voting.size} people, ${lawmakers.length} lawmakers`);
 
@@ -563,9 +544,5 @@ export async function loadRecords({ gov, archive, congress, newest, today, cache
   log(`${Object.keys(lobbying).length} bills with lobbying`);
 
   const asOf = [...votes.map((v) => v.date), ...bills.flatMap((b) => (b.actions[0] ? [b.actions[0].date] : []))].reduce((max, d) => (d > max ? d : max), '');
-  return { congress, ended, asOf, releases: [gov, archive].map((c) => ({ catalog: c.name, id: c.releaseId })), bills, votes, hearings, senators, lawmakers, voting, ballots };
+  return { congress, ended, asOf, releases: [gov, archive].map((c) => ({ catalog: c.name, id: c.releaseId })), bills, votes, hearings, lawmakers, voting, ballots };
 }
-
-/** Senate votes on passing a bill, the newest first. */
-export const senatePassage = (votes: readonly Vote[], count = 4): Vote[] =>
-  votes.filter((v) => v.chamber === 'Senate' && canBeLaw(v.billId) && isPassage(v)).sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number).slice(0, count);

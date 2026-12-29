@@ -193,7 +193,7 @@ for (const group of document.querySelectorAll('[data-filter]')) {
   const more = document.querySelector(`[data-more="${table.id}"]`);
   const rows = [...table.tBodies[0].rows];
   const buttons = [...group.querySelectorAll('button')];
-  const size = Number(table.dataset.page ?? 8);
+  const size = Number(table.dataset.page);
   const find = document.querySelector(`[data-find="${table.id}"]`);
   const texts = find && rows.map((row) => record(row.cells[2].textContent, row.textContent, { row }));
   let wanted = rows;
@@ -205,7 +205,6 @@ for (const group of document.querySelectorAll('[data-filter]')) {
     for (const row of rows) row.hidden = !visible.has(row);
     for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.show === kind));
     more.hidden = found.length <= limit;
-    if (!table.dataset.page) more.textContent = `Show all ${count(found.length)} votes`;
   };
   const counts = buttons.map((b) => b.appendChild(document.createTextNode('')));
   const tally = () => buttons.forEach((b, i) => { counts[i].data = ` ${count(matching(b.dataset.show).length)}`; });
@@ -235,26 +234,7 @@ for (const group of document.querySelectorAll('[data-filter]')) {
     if (target && rows.includes(target)) limit = Math.max(limit, rows.indexOf(target) + 1);
     if (target) requestAnimationFrame(() => target.scrollIntoView({ block: 'center' }));
   }
-  more.addEventListener('click', () => { limit = table.dataset.page ? limit + size : Infinity; draw(); });
-  draw();
-}
-
-const select = document.querySelector('[data-state]');
-if (select) {
-  const { votes, states } = JSON.parse(document.getElementById('senators').textContent);
-  const box = document.querySelector('[data-senators]');
-  const mark = { Yea: ['sq y', 'Yes'], Nay: ['sq', 'No'] };
-  const draw = () => {
-    const pair = states[select.value] ?? [];
-    if (!pair.length) { box.replaceChildren(el('p', { className: 's' }, 'No votes are on record for this state’s senators.')); return; }
-    box.replaceChildren(el('table', {},
-      el('thead', {}, el('tr', {}, el('th', {}, 'Vote'), ...pair.map((p) => el('th', {}, p.id ? el('a', { href: `${base}lawmakers/${p.id}/` }, p.name) : p.name)))),
-      el('tbody', {}, ...votes.map((v, i) => el('tr', {}, el('td', {}, isWebUrl(v.url) ? el('a', { className: 't', href: v.url }, v.title) : v.title), ...pair.map((p) => {
-        const [className, text] = mark[p.votes[i]] ?? ['sq a', p.votes[i] ? 'Did not vote' : 'Not in office'];
-        return el('td', {}, el('span', { className: 'nw' }, el('i', { className }), text));
-      }))))));
-  };
-  select.addEventListener('change', draw);
+  more.addEventListener('click', () => { limit += size; draw(); });
   draw();
 }
 

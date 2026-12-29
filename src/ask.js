@@ -79,7 +79,7 @@
       questions: ['What does this bill do, in everyday words?', 'How far did it get, and what does each step mean?', 'Who has worked on it or lobbied on it, and what does the record not tell us?', 'What could I ask my representative or senators about it?'],
       rules: [
         'A lobbying filing shows that a group lobbied. It rarely says which side the group took, so don’t guess. Some filings are matched to the wrong bill, so tell me to open a filing before I rely on it.',
-        'A hearing can have a bill on its agenda without anyone speaking about it.',
+        'A hearing can list a bill without anyone speaking about it.',
       ],
     },
     hearing: {
@@ -89,8 +89,8 @@
     },
     meeting: {
       name: 'meeting',
-      questions: ['What was this meeting for, in everyday words?', 'Which bills were on the agenda, and what would they do?', 'What did the committee decide, and what does the record not tell us?', 'What happened to the bills after this meeting?'],
-      rules: ['A bill on the agenda was not always voted on. Say how the committee voted only if the record or a page you opened says so.'],
+      questions: ['What was this meeting for, in everyday words?', 'Which bills does the record list, and what would they do?', 'What did the committee decide, and what does the record not tell us?', 'What happened to the bills after this meeting?'],
+      rules: ['A listed bill was not always voted on. Say how the committee voted only if the record or a page you opened says so.'],
     },
   };
 

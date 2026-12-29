@@ -4,7 +4,7 @@
  * A finding rests only on its own votes, never on the week it is shown in or on other findings.
  * So each build finds it again, under the same address, for as long as the votes are on record.
  */
-import { canBeLaw, didPass, isConcurrence, isFinalText, isOverride, isPassage, tieBroken, votesNeeded, voteQuestion } from './facts.ts';
+import { billLabel, canBeLaw, didPass, isConcurrence, isFinalText, isOverride, isPassage, tieBroken, votesNeeded, neededText, voteQuestion } from './facts.ts';
 import type { Action, Ballot, Bill, Vote } from './model.ts';
 
 export type FindingKind = 'veto' | 'rejected' | 'short' | 'close';
@@ -45,7 +45,7 @@ export function switchesToFlip(v: Vote): number | undefined {
 const isRejection = (v: Vote): boolean => /nomination/i.test(v.question) && !/cloture|recommit|table|proceed/i.test(v.question) && !didPass(v) && v.yes + v.no > 0;
 const isShort = (v: Vote): boolean => isPassage(v) && !didPass(v) && v.yes > v.no;
 /** Turning down one more round of changes doesn't turn down the bill. */
-const isCounterOffer = (v: Vote): boolean => /with more changes$/.test(voteQuestion(v));
+const isCounterOffer = (v: Vote): boolean => /with more changes$/.test(voteQuestion(v)) || /\bconcur\b.*\bwith\b.*\bamendment/i.test(v.question);
 const isClose = (v: Vote): boolean => isPassage(v) && (didPass(v) || !isCounterOffer(v)) && canBeLaw(v.billId) && v.yes + v.no > 0 && (switchesToFlip(v) ?? Infinity) <= CLOSE;
 const isWonOverride = (v: Vote): boolean => Boolean(v.billId) && isOverride(v) && didPass(v);
 /** The votes a finding could rest on, so that only their members' votes are read. */
@@ -84,7 +84,9 @@ export function findingsIn(congress: number, votes: readonly Vote[], bills: Read
   const found: Finding[] = [];
   const nameOf = (v: Vote): string => {
     const bill = v.billId ? bills.get(v.billId) : undefined;
-    return plainName(bill?.title ?? (v.subject || 'a measure'));
+    const name = plainName(bill?.title ?? (v.subject || 'a measure'));
+    // A legal title cut off partway says less than the bill's number.
+    return bill && /^a bill .*…$/.test(name) ? billLabel(bill) : name;
   };
   const own = (id: string): string => `findings/${congress}/${id.replace(`${congress}-`, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}/`;
 
@@ -105,6 +107,10 @@ export function findingsIn(congress: number, votes: readonly Vote[], bills: Read
     const base = { path: own(v.id), date: v.date, votes: [v], ...(v.billId ? { billId: v.billId } : {}) };
     const need = votesNeeded(v);
     const name = nameOf(v);
+    // The name is then the other chamber's, and the bill's summary can be about something else.
+    const bill = v.billId ? bills.get(v.billId) : undefined;
+    const [first, second] = bill?.type.startsWith('h') ? ['House', 'Senate'] : ['Senate', 'House'];
+    const swapped = bill?.replaced && isConcurrence(v) && v.chamber === first ? ` The ${second} had replaced the bill’s text.` : '';
     if (isRejection(v)) {
       found.push({
         ...base, kind: 'rejected', title: `The Senate rejected the nomination of ${nomineeOf(v) || 'a nominee'}`,
@@ -112,16 +118,16 @@ export function findingsIn(congress: number, votes: readonly Vote[], bills: Read
       });
     } else if (isShort(v)) {
       found.push({
-        ...base, kind: 'short', title: `${what(v, name)} failed in the ${v.chamber} with a majority in favor`,
-        text: need && need > Math.floor((v.yes + v.no) / 2) + 1 ? `More members voted yes than no, but the vote needed ${/2\s*\/\s*3|two.?thirds/i.test(v.required) ? 'two-thirds' : 'three-fifths'}.` : 'More members voted yes than no, but the vote needed more than that.',
-        figure: `${v.yes} to ${v.no}.${need ? ` It needed ${need}.` : ''}`,
+        ...base, kind: 'short', title: `More ${v.chamber === 'House' ? 'House members' : 'senators'} voted yes than no on ${isOverride(v) ? 'overriding the veto of ' : isCounterOffer(v) ? 'more changes to ' : isConcurrence(v) ? `the ${v.chamber === 'House' ? 'Senate' : 'House'}’s changes to ` : isFinalText(v) ? 'the final version of ' : ''}${name}, and it still failed`,
+        text: `${neededText(v)}${swapped}`,
+        figure: `${v.yes} to ${v.no}.`,
       });
     } else if (isClose(v)) {
       const flip = switchesToFlip(v)!;
       found.push({
         ...base, kind: 'close',
         title: tieBroken(v) ? `The vice president broke a Senate tie on ${name}` : `${what(v, name)} ${didPass(v) ? `passed the ${v.chamber}` : `failed in the ${v.chamber}`}, ${v.yes} to ${v.no}`,
-        text: tieBroken(v) ? 'The senators split evenly, and the vice president’s vote passed it.' : `It would have gone the other way if ${flip === 1 ? 'one member' : `${flip === 2 ? 'two' : 'three'} members`} had switched sides.`,
+        text: tieBroken(v) ? 'The senators split evenly, and the vice president’s vote passed it.' : `It would have gone the other way if ${flip === 1 ? 'one member' : `${flip === 2 ? 'two' : 'three'} members`} had switched sides.${swapped}`,
         figure: `${v.yes} to ${v.no}.${need && need !== Math.floor((v.yes + v.no) / 2) + 1 ? ` It needed ${need}.` : ''}`,
       });
     }

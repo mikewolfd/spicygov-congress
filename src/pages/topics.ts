@@ -35,17 +35,17 @@ ${folded(shown, 8, `Show ${shown.length - 8} more`, (items) => html`<ol class="t
 const meetingRows = (site: Site, items: readonly TopicMeeting[]): Html => html`<ul class="hr">${items.map(({ hearing: h, own, all }) =>
   html`<li><span class="s">${shortDate(h.date)}</span><div><b><a href="${site.base}${hearingPath(h)}">${h.title}</a></b><span class="s">${[
     h.committees.join(' and '), plural(h.witnesses.length, 'witness', 'witnesses'),
-    all > own ? `${count(own)} of the ${count(all)} bills on its agenda ${own === 1 ? 'is' : 'are'} on this topic` : `${plural(own, 'bill')} on its agenda`,
+    all > own ? `${count(own)} of the ${count(all)} bills it lists ${own === 1 ? 'is' : 'are'} on this topic` : `Lists ${plural(own, 'bill')}`,
   ].filter(Boolean).join('. ')}.</span></div></li>`)}</ul>`;
 
 function heard(site: Site, { meetings }: TopicFacts): Html {
   const spoke = meetings.filter((m) => m.hearing.witnesses.length > 0);
   const shown = spoke.slice(0, MOST);
-  return html`<section><h2>Who Congress heard from</h2>${meetings.length
-    ? html`<p class="lead">${plural(meetings.length, 'committee meeting')} had a bill on this topic on the agenda. ${spoke.length ? `${count(spoke.length)} ${spoke.length === 1 ? 'has' : 'have'} witnesses on record${spoke.length > MOST ? `, and the latest ${MOST} are here` : ''}.` : 'None has witnesses on record.'}</p>
+  return html`<section><h2>Committee meetings that list these bills</h2>${meetings.length
+    ? html`<p class="lead">${plural(meetings.length, 'committee meeting')} ${meetings.length === 1 ? 'lists' : 'list'} a bill on this topic. ${spoke.length ? `${count(spoke.length)} ${spoke.length === 1 ? 'has' : 'have'} witnesses on record${spoke.length > MOST ? `, and the latest ${MOST} are here` : ''}.` : 'None has witnesses on record.'}</p>
 ${shown.length > 0 && folded(shown, 6, `Show ${shown.length - 6} more`, (items) => meetingRows(site, items))}`
     : html`<p class="lead">No committee meeting in the archive lists a bill on this topic.</p>`}
-<p class="s after">A hearing with no bill on its agenda has no topic on record, so it isn’t counted here. <a href="${site.base}search/">Search hearings by title</a>.</p></section>`;
+<p class="s after">A hearing that lists no bill has no topic on record, so it isn’t counted here. <a href="${site.base}search/">Search hearings by title</a>.</p></section>`;
 }
 
 function votesList(site: Site, view: View, { votes }: TopicFacts): Html | false {
@@ -59,7 +59,7 @@ function lobbied(site: Site, { lobbied: bills }: TopicFacts): Html {
     ? html`<p class="lead">Lobbying filings name ${plural(bills.length, 'bill')} on this topic. These drew the most groups. A filing shows that a group lobbied, and rarely says which side it took.</p>
 <table class="stk"><thead><tr><th>Bill</th><th>Groups</th><th>The most filings came from</th></tr></thead><tbody>${bills.slice(0, 8).map((b) => html`<tr><td><a class="t" href="${site.base}${billPath(b)}">${b.title}</a> <span class="num">${billLabel(b)}</span></td><td class="nw">${plural(b.lobbying.groups, 'group')}</td><td>${b.lobbying.list.slice(0, 3).map((l) => l.client).join('; ')}</td></tr>`)}</tbody></table>
 <p class="s after">Bill numbers are read from each filing’s own words, and a few are matched wrongly. A bill’s page links to its filings.</p>`
-    : html`<p class="lead">No lobbying filing in the tables names a bill on this topic.</p>`}</section>`;
+    : html`<p class="lead">We matched no lobbying filing to a bill on this topic.</p>`}</section>`;
 }
 
 const figures = (...pairs: [string, number][]): Html => html`<dl class="figs">${pairs.map(([label, n]) => html`<div><dt>${label}</dt><dd>${count(n)}</dd></div>`)}</dl>`;

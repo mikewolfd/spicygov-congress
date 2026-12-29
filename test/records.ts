@@ -79,7 +79,7 @@ export const lawmakers: Lawmaker[] = [
 export const records: Records = {
   lawmakers, voting: new Map([['D000626', { ballots: { House: 'nYM' }, parties: ['Republican'] }], ['B001282', { ballots: { House: 'YYN' }, parties: ['Republican'] }], ['H001066', { ballots: { House: 'YYY' }, parties: ['Democrat'] }], ['S001217', { ballots: { Senate: 'YN' }, parties: ['Republican'] }]]),
   congress: 119, ended: false, asOf: '2026-12-23', releases: [{ catalog: 'SpicyGov', id: 'abcdef0123456789' }], bills: [lending, files, nasa, defense], votes, hearings: [hearing],
-  senators: { voteIds: ['senate-2-316'], states: { FL: [{ id: 'S001217', name: 'Rick Scott', votes: ['Yea'] }, { id: 'M001244', name: 'Ashley Moody', votes: ['Yea'] }] } }, ballots,
+  ballots,
 };
 
 /** The same bill as it would look had its Congress ended with it waiting for a vote. */
@@ -87,5 +87,5 @@ const old = bill({ ...lending, id: '118-hr-7866', congress: 118, title: 'An Earl
 export const earlier: Records = {
   lawmakers: [davidson], voting: new Map(),
   congress: 118, ended: true, asOf: '2024-12-20', releases: records.releases, bills: [old, { ...old, id: '118-s-1', type: 's', number: 1, actions: [] }], votes: [],
-  hearings: [{ ...hearing, id: '115522', date: '2023-09-02', billIds: [old.id] }], senators: { voteIds: [], states: {} }, ballots: new Map(),
+  hearings: [{ ...hearing, id: '115522', date: '2023-09-02', billIds: [old.id] }], ballots: new Map(),
 };

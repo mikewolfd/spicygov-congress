@@ -3,7 +3,7 @@ import { html, safeUrl, type Html } from '../html.ts';
 import type { Action, Bill, Member } from '../model.ts';
 import { topicNamed } from '../topics.ts';
 import { findingOf, type View } from '../view.ts';
-import { askButton, BAR_KEY, bar, crumb, folded, lawmakerName, listPath, out, page, plural, rows, steps, topicPath, withLaw, type Site } from './layout.ts';
+import { askButton, BAR_KEY, bar, crumb, folded, lawmakerName, listPath, out, page, plural, rows, staleSummary, steps, summaryLabel, summaryText, topicPath, withLaw, type Site } from './layout.ts';
 
 const PARTY: Record<string, string> = { R: 'Republican', D: 'Democrat', I: 'Independent' };
 export const PARTY_PLURAL: Record<string, string> = { R: 'Republicans', D: 'Democrats', I: 'Independents' };
@@ -42,13 +42,11 @@ function introducedText(site: Site, view: View, bill: Bill): Html {
   return html`${who}${bill.introduced && `, on ${longDate(bill.introduced)}`}. ${n ? `${plural(n, 'other member has', 'other members have')} signed on: ${partyCount(bill.cosponsors)}.` : 'No other member has signed on.'}`;
 }
 
-/** What the tables don't hold for this bill. "Not on record" never means it doesn't exist. */
-export function missing(bill: Bill, standing: Standing, hearings: number, ended = false): string[] {
+/** What the tables don't hold for this bill, apart from hearings and lobbying, whose own sections say so. "Not on record" never means it doesn't exist. */
+export function missing(bill: Bill, standing: Standing, ended = false): string[] {
   const list: string[] = [];
   if (!bill.summary) list.push('An official plain summary.');
   if (!bill.costEstimates.length && !['committee', 'stopped'].includes(standing.group)) list.push('A cost estimate from the budget office.');
-  if (!hearings) list.push('A hearing linked to this bill.');
-  if (!bill.lobbying.groups) list.push('A lobbying filing that names this bill.');
   if (standing.group === 'floor' && !ended) list.push('A date for a vote.');
   return list;
 }
@@ -66,28 +64,28 @@ export function billPage(site: Site, view: View, bill: Bill): string {
   const source = congressGovUrl(bill);
   const stepRow = steps(standing, view.votes);
   const topic = topicNamed(bill.policyArea);
-  const absent = missing(bill, standing, hearings.length, view.records.ended);
+  const absent = missing(bill, standing, view.records.ended);
 
   const does = bill.summary
-    ? html`<span class="no-words">${opening(bill.summary.text, 700)}</span> <span class="s">From Congress’s research service, for the version “${bill.summary.version || 'on record'}”${bill.summary.date && ` of ${longDate(bill.summary.date)}`}.${bill.replaced ? ' The other chamber has since replaced this text, so the summary may describe a different bill.' : bill.versions.some((v) => bill.summary!.date && v.date > bill.summary!.date && !SAME_TEXT.test(v.name)) ? ' A later version of the text exists.' : ''}</span>`
+    ? html`${summaryText(bill, 700)} <span class="s">From Congress’s research service, for the version “${bill.summary.version || 'on record'}”${bill.summary.date && ` of ${longDate(bill.summary.date)}`}.${!staleSummary(bill) && bill.versions.some((v) => bill.summary!.date && v.date > bill.summary!.date && !SAME_TEXT.test(v.name)) ? ' A later version of the text exists.' : ''}</span>`
     : html`No official summary is on record${!view.records.ended && ' yet'}. ${out(`${source}/text`, 'Read the text', '')}`;
 
   const body = html`<div class="k ph">${crumb(site, 'Bills', listPath(site, 'bills'), label)}
 <p class="num">${label}, ${ordinal(bill.congress)} Congress</p><h1>${bill.title}</h1>
-${rows(['What it does', does], view.records.ended
+${rows([summaryLabel(bill), does], view.records.ended
     ? ['How it ended', html`${withLaw(standing.sentence, bill)}${canBeLaw(bill.id) && standing.group !== 'law' && html` <span class="s">A bill that isn’t finished ends with its Congress. Parts of it can still have passed inside another bill.</span>`}`]
     : ['Where it stands', withLaw(standing.sentence, bill)], bill.officialTitle ? ['Official title', bill.officialTitle] : false, ['Who introduced it', introducedText(site, view, bill)], bill.policyArea ? ['Topic', topic ? html`<a href="${site.base}${topicPath(site, topic.slug)}">${topic.name}</a>` : bill.policyArea] : false)}
 ${stepRow}${stepRow.text.includes('class="bar"') && BAR_KEY}
 <p class="acts">${askButton(site, 'bill')}</p></div>
 <div class="rule"><div class="k pg"><div>
-<section><h2>Who Congress heard from</h2>${hearings.length
+<section><h2>Committee meetings that list it</h2>${hearings.length
     ? html`<p class="lead">${plural(hearings.length, 'committee meeting lists', 'committee meetings list')} this bill. A meeting can list a bill that nobody spoke about.</p>
 ${folded(hearings, 5, `Show all ${hearings.length} meetings`, (items) => html`<ul class="hr">${items.map((h) => html`<li><span class="s">${shortDate(h.date)}</span><div><b><a href="${site.base}${hearingPath(h)}">${h.title}</a></b><span class="s">${[h.committees.join(' and '), h.witnesses.length ? plural(h.witnesses.length, 'witness', 'witnesses') : 'No witnesses on record'].filter(Boolean).join('. ')}.</span></div></li>`)}</ul>`)}`
-    : html`<p class="lead">No hearing in the archive lists this bill. A committee may still have discussed it under another title.</p>`}</section>
+    : html`<p class="lead">No committee meeting we have lists this bill. A committee may still have discussed it under another title.</p>`}</section>
 <section><h2>Who lobbied on it</h2>${bill.lobbying.groups
     ? html`<p class="lead">${plural(bill.lobbying.groups, 'group')} reported lobbying on this bill.${bill.lobbying.groups > 1 ? ' A few file under more than one name and count twice.' : ''} A filing shows that a group lobbied. It rarely says which side the group took. Bill numbers are read from the filing’s own words, so open a filing before you cite it.${bill.lobbying.groups > bill.lobbying.list.length ? ` The ${bill.lobbying.list.length} groups with the most filings are listed.` : ''}</p>
 ${folded(bill.lobbying.list, 6, `Show ${bill.lobbying.list.length - 6} more groups`, (items) => html`<table class="stk"><thead><tr><th>Group</th><th>Filings</th><th>What its latest filing says</th></tr></thead><tbody>${items.map((l) => html`<tr><td><span class="t">${l.client}</span></td><td class="nw">${plural(l.filings, 'filing')}</td><td>“<span class="no-words">${opening(l.text, 260)}</span>” ${out(l.url, 'Read the filing', 's')}</td></tr>`)}</tbody></table>`)}`
-    : html`<p class="lead">No lobbying filing in the tables names this bill.</p>`}</section>
+    : html`<p class="lead">We matched no lobbying filing to this bill.</p>`}</section>
 ${votes.length > 0 && html`<section><h2>Recorded votes</h2><p class="lead">Some steps pass without a recorded vote, so they aren’t in this list.</p><ol class="tl">${votes.map((v) => html`<li id="vote-${v.id}"><span class="s">${shortDate(v.date)}</span><div><h3>${voteQuestion(v)}</h3>${bar(v)}<p class="soft">${v.chamber}. ${outcome(v)}. <span class="s">Official wording: “${v.question}. ${v.result}”</span></p>${out(v.url, 'Official vote record')}${findingOf(view, v) && html`<a class="lk" href="${site.base}${findingOf(view, v)!.path}">Why this vote stood out</a>`}</div><span class="v">${v.yes} to ${v.no}</span></li>`)}</ol></section>`}
 <section><h2>How it got here</h2>${tally && html`<p class="lead">The committee approved it ${tally.yes} to ${tally.no} on ${longDate(tally.date)}.</p>`}
 ${actions.length ? folded(actions, 6, `Show all ${actions.length} steps`, (items) => html`<ol class="tl">${items.map((a) => html`<li><span class="s">${shortDate(a.date)}</span><p class="soft">${withLaw(a.text, bill)}</p></li>`)}</ol>`) : html`<p class="lead">No official steps are on record.</p>`}</section>

@@ -1,11 +1,11 @@
 /** One page for each finding, and the list of them. */
-import { billLabel, billPath, congressGovUrl, hearingPath, longDate, opening, ordinal, outcome, shortDate, tieBroken, voteQuestion } from '../facts.ts';
+import { billLabel, billPath, congressGovUrl, didPass, hearingPath, longDate, ordinal, outcome, shortDate, tieBroken, voteQuestion } from '../facts.ts';
 import { brokeAway, checksOf, KINDS, nomineeOf, partySplit, switchesToFlip, type Check, type Finding, type FindingKind } from '../findings.ts';
 import { html, type Html } from '../html.ts';
 import type { Ballot, Bill, Vote } from '../model.ts';
 import type { View } from '../view.ts';
 import { memberText, PARTY_PLURAL, timeline } from './bill.ts';
-import { bar, congressLinks, crumb, folded, listPath, out, page, plural, rows, withLaw, type Site } from './layout.ts';
+import { bar, congressLinks, crumb, folded, listPath, out, page, plural, rows, summaryLabel, summaryOf, withLaw, type Site } from './layout.ts';
 
 const VERDICT: Record<Check['verdict'], string> = { agrees: 'Agrees', differs: 'Differs', none: 'No data' };
 const partyName = (party: string): string => PARTY_PLURAL[party] ?? 'No party on record';
@@ -27,7 +27,7 @@ function certainty(view: View, f: Finding, bill?: Bill): Html {
     : { source: 'The law itself', verdict: 'none', text: 'No law number is on record yet.' });
   const n = (verdict: Check['verdict']): number => checks.filter((c) => c.verdict === verdict).length;
   const [agree, differ, none] = [n('agrees'), n('differs'), n('none')];
-  return html`<section><h2>How sure are we?</h2><p class="lead">One record can hold a mistake, so we recount the votes, test the result against the rule and compare it with the bill’s history when there is one. ${agree} of ${checks.length} checks agree.${differ ? ` ${differ} ${differ === 1 ? 'differs' : 'differ'}, so open the official record before you cite this.` : ''}${none ? ` For ${none}, we have nothing to compare.` : ''}</p>
+  return html`<section><h2>How sure are we?</h2><p class="lead">One record can hold a mistake, so we recount the votes when we can, test the result against the rule and compare it with the bill’s history when there is one. ${!agree ? '' : differ ? `${plural(agree, 'check')} ${agree === 1 ? 'agrees' : 'agree'}.` : agree === 1 ? 'The one check we could run agrees.' : agree === 2 ? 'Both checks we could run agree.' : `All ${agree} checks we could run agree.`}${differ ? ` ${agree ? differ : plural(differ, 'check')} ${differ === 1 ? 'differs' : 'differ'}, so open the official record before you cite this.` : ''}${none ? ` ${['', 'One', 'Two', 'Three', 'Four'][none] ?? none}${agree || differ ? '' : none === 1 ? ' check' : ' checks'} had nothing to compare.` : ''}</p>
 <ul class="checks">${checks.map((c) => html`<li><b class="v ${c.verdict}">${VERDICT[c.verdict]}</b><div><h3>${c.source}</h3><p class="soft">${bill ? withLaw(c.text, bill) : c.text}</p></div></li>`)}</ul></section>`;
 }
 
@@ -43,7 +43,6 @@ function unknowns(view: View, f: Finding, bill?: Bill): string[] {
     !bill && `Whether a second record gives the same count. These checks use only the ${last.chamber}’s own.`,
     f.kind === 'close' && flip !== undefined && absent >= flip && `Whether the ${plural(absent, 'member')} who didn’t vote yes or no would have changed the result.`,
     bill && !bill.summary && 'What the bill does, in an official plain summary. None is on record.',
-    !ballots.length && 'How each member voted. Our tables don’t list it for this vote.',
   ].filter((t) => typeof t === 'string');
 }
 
@@ -62,7 +61,10 @@ function since(view: View, f: Finding, bill?: Bill): Html {
       : html`<p class="lead">No later vote ${f.kind === 'rejected' ? 'on this nominee ' : ''}is on record. ${f.kind === 'rejected' && 'The Senate can vote again, and the president can name someone else.'}</p>`}</section>`;
   }
   const actions = timeline(bill.actions).filter((a) => a.date > f.date).reverse();
-  return html`<section><h2>What happened next</h2><p class="lead">${withLaw(view.standings.get(bill.id)!.sentence, bill)}</p>${actions.length
+  const standing = view.standings.get(bill.id)!;
+  // After a vote that failed, and until something else happens, where the bill stands is only this vote again.
+  const news = actions.length > 0 || standing.since > f.date || didPass(f.votes.at(-1)!);
+  return html`<section><h2>What happened next</h2>${news && html`<p class="lead">${withLaw(standing.sentence, bill)}</p>`}${actions.length
     ? folded(actions, 6, `Show all ${actions.length} later steps`, (items) => html`<ol class="tl">${items.map((a) => html`<li><span class="s">${shortDate(a.date)}</span><p class="soft">${withLaw(a.text, bill)}</p></li>`)}</ol>`)
     : html`<p class="s after">No later step is on record.</p>`}</section>`;
 }
@@ -82,14 +84,14 @@ export function findingPage(site: Site, view: View, f: Finding): string {
   const hearings = [...(bill ? view.hearingsOf.get(bill.id) ?? [] : [])].filter((h) => h.date < f.votes[0]!.date).sort((a, b) => b.date.localeCompare(a.date));
   const sameBill = view.findings.filter((x) => x !== f && bill && x.billId === bill.id);
   const others = [...sameBill, ...view.findings.filter((x) => x !== f && x.kind === f.kind && !sameBill.includes(x))].slice(0, 4);
-  const lead = html`${f.text} ${f.kind === 'rejected' ? '' : html`<span class="nw">${f.figure}</span>`}`;
+  const lead = html`${f.kind !== 'rejected' && html`<span class="nw">${f.figure}</span> `}${f.text}`;
 
-  const body = html`<div class="k ph w">${crumb(site, 'Findings', listPath(site, 'findings'), shortDate(f.date))}
+  const body = html`<div class="k ph w">${crumb(site, 'Votes that stood out', listPath(site, 'findings'), shortDate(f.date))}
 <p class="num">${KINDS[f.kind].name}, ${longDate(f.date)}</p><h1>${f.title}</h1>
 ${rows(
     [f.kind === 'rejected' ? 'The nominee' : 'What happened', lead],
     bill && ['The bill', html`<a href="${site.base}${billPath(bill)}">${bill.title}, ${billLabel(bill)}</a>`],
-    bill?.summary && ['What it does', html`<span class="no-words">${opening(bill.summary.text, 300)}</span> <span class="s">Official summary.</span>`],
+    bill?.summary && [summaryLabel(bill), summaryOf(bill, 300)],
     ['How unusual it is', rarity(view, f)],
   )}
 <p class="acts">${bill && html`<a class="btn" href="${site.base}${billPath(bill)}">Open the full bill page</a>`}${out(last.url, 'Official vote record')}</p></div>
@@ -97,11 +99,11 @@ ${rows(
 ${f.votes.map((v) => voteSection(site, view, v, view.records.ballots.get(v.id) ?? [], f.votes.length > 1))}
 ${certainty(view, f, bill)}
 ${since(view, f, bill)}
-${hearings.length > 0 && html`<section><h2>Committee meetings before the vote</h2><p class="lead">${plural(hearings.length, 'committee meeting', 'committee meetings')} had this bill on the agenda before then.</p><ul class="hr">${hearings.slice(0, 3).map((h) => html`<li><span class="s">${shortDate(h.date)}</span><div><b><a href="${site.base}${hearingPath(h)}">${h.title}</a></b><span class="s">${h.committees.join(' and ')}</span></div></li>`)}</ul></section>`}
+${hearings.length > 0 && html`<section><h2>Committee meetings before the vote</h2><p class="lead">${plural(hearings.length, 'committee meeting', 'committee meetings')} before then ${hearings.length === 1 ? 'lists' : 'list'} this bill.</p><ul class="hr">${hearings.slice(0, 3).map((h) => html`<li><span class="s">${shortDate(h.date)}</span><div><b><a href="${site.base}${hearingPath(h)}">${h.title}</a></b><span class="s">${h.committees.join(' and ')}</span></div></li>`)}</ul></section>`}
 </div><aside class="side">
 <div class="box d"><h2>What we don’t know</h2><ul>${unknowns(view, f, bill).map((t) => html`<li>${t}</li>`)}</ul></div>
 <div class="box"><h2>Why this has a page</h2><p>${KINDS[f.kind].rule} Every vote that fits gets a page, whichever party it helps.</p></div>
-<div class="box"><h2>Where to go next</h2><ul>${bill && html`<li><a href="${site.base}${billPath(bill)}">Everything on ${billLabel(bill)}</a></li>`}${others.map((x) => html`<li><a href="${site.base}${x.path}">${x.title}</a>, ${shortDate(x.date)}</li>`)}<li><a href="${site.base}${listPath(site, 'findings')}">All findings</a></li></ul></div>
+<div class="box"><h2>Where to go next</h2><ul>${bill && html`<li><a href="${site.base}${billPath(bill)}">Everything on ${billLabel(bill)}</a></li>`}${others.map((x) => html`<li><a href="${site.base}${x.path}">${x.title}</a>, ${shortDate(x.date)}</li>`)}<li><a href="${site.base}${listPath(site, 'findings')}">All votes that stood out</a></li></ul></div>
 <div class="box"><h2>Go to the source</h2><p>${f.votes.map((v) => out(v.url, voteName(v)))}${bill && out(congressGovUrl(bill), 'Bill record, Congress.gov')}</p></div>
 </aside></div></div>`;
   return page(site, { title: `${f.title} (${longDate(f.date)})`, description: `${longDate(f.date)}. ${f.text} ${f.figure}`, path: f.path, body });
@@ -111,7 +113,7 @@ ${hearings.length > 0 && html`<section><h2>Committee meetings before the vote</h
 export const findingRows = (site: Site, view: View, items: readonly Finding[], heading: 'h2' | 'h3' = 'h3'): Html => html`<ol class="fl">${items.map((f) => {
   const bill = f.billId ? view.bills.get(f.billId) : undefined;
   const link = html`<a href="${site.base}${f.path}">${f.title}</a>`;
-  return html`<li><div><p class="s">${KINDS[f.kind].name}, ${shortDate(f.date)}</p>${heading === 'h2' ? html`<h2>${link}</h2>` : html`<h3>${link}</h3>`}</div><div><p class="soft">${f.text}</p>${bill && html`<a class="lk" href="${site.base}${billPath(bill)}">Open ${billLabel(bill)}</a>`}</div><p class="fn">${f.figure}</p></li>`;
+  return html`<li><div><p class="s">${KINDS[f.kind].name}, ${shortDate(f.date)}</p>${heading === 'h2' ? html`<h2>${link}</h2>` : html`<h3>${link}</h3>`}</div><div><p class="soft">${f.text}</p>${bill && f.title.includes(billLabel(bill)) && html`<p class="s">Its title: “${bill.title}”</p>`}${bill && html`<a class="lk" href="${site.base}${billPath(bill)}">Open ${billLabel(bill)}</a>`}</div><p class="fn">${f.figure}</p></li>`;
 })}</ol>`;
 
 export function findingsPage(site: Site, view: View): string {

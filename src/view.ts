@@ -49,6 +49,10 @@ export const findingOf = (view: View, v: Vote): Finding | undefined => view.find
 /** A person's title and group, once when the record gives the same words for both. */
 export const roleOf = (w: Witness): string => [...new Set([w.position, w.organization].filter(Boolean))].join(', ');
 
+export const fromCongress = (w: Witness): boolean => Boolean(w.lawmaker) || [w.position, w.organization].includes('Member of Congress');
+/** The people Congress heard from come before its own members. */
+export const guestsFirst = (witnesses: readonly Witness[]): Witness[] => [...witnesses.filter((w) => !fromCongress(w)), ...witnesses.filter(fromCongress)];
+
 export const nameOf = (view: View, id?: string): string | undefined => {
   const bill = id ? view.bills.get(id) : undefined;
   return bill && `${bill.title} (${billLabel(bill)})`;

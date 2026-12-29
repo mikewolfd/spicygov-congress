@@ -273,7 +273,7 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = fals
     // Passing twice is not the same as agreeing: the second chamber may have changed the text.
     const refused = votes.filter((v) => isConcurrence(v) && v.date >= when).sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number)[0];
     if (refused && !didPass(refused)) return say('both', 'The chambers disagree', `Both chambers passed it, in different versions. ${refused.yes > refused.no
-      ? `A ${refused.chamber} vote to accept the ${other(refused.chamber)}’s changes fell short, ${refused.yes} to ${refused.no}, on ${longDate(refused.date)}. It needed ${votesNeeded(refused) ?? 'more'}.`
+      ? `A ${refused.chamber} vote to accept the ${other(refused.chamber)}’s changes fell short, ${refused.yes} to ${refused.no}, on ${longDate(refused.date)}. ${neededText(refused)}`
       : `The ${refused.chamber} voted down the ${other(refused.chamber)}’s changes, ${refused.yes} to ${refused.no}, on ${longDate(refused.date)}.`}`, refused.date);
     const agreed = first(AGREED_AMENDMENT) ?? first(CLEARED);
     return say('both', 'Passed both chambers', lawful
@@ -325,6 +325,15 @@ export function votesNeeded(v: Pick<Vote, 'chamber' | 'required' | 'yes' | 'no'>
   if (/3\s*\/\s*5|three.?fifths/i.test(v.required)) return v.chamber === 'Senate' ? 60 : Math.ceil((cast * 3) / 5);
   if (/1\s*\/\s*2|majority|recorded vote|yea.?and.?nay/i.test(v.required)) return Math.floor(cast / 2) + 1;
   return undefined;
+}
+
+/** Why more yes than no was not enough, in words. */
+export function neededText(v: Pick<Vote, 'chamber' | 'required' | 'yes' | 'no'>): string {
+  const need = votesNeeded(v);
+  // A recorded rule the vote met can't be the reason it failed.
+  if (!need || need <= v.yes) return 'The record doesn’t show why that wasn’t enough.';
+  const share = /2\s*\/\s*3|two.?thirds/i.test(v.required) ? 'two-thirds' : /3\s*\/\s*5|three.?fifths/i.test(v.required) ? 'three-fifths' : undefined;
+  return `It needed ${share ? `${share}, which was ` : ''}${need} votes.`;
 }
 
 /** Meetings that took place or are on record, without those called off. */
