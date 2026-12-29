@@ -16,7 +16,7 @@ const isWebUrl = (u) => typeof u === 'string' && /^https?:\/\/[^\s\u0000-\u001f\
 
 /** Bills that got further come first. A resolution one chamber agrees to is often a tribute, and naming a post office is not what most searches want, so neither counts. */
 const FURTHEST = ['law', 'president', 'both', 'one', 'floor', 'stopped', 'committee'];
-const rankOf = (row) => (/^Agreed to/.test(row[2]) || /^(A bill )?to (designate|name|rename) /i.test(row[1]) ? 5 : FURTHEST.indexOf(row[4]));
+const rankOf = (row) => (/^Agreed to/.test(row[2]) || /^(A bill )?to (designate|name|rename) /i.test(row[1]) ? 5 : FURTHEST.indexOf(/^Vetoed/.test(row[2]) ? 'president' : row[4]));
 
 /** Wait for a pause in typing: looking up the spelling of a half-typed word is slow on a phone. */
 const soon = (run) => { let timer; return () => { clearTimeout(timer); timer = setTimeout(run, 200); }; };

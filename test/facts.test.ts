@@ -264,3 +264,14 @@ test('nothing in a Congress that ended is still waiting', () => {
   }
   assert.equal(standingOf({ ...lending, actions: [] }, [], true).label, 'Never left committee');
 });
+test('a bill the second chamber changed counts as passed by both from the day the first one accepted that', () => {
+  const steps = (...more: [string, string][]) => standingOf({ ...lending, type: 's', actions: [
+    ...more, ['2026-12-15', 'Passed/agreed to in House: On passage Passed by the Yeas and Nays: 300 - 120 (Roll no. 1).'], ['2026-06-01', 'Passed/agreed to in Senate: Passed Senate with an amendment by Voice Vote.'],
+  ].map(([date, text]) => ({ date: date!, text: text! })) });
+  const agreed = steps(['2026-12-20', 'Resolving differences -- Senate actions: Senate agreed to the House amendment to S. 1 by Yea-Nay Vote. 71 - 27.']);
+  assert.deepEqual([agreed.label, agreed.since], ['Passed both chambers', '2026-12-20']);
+  assert.equal(steps().since, '2026-12-15');
+  // More changes, or a call for a conference, settle nothing.
+  assert.equal(steps(['2026-12-20', 'Resolving differences -- Senate actions: Senate concurred in the House amendment with an amendment by Voice Vote.']).since, '2026-12-15');
+  assert.equal(steps(['2026-12-20', 'Resolving differences -- House actions: On motion that the House insist upon its amendment, and request a conference Agreed to without objection.']).since, '2026-12-15');
+});

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import type { Standing } from '../src/facts.ts';
 import { test } from 'node:test';
-import { chaptersOf, ownParty, seatOf, service, tenure, votesIn } from '../src/lawmakers.ts';
+import { chaptersOf, ownParty, reach, seatOf, service, tenure, votesIn } from '../src/lawmakers.ts';
 import { BallotBox, careersFrom, namesIn, servingIn } from '../src/load.ts';
 import { voting as votingText } from '../src/pages/lawmaker.ts';
 import { viewOf } from '../src/view.ts';
@@ -80,4 +81,18 @@ test('seats and parties read as people say them', () => {
   assert.equal(ownParty(['Republican']), 'Republicans');
   assert.equal(ownParty(['Democrat', 'Republican']), 'of their party at the time');
   assert.equal(ownParty(['Independent']), undefined);
+});
+test('a vetoed bill got further than one waiting for a vote, and one voted down in its own chamber got further than either in committee', () => {
+  const step = (name: string, state: string) => ({ name, state, text: '' }) as Standing['steps'][number];
+  const vetoed = reach({ group: 'stopped', steps: [step('House committee', 'done'), step('House', 'done'), step('Senate', 'done'), step('President', 'stopped')] });
+  const failedSecond = reach({ group: 'stopped', steps: [step('House committee', 'done'), step('House', 'done'), step('Senate', 'stopped'), step('President', 'ahead')] });
+  const failedFirst = reach({ group: 'stopped', steps: [step('House committee', 'done'), step('House', 'stopped'), step('Senate', 'ahead'), step('President', 'ahead')] });
+  const downInCommittee = reach({ group: 'stopped', steps: [step('House committee', 'stopped'), step('House', 'ahead')] });
+  const [law, both, one, floor, committee] = (['law', 'both', 'one', 'floor', 'committee'] as const).map((group) => reach({ group, steps: [] }));
+  assert.ok(law! > vetoed && vetoed > both! && both! > one! && failedSecond === one && one! > failedFirst && failedFirst > floor! && floor! > committee! && downInCommittee === committee);
+});
+test('a delegate’s page says what they can’t vote on, and leaves out how to read votes it doesn’t have', () => {
+  const chapter = { term: { state: 'DC', chamber: 'House', start: '', end: '', party: 'Democrat' }, could: 0, parties: ['Democrat'] };
+  assert.equal(votingText(chapter as never), 'No recorded votes. Delegates can’t vote on passing bills.');
+  assert.equal(votingText({ ...chapter, term: { ...chapter.term, state: 'PR' } } as never), 'No recorded votes. The resident commissioner can’t vote on passing bills.');
 });

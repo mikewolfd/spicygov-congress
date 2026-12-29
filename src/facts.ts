@@ -125,6 +125,8 @@ const SETTLED: Record<Chamber, RegExp> = {
   House: /^(?:resolving differences -- house actions:(?!.*\b(?:disagree|failed|instruct|close portions)\b).*\bagreed\b|conference report agreed to in house\b)/i,
   Senate: /^(?:resolving differences -- senate actions:(?!.*\b(?:disagree|failed|to the title by)\b).*\b(?:agreed|concurred)\b|conference report agreed to in senate\b)/i,
 };
+/** More changes, or a call for a conference, leave the other chamber something to answer. */
+const STILL_OPEN = /\bwith (?:an? |further )?amendments?\b|\binsist|\b(?:request|ask)\w* (?:for )?a conference\b/i;
 /** The count in an official line, such as "by the Yeas and Nays: 219 - 210". */
 const TALLY = /(?:yeas and nays|yea-nay vote|recorded vote)\b(?:[:. ]|\([^)]*\))*(\d+)\s*[-–]\s*(\d+)/i;
 const counted = (line: string): string => {
@@ -276,9 +278,14 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = fals
       ? `A ${refused.chamber} vote to accept the ${other(refused.chamber)}’s changes fell short, ${refused.yes} to ${refused.no}, on ${longDate(refused.date)}. ${neededText(refused)}`
       : `The ${refused.chamber} voted down the ${other(refused.chamber)}’s changes, ${refused.yes} to ${refused.no}, on ${longDate(refused.date)}.`}`, refused.date);
     const agreed = first(AGREED_AMENDMENT) ?? first(CLEARED);
+    // When the second chamber changed the text, the bill got here only once the first one accepted that.
+    const settledOn = [
+      ...actions.filter((a) => (SETTLED.House.test(a.text) || SETTLED.Senate.test(a.text) || AGREED_AMENDMENT.test(a.text)) && !STILL_OPEN.test(a.text)).map((a) => a.date),
+      ...votes.filter((v) => (isConcurrence(v) || isFinalText(v)) && didPass(v) && !STILL_OPEN.test(v.question)).map((v) => v.date),
+    ].reduce((a, b) => (a > b ? a : b), when);
     return say('both', 'Passed both chambers', lawful
       ? ended ? 'Both chambers passed it. It isn’t on record as sent to the president before this Congress ended.' : agreed ? 'Both chambers passed it. It isn’t on record as sent to the president yet.' : 'Both chambers passed it. If the second one changed the text, the first must agree before it goes to the president.'
-      : 'Both chambers agreed to it.', when);
+      : 'Both chambers agreed to it.', settledOn);
   }
   if (inOrigin) {
     if (single) return say('one', `Agreed to in the ${origin}`, `The ${origin} agreed to it on ${longDate(inOrigin.date)}. It doesn’t go any further.`, inOrigin.date);
