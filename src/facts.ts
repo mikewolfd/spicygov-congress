@@ -118,7 +118,7 @@ const NOT_INVOKED = /^(?:upon reconsideration, |(?:second|third|fourth|fifth) )?
 const HELD_AT_DESK = /^(?:held at the desk|received in the (?:house|senate))/i;
 const PRESENTED = /^presented to president\b/i;
 const SIGNED = /^signed by president\b/i;
-const VETOED = /^vetoed by president\b/i;
+const VETOED = /^(?:pocket )?vetoed by president\b/i;
 const LAW = /^became (public|private) law no:?\s*([\d-]+)/i;
 const CLEARED = /^cleared for white house/i;
 /** Whether the second chamber passed the first one's text. A message between them says only that one of them acted. */
@@ -299,6 +299,7 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = fals
   const say = (group: Standing['group'], label: string, sentence: string, since: string): Standing => ({ group, label, sentence, since, law, steps });
   if (law) return say('law', vetoed ? 'Law, over a veto' : 'Law', `It became ${law} on ${longDate(lawAction!.date)}${vetoed ? ', after both chambers overrode a veto' : ''}.`, lawAction!.date);
   if (signed) return say('law', 'Signed', `The president signed it on ${longDate(signed.date)}. No law number is on record yet.`, signed.date);
+  if (vetoed && /^pocket/i.test(vetoed.text)) return say('stopped', 'Vetoed', `The president pocket vetoed it on ${longDate(vetoed.date)}, leaving it unsigned while Congress was away.`, vetoed.date);
   if (vetoed) {
     const tried = votes.filter(isOverride).sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number);
     const kept = tried.find((v) => !didPass(v));

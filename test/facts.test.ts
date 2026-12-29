@@ -352,6 +352,10 @@ test('a House bill the Senate held up says so first', () => {
   const reversed = standingOf(steps('hr', ['2026-09-10', 'Upon reconsideration, cloture on the motion to proceed to the measure invoked in Senate by Yea-Nay Vote. 66 - 32.'], ['2026-09-10', 'Cloture on the motion to proceed to the measure not invoked in Senate by Yea-Nay Vote. 48 - 49.'], ['2026-02-01', 'Passed/agreed to in House: On passage Passed by voice vote.']));
   assert.equal(reversed.label, 'Passed the House');
 });
+test('a bill left unsigned while Congress was away was vetoed', () => {
+  const pocket = standingOf(steps('hr', ['2026-05-06', 'Pocket Vetoed by President.'], ['2026-04-25', 'Presented to President.'], ['2026-03-02', 'Passed/agreed to in Senate: Passed Senate without amendment by Unanimous Consent.'], ['2026-02-01', 'Passed/agreed to in House: On passage Passed by voice vote.']));
+  assert.deepEqual([pocket.label, pocket.sentence], ['Vetoed', 'The president pocket vetoed it on May 6, 2026, leaving it unsigned while Congress was away.']);
+});
 test('one chamber alone does not override a veto', () => {
   const lines: [string, string][] = [['2026-05-01', 'Vetoed by President.'], ['2026-04-01', 'Presented to President.'], ['2026-03-02', 'Passed/agreed to in Senate: Passed Senate without amendment by Unanimous Consent.'], ['2026-02-01', 'Passed/agreed to in House: On passage Passed by voice vote.']];
   const yes = { id: 'house-2-8', chamber: 'House' as const, number: 8, date: '2026-05-10', question: 'Passage, Objections of the President To The Contrary Notwithstanding', required: '2/3', subject: '', yes: 300, no: 120, result: 'Passed' };
