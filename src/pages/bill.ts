@@ -104,7 +104,10 @@ ${stepRow}${stepRow.text.includes('<u ') && BAR_KEY}
 <div class="rule"><div class="k pg"><div>
 <section><h2>Committee meetings that list it</h2>${hearings.length
     ? html`<p class="lead">${plural(hearings.length, 'committee meeting lists', 'committee meetings list')} this bill. A meeting can list a bill that nobody spoke about.</p>
-${folded(hearings, 5, `Show all ${hearings.length} meetings`, (items) => html`<ul class="hr">${items.map((h) => html`<li><span class="s">${shortDate(h.date)}</span><div><b><a href="${site.base}${hearingPath(h)}">${h.title}</a></b><span class="s">${[h.committees.join(' and '), h.witnesses.length ? plural(h.witnesses.length, 'witness', 'witnesses') : /hearing/i.test(h.type) && 'No witnesses on record'].filter(Boolean).join('. ')}.</span></div></li>`)}</ul>`)}`
+${folded(hearings, 5, `Show all ${hearings.length} meetings`, (items) => html`<ul class="hr">${items.map((h) => {
+  const detail = [h.committees.join(' and '), h.witnesses.length ? plural(h.witnesses.length, 'witness', 'witnesses') : /hearing/i.test(h.type) && 'No witnesses on record'].filter(Boolean).join('. ');
+  return html`<li><span class="s">${shortDate(h.date)}</span><div><b><a href="${site.base}${hearingPath(h)}">${h.title}</a></b>${detail && html`<span class="s">${detail}.</span>`}</div></li>`;
+})}</ul>`)}`
     : html`<p class="lead">Apart from any that were called off, no committee meeting we have lists this bill. A committee may still have discussed it under another title.</p>`}</section>
 <section><h2>Who lobbied on it</h2>${bill.lobbying.groups
     ? html`<p class="lead">${plural(bill.lobbying.groups, 'group')} reported lobbying on this bill.${bill.lobbying.groups > bill.lobbying.list.length ? ` Here are the ${bill.lobbying.list.length} with the most filings.` : ''} A filing shows that a group lobbied, and rarely says which side it took.${bill.lobbying.groups > 1 ? ' A group that files under two names counts twice.' : ''} Our matches can be wrong, so open a filing before you cite it.</p>

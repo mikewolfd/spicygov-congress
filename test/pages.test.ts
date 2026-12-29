@@ -448,3 +448,10 @@ test('sameTitle preserves years and short acronyms and rejects empty token sets'
   assert.equal(sameTitle('', ''), false);
   assert.equal(sameTitle('AI Safety Act of 2025', 'The AI Safety Act, 2025'), true);
 });
+test('a held conferee meeting with no committee or witnesses omits an empty detail span', () => {
+  const conferee = { ...hearing, id: '335180', type: 'Meeting', status: 'Held', title: 'Conferees meeting', committees: [], witnesses: [], billIds: [lending.id] };
+  const view = viewOf({ ...records, hearings: [conferee] });
+  const page = billPage(site, view, lending);
+  assert.match(page, /Conferees meeting<\/a><\/b><\/div><\/li>/);
+  assert.doesNotMatch(page, /<span class="s">\.<\/span>/);
+});
