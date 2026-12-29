@@ -342,7 +342,9 @@ test('a measure is not sent somewhere it never goes', () => {
   const title = 'Proposing a balanced budget amendment to the Constitution of the United States.';
   const proposed = standingOf({ ...steps('hjres', ['2026-03-01', 'Passed/agreed to in Senate: Passed Senate without amendment by Yea-Nay Vote. 70 - 28.'], passed), title });
   assert.equal(proposed.sentence, 'Both chambers agreed to propose it. It takes effect only if three-fourths of the states approve it.');
-  assert.deepEqual(proposed.steps.at(-1), { name: 'States', state: 'ahead', text: 'Not reached' });
+  assert.deepEqual(proposed.steps.at(-1), { name: 'States', state: 'waiting', text: 'Sent to the states', detail: 'March 1, 2026' });
+  assert.deepEqual(standingOf({ ...steps('hjres', passed), title }).steps.at(-1), { name: 'States', state: 'ahead', text: 'Not reached' });
+  assert.deepEqual(standingOf({ ...steps('hjres', ['2026-03-01', 'Passed/agreed to in Senate: Passed Senate with an amendment by Yea-Nay Vote. 70 - 28.'], passed), title }).steps.at(-1), { name: 'States', state: 'ahead', text: 'Not reached' });
   assert.equal(standingOf(steps('hjres', passed)).steps.at(-1)!.name, 'President');
 });
 test('a House bill the Senate held up says so first', () => {
@@ -351,6 +353,21 @@ test('a House bill the Senate held up says so first', () => {
   // The Senate can reverse itself the same day.
   const reversed = standingOf(steps('hr', ['2026-09-10', 'Upon reconsideration, cloture on the motion to proceed to the measure invoked in Senate by Yea-Nay Vote. 66 - 32.'], ['2026-09-10', 'Cloture on the motion to proceed to the measure not invoked in Senate by Yea-Nay Vote. 48 - 49.'], ['2026-02-01', 'Passed/agreed to in House: On passage Passed by voice vote.']));
   assert.equal(reversed.label, 'Passed the House');
+  // Reconsideration combined with an ordinal cloture count ("the fifth", "the second").
+  const fifthInvoked = standingOf(steps('hr', ['2026-11-10', 'Upon reconsideration, the fifth cloture motion on the motion to proceed to the measure invoked in Senate by Yea-Nay Vote. 60 - 40.'], ['2026-11-09', 'Upon reconsideration, the second cloture on the motion to proceed to the measure not invoked in Senate by Yea-Nay Vote. 55 - 44.'], ['2026-02-01', 'Passed/agreed to in House: On passage Passed by voice vote.']));
+  assert.equal(fifthInvoked.label, 'Passed the House');
+  const secondFailed = standingOf(steps('hr', ['2026-11-09', 'Upon reconsideration, the second cloture on the motion to proceed to the measure not invoked in Senate by Yea-Nay Vote. 55 - 44.'], ['2026-02-01', 'Passed/agreed to in House: On passage Passed by voice vote.']));
+  assert.deepEqual([secondFailed.label, secondFailed.steps[2]!.text], ['Held up in the Senate', 'Held up']);
+  assert.match(secondFailed.sentence, /55 to 44, on November 9, 2026/);
+});
+test('agreeing to a Senate amendment with a portion of an amendment leaves the Senate to answer', () => {
+  const standing = standingOf(steps('hr',
+    ['2020-12-21', 'Resolving differences -- House actions: On motion to agree in Senate amendment with portion of amendment comprising divisions B, C, E and F Agreed to by the Yeas and Nays: 359 - 53 (Roll no. 251).'],
+    ['2020-12-19', 'Passed/agreed to in Senate: Passed Senate with an amendment by Voice Vote.'],
+    ['2020-07-29', 'Passed/agreed to in House: On passage Passed by voice vote.'],
+  ));
+  assert.equal(standing.sentence, 'Both chambers passed it, but the House then made more changes. The Senate must agree before it goes to the president.');
+  assert.equal(standing.steps[1]!.text, 'Accepted the Senate’s changes, with more changes, 359 to 53');
 });
 test('a bill left unsigned while Congress was away was vetoed', () => {
   const pocket = standingOf(steps('hr', ['2026-05-06', 'Pocket Vetoed by President.'], ['2026-04-25', 'Presented to President.'], ['2026-03-02', 'Passed/agreed to in Senate: Passed Senate without amendment by Unanimous Consent.'], ['2026-02-01', 'Passed/agreed to in House: On passage Passed by voice vote.']));

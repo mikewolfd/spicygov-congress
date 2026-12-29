@@ -113,8 +113,9 @@ const UNDONE: Record<Chamber, RegExp> = {
 };
 /** A committee can send a bill on while advising against it, or without advice. */
 const UNBACKED = /\badverse|\bunfavorabl|\bwithout recommendation\b/i;
-const INVOKED = /^(?:upon reconsideration, |(?:second|third|fourth|fifth) )?cloture\b(?!.*\bnot invoked\b).*\binvoked\b/i;
-const NOT_INVOKED = /^(?:upon reconsideration, |(?:second|third|fourth|fifth) )?cloture\b.*\bnot invoked\b/i;
+const CLOTURE = '(?:upon reconsideration, )?(?:(?:the )?(?:second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth) )?cloture\\b';
+const INVOKED = new RegExp(`^${CLOTURE}(?!.*\\bnot invoked\\b).*\\binvoked\\b`, 'i');
+const NOT_INVOKED = new RegExp(`^${CLOTURE}.*\\bnot invoked\\b`, 'i');
 const HELD_AT_DESK = /^(?:held at the desk|received in the (?:house|senate))/i;
 const PRESENTED = /^presented to president\b/i;
 const SIGNED = /^signed by president\b/i;
@@ -132,7 +133,8 @@ const SETTLED: Record<Chamber, RegExp> = {
   Senate: /^(?:resolving differences -- senate actions:(?!.*\b(?:disagree|failed|to the title by)\b).*\b(?:agreed|concurred)\b|conference report agreed to in senate\b)/i,
 };
 /** More changes, or a call for a conference, leave the other chamber something to answer. */
-const STILL_OPEN = /\bdisagree|\bwith (?:an? |further )?amendments?\b|\binsist|\b(?:request|ask)\w* (?:for )?a conference\b/i;
+const WITH_CHANGES = /\bwith (?:an? |further |portions? of (?:an? )?)?amendments?\b/i;
+const STILL_OPEN = new RegExp(`\\bdisagree|${WITH_CHANGES.source}|\\binsist|\\b(?:request|ask)\\w* (?:for )?a conference\\b`, 'i');
 /** Holding to its own version, or asking to work one out together. */
 const APART = /\bdisagree|\binsist|\b(?:request|ask)\w* (?:for )?(?:a )?conference\b/i;
 const REPORT_AGREED = /^conference report agreed to in (house|senate)\b/i;
@@ -239,7 +241,7 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = fals
         .sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number)[0];
       const settled = actions.find((a) => deals(a.text, SETTLED[c]));
       if (settled && settled.date > (own?.date ?? got.date)) {
-        return { name: c, state: 'done', text: `${/^conference/i.test(settled.text) ? 'Agreed to the final version' : `Accepted the ${other(c)}’s changes${/\bwith (?:an )?amendments?\b/i.test(settled.text) ? ', with more changes' : ''}`}${counted(settled.text)}`, detail: longDate(settled.date) };
+        return { name: c, state: 'done', text: `${/^conference/i.test(settled.text) ? 'Agreed to the final version' : `Accepted the ${other(c)}’s changes${WITH_CHANGES.test(settled.text) ? ', with more changes' : ''}`}${counted(settled.text)}`, detail: longDate(settled.date) };
       }
       return {
         name: c, state: 'done',
@@ -364,6 +366,7 @@ export function standingOf(bill: Bill, votes: readonly Vote[] = [], ended = fals
     if (!agreed && last?.kind === 'countered') return say('both', 'Passed both chambers', `Both chambers passed it, but the ${last.by} then made more changes. ${mustAnswer(other(last.by))}`, when);
     if (!agreed && (last?.kind === 'apart' || last?.kind === 'returned')) return say('both', 'Passed both chambers', `Both chambers passed it, in different versions. ${ended ? 'This Congress ended before they agreed on one.' : 'They haven’t agreed on one yet.'}`, when);
     const open = CHANGED.test(later.text) ? `Both chambers passed it, but the ${changer} changed the text. ${mustAnswer(other(changer))}` : undefined;
+    if (amends && agreed) Object.assign(steps.at(-1)!, { state: 'waiting', text: 'Sent to the states', detail: longDate(reached) });
     if (!lawful) return say('both', 'Passed both chambers', !agreed && open ? open : 'Both chambers agreed to it.', reached);
     return say('both', 'Passed both chambers', agreed
       ? amends ? 'Both chambers agreed to propose it. It takes effect only if three-fourths of the states approve it.'
