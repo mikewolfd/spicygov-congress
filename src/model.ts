@@ -7,6 +7,8 @@ export interface Action { date: string; text: string; }
 
 export interface TextVersion { code: string; name: string; date: string; url?: string; }
 
+export interface Report { title: string; date: string; url: string; }
+
 export interface Summary { text: string; date: string; version: string; }
 
 export interface Lobbying { client: string; filings: number; latest: string; text: string; url?: string; }
@@ -37,6 +39,8 @@ export interface Bill {
   law?: { number: string; published: boolean; url?: string };
   cosponsors: Member[];
   versions: TextVersion[];
+  /** Reports by Congress's research service that discuss the bill, the newest first. */
+  research?: Report[];
   /** Every group is counted, and the ones with the most filings are listed. */
   lobbying: { groups: number; list: Lobbying[] };
   costEstimates: { title: string; date: string; url?: string }[];
