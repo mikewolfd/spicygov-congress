@@ -99,8 +99,9 @@ try {
     await page.waitForFunction('/^\\d{1,3} votes?\\./.test(document.querySelector("[data-found]").textContent)');
     assert.equal(await page.locator('[data-cast] tr a.t').first().textContent(), firstTitle);
     await page.fill('#what', 'H.R. 99999');
-    await page.waitForFunction('/No recorded vote here matches/.test(document.querySelector("[data-found]").textContent)');
+    await page.waitForFunction('/No recorded vote matches/.test(document.querySelector("[data-found]").textContent)');
     await page.fill('#what', '');
+    await page.waitForFunction('/^[\\d,]+ votes?\\./.test(document.querySelector("[data-found]").textContent)');
     await page.selectOption('#in', '118');
     await page.waitForFunction('/202[34]$/.test(document.querySelector("[data-cast] td").textContent)');
     await page.goto(`${base}search/?q=H.R.+1&in=all`);

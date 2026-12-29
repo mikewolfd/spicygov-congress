@@ -473,9 +473,9 @@ test('a related bill with exactly the same title counts when it got further, lat
 test('a bill page says that no meeting is on record, and names one that was called off', () => {
   const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
   const none = billPage(site, viewOf({ ...records, hearings: [] }), lending);
-  assert.match(none, /<h2>None on record<\/h2><ul class="plain"><li>Committee meetings that list this bill\./);
+  assert.match(none, /<h2>No record of<\/h2><ul class="plain"><li>Committee meetings that list this bill\./);
   assert.doesNotMatch(none, /<h2>Committee meetings that list it/);
-  assert.ok(none.indexOf('<h2>How it got here') < none.indexOf('<h2>None on record'));
+  assert.ok(none.indexOf('<h2>How it got here') < none.indexOf('<h2>No record of<'));
   assert.doesNotMatch(none, /called off/);
   const off = { ...hearing, billIds: [lending.id], status: 'Canceled' };
   assert.match(billPage(site, viewOf({ ...records, hearings: [off] }), lending), /<h2>Committee meetings that list it<\/h2><p class="s after">A meeting that listed it was called off: <a /);
@@ -489,13 +489,13 @@ test('a renamed bill says so first, and its old votes, meetings and lobbying don
   const page = billPage(site, view, parks);
   assert.ok(page.indexOf('Earlier name</dt>') > 0 && page.indexOf('Earlier name</dt>') < page.indexOf('What it does</dt>'));
   assert.match(page, new RegExp(`Then called “${old}”`));
-  assert.match(page, new RegExp(`some can be about “${old}” and others about “America the Beautiful Act”`));
+  assert.match(page, new RegExp(`which has covered both “${old}” and “America the Beautiful Act”`));
   const finding = findingPage(site, view, view.findings[0]!);
   assert.match(finding, new RegExp(`<h1>The ${old} passed the House, 216 to 211</h1>`));
-  assert.match(finding, /America the Beautiful Act, H\.R\. 6703<\/a>\. This vote was on it as/);
+  assert.match(finding, /America the Beautiful Act, H\.R\. 6703<\/a>\. At this vote it was called/);
   assert.doesNotMatch(finding, /national parks/);
-  assert.match(finding, /What the bill did at the time\./);
-  assert.match(voteRows(site, view, [passed]).text, new RegExp(`${old} \\(now America the Beautiful Act\\) \\(H\\.R\\. 6703\\)`));
+  assert.match(finding, /What the bill said at the time\./);
+  assert.match(voteRows(site, view, [passed]).text, new RegExp(`${old} \\(H\\.R\\. 6703, now America the Beautiful Act\\)`));
   assert.equal(ballotIndex(view, [passed])[0]![1], `${old} (now America the Beautiful Act)`);
   assert.match(hearingPage(site, view, view.records.hearings[0]!), new RegExp(`Then called “${old}”`));
 });
@@ -517,11 +517,11 @@ test('the lobbying section gives the groups first, and the error rate only where
   const lobbied = { ...lending, lobbying: { groups: 1, list: [{ client: 'Example Bankers', filings: 2, text: 'H.R. 7866', url: 'https://lda.senate.gov/x' }] } } as unknown as typeof lending;
   const page = billPage(site, viewOf({ ...records, bills: [lobbied] }), lobbied);
   assert.ok(page.indexOf('Example Bankers') < page.indexOf('A filing shows that a group lobbied'));
-  assert.match(page, /In a check of 300, 4 had the wrong bill number, so open a filing before you cite it\./);
+  assert.match(page, /Of 300 we checked, 4 had the wrong number, so open a filing before you cite it\./);
   const renamed = { ...lobbied, earlierName: { name: 'Old Act', when: 'when it was introduced' } };
   const other = billPage(site, viewOf({ ...records, bills: [renamed] }), renamed);
-  assert.doesNotMatch(other, /check of 300/);
-  assert.match(other, /some can be about “Old Act” and others about/);
+  assert.doesNotMatch(other, /Of 300/);
+  assert.match(other, /which has covered both “Old Act” and/);
 });
 test('a bill page gives the party totals of a vote on passing it', () => {
   const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;

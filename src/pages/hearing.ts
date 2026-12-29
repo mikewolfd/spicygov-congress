@@ -27,7 +27,8 @@ function billRow(site: Site, view: View, h: Hearing): Html {
   const linked = h.billIds.map((id) => view.bills.get(id)).filter((b) => b !== undefined);
   const carried = (b: Bill): Html | false => {
     const by = carriedBy(view, b);
-    return by !== undefined && html` ${carriedText(site, view, b, by)}`;
+    // When it moved after the meeting, the section below tells the story.
+    return by !== undefined && (view.standings.get(by.bill.id)!.since > h.date ? html` <a href="${site.base}${billPath(by.bill)}">${billLabel(by.bill)}</a>, ${by.tie === 'same' ? 'listed as identical' : by.tie === 'other' ? 'with the same title' : 'which holds its text'}, got further.` : html` ${carriedText(site, view, b, by)}`);
   };
   const then = (b: Bill): string => {
     const name = nameThen(b, { date: h.date });
@@ -84,7 +85,7 @@ ${h.witnesses.length > 0 && html`<section><h2>Witnesses</h2>${!bare && html`<p c
 ${next.length > 0 && html`<section><h2>What happened to the bills since</h2><ol class="tl">${next.slice(0, 12).map(({ bill, since, text }) => html`<li><span class="s">${shortDate(since)}</span><div><h3><a href="${site.base}${billPath(bill)}">${bill.title}</a></h3><p class="soft">${text}</p></div><span class="v">${billLabel(bill)}</span></li>`)}</ol></section>`}
 ${(h.documents.length > 0 || !(calledOff || ahead)) && html`<section><h2>${h.documents.length ? (h.documents.length === 1 ? 'One document' : `All ${h.documents.length} documents`) : 'Documents'}</h2>${h.documents.length
     ? html`<p class="lead">${h.witnesses.some((w) => w.documents.length) && 'What the witnesses handed in is here too. '}Links go to the originals.</p>${folded(h.documents, 8, `Show all ${h.documents.length} documents`, (items) => html`<table class="stk"><thead><tr><th>Document</th><th>Kind</th></tr></thead><tbody>${items.map((d) => html`<tr><td>${out(d.url, d.title, 't')}</td><td>${d.kind}</td></tr>`)}</tbody></table>`)}`
-    : html`<p class="lead">No documents are saved for this meeting. ${official && html`${out(official, 'The official page may list some', '')}.`}</p>`}</section>`}
+    : html`<p class="lead">${h.witnesses.some((w) => w.documents.length) ? 'We have no other documents from this meeting.' : 'No documents are saved for this meeting.'} ${official && html`${out(official, 'The official page may list some', '')}.`}</p>`}</section>`}
 </div><aside class="side">
 ${absent.length > 0 && html`<div class="box d"><h2>Not in our records</h2><ul>${absent.map((t) => html`<li>${t}</li>`)}</ul><p class="s">Check the official record for ${absent.length === 1 ? 'it' : 'these'}.</p></div>`}
 <div class="box"><h2>Go to the source</h2><p>${out(official, 'Meeting record, Congress.gov', 'lk official')}${watch.slice(0, 4).map((r, i) => html`<br>${out(r.url, `${r.name || 'Recording'}${watch.length > 1 ? ` ${i + 1}` : ''}`)}`)}</p></div>

@@ -68,7 +68,7 @@ export const VOTE_HEAD = html`<thead><tr><th>Date</th><th>Chamber</th><th>What t
 /** The hearings and lobbying joined to a bill, in a line. */
 const interest = (view: View, b: Bill): string => {
   const heard = view.hearingsOf.get(b.id)?.length ?? 0;
-  return [heard && `${plural(heard, 'committee meeting')} ${heard === 1 ? 'lists' : 'list'} it.`, b.lobbying.groups && `${plural(b.lobbying.groups, 'group')} reported lobbying on it${b.earlierName ? `, some perhaps when it was “${b.earlierName.name}”` : ''}.`].filter(Boolean).join(' ');
+  return [heard && `${plural(heard, 'committee meeting')} ${heard === 1 ? 'lists' : 'list'} it.`, b.lobbying.groups && `${plural(b.lobbying.groups, 'group')} reported lobbying on it${b.earlierName ? `, perhaps under its earlier name, “${b.earlierName.name}”` : ''}.`].filter(Boolean).join(' ');
 };
 
 function picker(site: Site, view: View, bills: readonly Bill[]): Html {
@@ -107,7 +107,7 @@ export function homePage(site: Site, view: View, earlier: readonly Totals[] = []
   const all = earlier.reduce((n, t) => n + t.bills, records.bills.length);
   const opening = `Look up any bill in Congress since ${yearsOf(site.congresses.at(-1)!).slice(0, 4)}`;
   const lead = `See how far it got, with the votes, hearings and lobbying on record for it. ${all < 2000 ? plural(all, 'bill or resolution', 'bills and resolutions') : `More than ${count(Math.floor((all - 1) / 1000) * 1000)} bills and resolutions`}, linked to the official records.`;
-  const allVotes = html`<a class="lk" href="${site.base}votes/">All ${count(records.votes.length)} recorded votes this Congress</a>`;
+  const allVotes = html`<a class="lk" href="${site.base}votes/">${records.votes.length === 1 ? 'The one recorded vote' : `All ${count(records.votes.length)} recorded votes`} this Congress</a>`;
 
   const { end } = congressYears(records.congress);
   // In a Congress's last months, whether a bill can still finish is the first thing to know about it.

@@ -367,7 +367,7 @@ if (ballots) {
     shown = Math.min(shown + 25, rows.length);
     older.hidden = shown >= rows.length;
     found.textContent = `${note}${rows.length ? `${count(rows.length)} ${rows.length === 1 ? 'vote' : 'votes'}.${shown < rows.length ? ` ${count(shown)} shown.` : ''}`
-      : what.value.trim() ? `No recorded vote here matches that. Many bills pass without one.${congress ? ' You can also try another Congress.' : ''}` : 'No votes like that on record.'}`;
+      : what.value.trim() ? `${kind === 'all' ? `No recorded vote matches that. Try a bill’s name or number${congress ? ', or another Congress' : ''}. Many bills pass without one.` : 'Nothing under this filter matches. Try “Every vote”.'}` : 'No votes like that on record.'}`;
   };
   const draw = async () => {
     const mine = ++turn;
