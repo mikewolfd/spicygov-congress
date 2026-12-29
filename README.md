@@ -52,7 +52,8 @@ Worker (Pages caps sites at 1 GB and Cloudflare Pages/Workers Static Assets cap 
 files on free / 100,000 on paid; this site already exceeds 88,000 files):
 
 - `pages` (default): publishes to GitHub Pages only when Pages is enabled.
-- `both`: publishes to both R2 (after `test:browser` passes) and GitHub Pages for canary checks.
+- `both`: publishes to both R2 (after `test:browser` passes) and GitHub Pages for canary checks. A failed
+  R2 step shows as an error on the run, and GitHub Pages still updates.
 - `r2`: publishes to R2 only and raises the build budget from 1 GB to 10 GB (R2 free-tier storage).
 
 For `both` or `r2`, configure repository secrets `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`,
