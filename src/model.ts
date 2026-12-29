@@ -11,6 +11,9 @@ export interface Summary { text: string; date: string; version: string; }
 
 export interface Lobbying { client: string; filings: number; latest: string; text: string; url?: string; }
 
+/** `same` was listed as identical, `within` is a law that holds this bill's text, and `holds` is a bill whose text this law holds. */
+export type Tie = 'same' | 'within' | 'holds' | 'other';
+
 export interface Bill {
   id: string;
   congress: number;
@@ -37,6 +40,8 @@ export interface Bill {
   /** Every group is counted, and the ones with the most filings are listed. */
   lobbying: { groups: number; list: Lobbying[] };
   costEstimates: { title: string; date: string; url?: string }[];
+  /** Bills that the official record ties to this one. */
+  related?: { id: string; tie: Tie }[];
 }
 
 export interface Vote {

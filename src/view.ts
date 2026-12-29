@@ -1,7 +1,9 @@
 /** The records with the lookups and standings that more than one page needs. */
 import { billLabel, standingOf, wasHeld, type Standing } from './facts.ts';
 import { findingsIn, type Finding } from './findings.ts';
-import type { Bill, Hearing, Lawmaker, Records, Vote, Witness } from './model.ts';
+import type { Bill, Hearing, Lawmaker, Records, Tie, Vote, Witness } from './model.ts';
+
+export interface Related { bill: Bill; tie: Tie; }
 
 export interface View {
   records: Records;
@@ -13,6 +15,8 @@ export interface View {
   votesOf: ReadonlyMap<string, Vote[]>;
   hearingsOf: ReadonlyMap<string, Hearing[]>;
   standings: ReadonlyMap<string, Standing>;
+  /** The bills tied to each bill that have a page here, identical ones first, then the ones that got furthest. */
+  relatedOf: ReadonlyMap<string, readonly Related[]>;
   /** The newest first. */
   findings: readonly Finding[];
 }
@@ -28,9 +32,60 @@ function groupBy<T>(items: readonly T[], keys: (item: T) => readonly string[]): 
   return groups;
 }
 
+const FAR = { committee: 0, floor: 1, one: 2, both: 3, president: 4, law: 5 } as const;
+/** How far a bill got. One that was stopped counts for the chambers that had passed it by then. */
+function far({ group, steps }: Standing): number {
+  if (group !== 'stopped') return FAR[group];
+  const passed = steps.filter((s) => /^(?:House|Senate)$/.test(s.name) && s.state === 'done').length;
+  return passed ? passed + 1 : Number(steps[0]?.state === 'done');
+}
+
+const COMMON = new Set(['the', 'and', 'for', 'act', 'bill', 'resolution', 'joint', 'other', 'purposes']);
+const significant = (title: string): Set<string> => new Set(title.toLowerCase().replace(/[’']/g, '').match(/[a-z]{3,}/g)?.filter((w) => !COMMON.has(w)));
+/** A bill listed as identical can later be emptied and filled with something else, which its title then shows. */
+export function sameSubject(a: string, b: string): boolean {
+  const [x, y] = [significant(a), significant(b)];
+  return a === b || [...x].filter((w) => y.has(w)).length * 2 >= Math.max(1, Math.min(x.size, y.size));
+}
+
+const FIRST: Record<Tie, number> = { same: 0, within: 1, holds: 2, other: 3 };
+const BACK: Record<Tie, Tie> = { same: 'same', within: 'holds', holds: 'within', other: 'other' };
+
+/** The record often states a tie on one of the two bills only, so each is read in both directions. */
+function relatedIn(bills: ReadonlyMap<string, Bill>, standings: ReadonlyMap<string, Standing>): Map<string, Related[]> {
+  const ties = new Map<string, Map<string, Tie>>();
+  const add = (from: string, to: string, tie: Tie): void => {
+    const own = ties.get(from) ?? new Map<string, Tie>();
+    const had = own.get(to);
+    if (!had || FIRST[tie] < FIRST[had]) ties.set(from, own.set(to, tie));
+  };
+  for (const bill of bills.values()) {
+    for (const { id, tie } of bill.related ?? []) {
+      const to = bills.get(id);
+      if (!to) continue;
+      const kept = tie === 'same' && !sameSubject(bill.title, to.title) ? 'other' : tie;
+      add(bill.id, id, kept);
+      add(id, bill.id, BACK[kept]);
+    }
+  }
+  const reach = (r: Related): number => far(standings.get(r.bill.id)!);
+  return new Map([...ties].map(([id, own]) => [id, [...own].map(([to, tie]) => ({ bill: bills.get(to)!, tie }))
+    .sort((a, b) => FIRST[a.tie] - FIRST[b.tie] || reach(b) - reach(a) || a.bill.type.localeCompare(b.bill.type) || a.bill.number - b.bill.number)]));
+}
+
+/** The bill that carried this one's text further than this one got. A law comes before anything else. */
+export function carriedBy(view: View, bill: Bill): Related | undefined {
+  const own = far(view.standings.get(bill.id)!);
+  const reach = (r: Related): number => far(view.standings.get(r.bill.id)!);
+  return (view.relatedOf.get(bill.id) ?? [])
+    .filter((r) => (r.tie === 'same' && reach(r) > own) || (r.tie === 'within' && own < FAR.law && reach(r) === FAR.law))
+    .sort((a, b) => reach(b) - reach(a))[0];
+}
+
 export function viewOf(records: Records): View {
   const votesOf = groupBy(records.votes, (v) => (v.billId ? [v.billId] : []));
   const bills = new Map(records.bills.map((b) => [b.id, b]));
+  const standings = new Map(records.bills.map((b) => [b.id, standingOf(b, votesOf.get(b.id), records.ended)]));
   return {
     records,
     bills,
@@ -39,7 +94,8 @@ export function viewOf(records: Records): View {
     lawmakers: new Map(records.lawmakers.map((m) => [m.id, m])),
     votesOf,
     hearingsOf: groupBy(records.hearings.filter(wasHeld), (h) => h.billIds),
-    standings: new Map(records.bills.map((b) => [b.id, standingOf(b, votesOf.get(b.id), records.ended)])),
+    standings,
+    relatedOf: relatedIn(bills, standings),
     findings: findingsIn(records.congress, records.votes, bills),
   };
 }

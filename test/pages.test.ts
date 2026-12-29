@@ -11,7 +11,7 @@ import { gaps } from '../src/pages/hearing.ts';
 import { featuredHearing, homePage } from '../src/pages/home.ts';
 import { ballotIndex } from '../src/pages/lawmaker.ts';
 import { withLaw, type Site } from '../src/pages/layout.ts';
-import { guestsFirst, viewOf } from '../src/view.ts';
+import { carriedBy, guestsFirst, sameSubject, viewOf } from '../src/view.ts';
 import { SiteWriter } from '../src/write.ts';
 import { defense, earlier, files, hearing, lending, nasa, records, votes } from './records.ts';
 
@@ -326,4 +326,35 @@ test('a summary of replaced text says so first, and a newer summary doesn’t', 
   for (const b of [{ ...nasa, summary }, { ...nasa, replaced: true, summary: { ...summary, version: 'Passed Senate' } }]) {
     for (const text of pagesOf(b)) assert.ok(text.includes(summary.text) && !text.includes(note));
   }
+});
+test('a bill says when an identical bill, or a law that holds its text, got further', () => {
+  const site = { base: '/', congress: 119, current: 119, congresses: [119], asOf: '2026-12-23', assets: {} } as unknown as Site;
+  const twin = { ...defense, id: '119-s-185', type: 's', number: 185, title: 'Epstein Files Transparency Act', related: [{ id: files.id, tie: 'same' as const }, { id: nasa.id, tie: 'other' as const }, { id: '119-s-99999', tie: 'same' as const }] };
+  const inside = { ...defense, related: [{ id: files.id, tie: 'within' as const }] };
+  // Listed as identical once, before the other bill was filled with something else.
+  const emptied = { ...lending, related: [{ id: files.id, tie: 'same' as const }] };
+  const view = viewOf({ ...records, bills: [emptied, files, nasa, twin, inside] });
+  const page = billPage(site, view, twin);
+  assert.match(page, /Matching bill<\/dt><dd><a href="\/bills\/119\/hr185\/">H\.R\. 185<\/a> was listed as identical to this one, and it has gone further\. It became <a [^>]*>Public Law 119-164/);
+  assert.match(page, /<h2>Related bills<\/h2>[^]*H\.R\. 185[^]*Listed as identical\. Law, over a veto\.[^]*H\.R\. 7273/);
+  assert.doesNotMatch(page, /99999/);
+  assert.match(billPage(site, view, inside), /Inside another law<\/dt><dd>[^]*part of <a [^>]*>Epstein Files Transparency Act II \(H\.R\. 185\)/);
+  const law = billPage(site, view, files);
+  assert.doesNotMatch(law, /Matching bill|Inside another law/);
+  assert.match(law, /H\.R\. 11244[^]*Its text is in this law/);
+  const changed = billPage(site, view, emptied);
+  assert.doesNotMatch(changed, /Matching bill|Listed as identical\. /);
+  assert.match(changed, /<h2>Related bills/);
+});
+test('titles tell a renamed bill from one that was emptied and refilled', () => {
+  assert.ok(sameSubject('GLRI Act of 2025', 'GLRI Act of 2026'));
+  assert.ok(!sameSubject('Taxpayer First Act', 'Great American Outdoors Act'));
+  assert.ok(!sameSubject('RELIEVE Act', 'Making emergency supplemental appropriations for the fiscal year ending September 30, 2024, and for other purposes.'));
+  assert.ok(!sameSubject('Homeless Veterans Coronavirus Response Act of 2020', 'Johnny Isakson and David P. Roe, M.D. Veterans Health Care and Benefits Improvement Act of 2020'));
+});
+test('a bill stopped in the second chamber is ahead of one still waiting in the first', () => {
+  const failed = { ...defense, id: '119-hr-1', number: 1, title: 'Lending', related: [{ id: lending.id, tie: 'same' as const }], actions: [{ date: '2026-02-01', text: 'Passed/agreed to in House: On passage Passed by voice vote.' }, { date: '2026-03-01', text: 'Failed of passage/not agreed to in Senate: Failed.' }] };
+  const view = viewOf({ ...records, votes: [], bills: [lending, failed] });
+  assert.equal(carriedBy(view, failed), undefined);
+  assert.equal(carriedBy(view, lending)?.bill.id, failed.id);
 });

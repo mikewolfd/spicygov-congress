@@ -173,3 +173,8 @@ test('a document name loses the marks before it, and nothing else', () => {
   assert.equal(withoutMarks('• Rules Committee Print 118-12'), 'Rules Committee Print 118-12');
   assert.equal(withoutMarks('[Discussion Draft] H.R. 1'), '[Discussion Draft] H.R. 1');
 });
+test('the bills tied to a bill are read once each, with how they are tied', () => {
+  const tie = (number: string, ...types: string[]): object => ({ bill_type: 'S', congress: '119', number, relationship_details: types.map((type) => ({ type, identifiedBy: 'CRS' })) });
+  const [bill] = billsFrom({ ...NONE, bills: [{ ...BILL, related_bills: [tie('12', 'Related bill', 'Identical bill'), tie('9', 'Procedurally-related'), tie('7', 'Contained in public law', 'Identical bill'), { bill_type: 'HR', congress: '119', number: '7866' }, { number: '' }] }] }, 119, TODAY);
+  assert.deepEqual(bill!.related, [{ id: '119-s-12', tie: 'same' }, { id: '119-s-9', tie: 'other' }, { id: '119-s-7', tie: 'within' }]);
+});

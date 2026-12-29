@@ -1,8 +1,8 @@
-import { billLabel, canBeLaw, committeeTally, congressGovUrl, hearingPath, longDate, opening, ordinal, shortDate, outcome, STATES, voteQuestion, type Standing } from '../facts.ts';
+import { billLabel, billPath, canBeLaw, committeeTally, congressGovUrl, hearingPath, longDate, opening, ordinal, shortDate, outcome, STATES, voteQuestion, type Standing } from '../facts.ts';
 import { html, safeUrl, type Html } from '../html.ts';
-import type { Action, Bill, Member } from '../model.ts';
+import type { Action, Bill, Member, Tie } from '../model.ts';
 import { topicNamed } from '../topics.ts';
-import { findingOf, type View } from '../view.ts';
+import { findingOf, carriedBy, type View } from '../view.ts';
 import { askButton, BAR_KEY, bar, crumb, folded, lawmakerName, listPath, out, page, plural, rows, staleSummary, steps, summaryLabel, summaryText, topicPath, withLaw, type Site } from './layout.ts';
 
 const PARTY: Record<string, string> = { R: 'Republican', D: 'Democrat', I: 'Independent' };
@@ -54,6 +54,8 @@ export function missing(bill: Bill, standing: Standing, ended = false): string[]
 /** Printings that repeat a text already agreed to. */
 const SAME_TEXT = /enrolled|public law|private law|received|referred|calendar/i;
 
+const TIE: Record<Tie, string> = { same: 'Listed as identical. ', within: 'Holds the text of this bill. ', holds: 'Its text is in this law. ', other: '' };
+
 export function billPage(site: Site, view: View, bill: Bill): string {
   const label = billLabel(bill);
   const standing = view.standings.get(bill.id)!;
@@ -64,6 +66,9 @@ export function billPage(site: Site, view: View, bill: Bill): string {
   const source = congressGovUrl(bill);
   const stepRow = steps(standing, view.votes);
   const topic = topicNamed(bill.policyArea);
+  const related = view.relatedOf.get(bill.id) ?? [];
+  const carrier = carriedBy(view, bill);
+  const billLink = (b: Bill, words: Html | string = billLabel(b)): Html => html`<a href="${site.base}${billPath(b)}">${words}</a>`;
   const absent = missing(bill, standing, view.records.ended);
 
   const does = bill.summary
@@ -74,7 +79,9 @@ export function billPage(site: Site, view: View, bill: Bill): string {
 <p class="num">${label}, ${ordinal(bill.congress)} Congress</p><h1>${bill.title}</h1>
 ${rows([summaryLabel(bill), does], view.records.ended
     ? ['How it ended', html`${withLaw(standing.sentence, bill)}${canBeLaw(bill.id) && standing.group !== 'law' && html` <span class="s">A bill that isn’t finished ends with its Congress. Parts of it can still have passed inside another bill.</span>`}`]
-    : ['Where it stands', withLaw(standing.sentence, bill)], bill.officialTitle ? ['Official title', bill.officialTitle] : false, ['Who introduced it', introducedText(site, view, bill)], bill.policyArea ? ['Topic', topic ? html`<a href="${site.base}${topicPath(site, topic.slug)}">${topic.name}</a>` : bill.policyArea] : false)}
+    : ['Where it stands', withLaw(standing.sentence, bill)], carrier && [carrier.tie === 'same' ? 'Matching bill' : 'Inside another law', html`${carrier.tie === 'same'
+    ? html`${billLink(carrier.bill)} was listed as identical to this one, and it has gone further.`
+    : html`Congress’s research service lists this bill’s text as part of ${billLink(carrier.bill, `${carrier.bill.title} (${billLabel(carrier.bill)})`)}.`} ${withLaw(view.standings.get(carrier.bill.id)!.sentence, carrier.bill)} <span class="s">The wording can differ.</span>`], bill.officialTitle ? ['Official title', bill.officialTitle] : false, ['Who introduced it', introducedText(site, view, bill)], bill.policyArea ? ['Topic', topic ? html`<a href="${site.base}${topicPath(site, topic.slug)}">${topic.name}</a>` : bill.policyArea] : false)}
 ${stepRow}${stepRow.text.includes('class="bar"') && BAR_KEY}
 <p class="acts">${askButton(site, 'bill')}</p></div>
 <div class="rule"><div class="k pg"><div>
@@ -92,6 +99,7 @@ ${actions.length ? folded(actions, 6, `Show all ${actions.length} steps`, (items
 </div><aside class="side">
 ${absent.length > 0 && html`<div class="box d"><h2>Not in our records</h2><ul>${absent.map((t) => html`<li>${t}</li>`)}</ul><p class="s">It may exist elsewhere. Check the official record.</p></div>`}
 ${bill.cosponsors.length > 0 && html`<div class="box"><h2>Who signed on</h2>${folded(bill.cosponsors, 12, `Show all ${bill.cosponsors.length}`, (items) => html`<ul class="names">${items.map((m) => html`<li>${memberText(site, view, m)}</li>`)}</ul>`)}</div>`}
+${related.length > 0 && html`<div class="box"><h2>Related bills</h2>${folded(related, 5, `Show all ${related.length}`, (items) => html`<ul>${items.map((r) => html`<li>${billLink(r.bill)} ${r.bill.title}<span class="s">${TIE[r.tie]}${view.standings.get(r.bill.id)!.label}.</span></li>`)}</ul>`)}<p class="s">From Congress’s own record. Bills listed as identical can change later.</p></div>`}
 ${bill.costEstimates.length > 0 && html`<div class="box"><h2>Cost estimates</h2>${folded(bill.costEstimates, 4, `Show all ${bill.costEstimates.length}`, (items) => html`<ul>${items.map((c) => html`<li>${safeUrl(c.url) ? out(c.url, c.title, '') : c.title}${c.date && `, ${shortDate(c.date)}`}</li>`)}</ul>`)}</div>`}
 <div class="box"><h2>Go to the source</h2><p>${bill.law?.url && html`${out(bill.law.url, bill.law.published ? `Text of Public Law ${bill.law.number}` : 'Final text, as sent to the president')}<br>${!bill.law.published && html`<span class="s">Public Law ${bill.law.number} isn’t published yet.</span><br>`}`}${out(source, 'Bill record, Congress.gov', 'lk official')}<br>${out(`${source}/text`, 'Every version of the text')}</p>
 ${bill.versions.length > 0 && html`<ul>${bill.versions.map((v) => html`<li>${safeUrl(v.url) ? out(v.url, v.name, '') : v.name}${v.date && `, ${shortDate(v.date)}`}</li>`)}</ul>`}</div>
