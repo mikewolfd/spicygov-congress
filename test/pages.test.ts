@@ -51,9 +51,21 @@ test('a hearing says what is missing and never that a listed witness did not spe
 });
 test('a hearing never lists something as missing that its page links to', () => {
   const coverage = { recording: 'unknown', documents: 'unknown' };
-  assert.deepEqual(gaps({ ...hearing, coverage }), ['A transcript. They often come out months later.']);
+  assert.deepEqual(gaps({ ...hearing, coverage }), ['A transcript. Many come out months later.']);
   assert.ok(gaps({ ...hearing, coverage, recordings: [] }).includes('A recording.'));
-  assert.ok(gaps({ ...hearing, recordings: [] }).includes('A link to the recording. One exists.'));
+  assert.ok(gaps({ ...hearing, recordings: [] }).includes('The recording. One exists, but we have no link to it.'));
+});
+test('a meeting that was called off, or is still ahead, says so first and lists nothing as missing', () => {
+  const bare = { ...hearing, date: '2026-12-10', witnesses: [], documents: [], recordings: [], coverage: {} };
+  const off = hearingPage(site, viewOf(records), { ...bare, status: 'Postponed' });
+  assert.ok(off.indexOf('Listed as postponed.') < off.indexOf('Was set for'));
+  assert.match(off, /<title>Postponed: /);
+  assert.match(off, /<meta name="description" content="Listed as postponed\. /);
+  assert.doesNotMatch(off, /Not in our records|transcript|0 witnesses|0 documents|No witnesses/);
+  assert.match(hearingPage(site, viewOf(records), { ...bare, date: '2026-12-30' }), /Set for a day after our newest records, which are from December 23, 2026\./);
+  const held = hearingPage(site, viewOf(records), bare);
+  assert.match(held, /No witnesses are on record\.[\s\S]*Not in our records/);
+  assert.doesNotMatch(held, /0 witnesses|0 documents/);
 });
 test('a veto finding says what became of the bill the same day', () => {
   const next = (path: string): string => read(path).split('What happened next</h2>')[1]!.split('</section>')[0]!;
