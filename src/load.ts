@@ -548,7 +548,7 @@ const withoutCongress = (id: string): string => id.slice(id.indexOf('-') + 1);
 export interface Catalogs { gov: Catalog; archive: Catalog; }
 /** Opened once per build, so every Congress is read from the same releases. */
 export async function openCatalogs(cache: string): Promise<Catalogs> {
-  const [gov, archive] = await Promise.all([Catalog.open('SpicyGov', cache), Catalog.open('Congressional Tech', cache)]);
+  const [gov, archive] = await Promise.all([Catalog.open('GovData Atlas', cache), Catalog.open('Congressional Tech', cache)]);
   return { gov, archive };
 }
 

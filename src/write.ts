@@ -80,7 +80,7 @@ export class SiteWriter {
   /** A lawmaker's page covers every Congress, so it is written with the last one. */
   readonly #lawmakers = new Map<string, { person: Lawmaker; chapters: Written[] }>();
 
-  constructor({ out, base = '/', origin = 'https://congress.spicygov.ai', congresses }: WriteOptions) {
+  constructor({ out, base = '/', origin = 'https://congress.govdataatlas.com', congresses }: WriteOptions) {
     this.#out = out;
     rmSync(out, { recursive: true, force: true });
     mkdirSync(join(out, 'assets'), { recursive: true });

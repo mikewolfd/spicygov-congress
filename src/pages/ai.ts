@@ -44,7 +44,7 @@ export function tables(site: Site, view: View): Record<string, string> {
 export function llmsText(site: Site): string {
   const at = `${site.origin}${site.base}`;
   const oldest = site.congresses.at(-1)!;
-  return `# SpicyGov Congress
+  return `# GovData Atlas Congress
 
 > Bills, recorded votes, committee meetings, witnesses and lobbying in the U.S. Congress since ${yearsOf(oldest).slice(0, 4)}, joined together, with links to the official records.${oldest === 116 ? ' Senate meetings start in June 2019.' : ''} Built each day from public data. Not run by Congress or the U.S. government.
 
@@ -84,8 +84,8 @@ ${site.congresses.map((c) => `- ${ordinal(c)} Congress, ${yearsOf(c)}: [bills]($
 
 ## Where the records come from
 
-- [SpicyGov tables](https://ddk.spicygov.ai/api/catalogs/spicygov?compact=1): bills, votes, lobbying and much more about the federal government, listed as JSON with the address of each Parquet file. [How to read them](https://ddk.spicygov.ai/skill.md?catalog=spicygov).
-- [Congressional Tech archive](https://ddk.spicygov.ai/api/catalogs/congressional-tech): committee meetings, witnesses, documents and recordings.
+- [GovData Atlas tables](https://catalog.govdataatlas.com/api/catalogs/spicygov?compact=1): bills, votes, lobbying and much more about the federal government, listed as JSON with the address of each Parquet file. [How to read them](https://catalog.govdataatlas.com/skill.md?catalog=spicygov).
+- [Congressional Tech archive](https://catalog.govdataatlas.com/api/catalogs/congressional-tech): committee meetings, witnesses, documents and recordings.
 - [This site's code](https://github.com/mikewolfd/spicygov-congress)
 `;
 }

@@ -1,6 +1,6 @@
 name: Site
 
-# Builds every page from the live tables, checks them, and publishes congress.spicygov.ai.
+# Builds every page from the live tables, checks them, and publishes congress.govdataatlas.com.
 # If a step fails, the site that is up stays up.
 on:
   pull_request:

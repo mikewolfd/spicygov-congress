@@ -289,12 +289,12 @@ test('free-prose bill summaries and lobbying excerpts are wrapped in .no-words w
 
 test('changing only catalog releases leaves ended-Congress HTML byte-identical and updates only how-we-know and meta.json', () => {
   const releasesA = [
-    { catalog: 'SpicyGov', id: '111111111111aaaa' },
+    { catalog: 'GovData Atlas', id: '111111111111aaaa' },
     { catalog: 'Congressional Tech', id: '222222222222bbbb' },
   ];
   const releasesB = [
     { catalog: 'Congressional Tech', id: '444444444444dddd' },
-    { catalog: 'SpicyGov', id: '333333333333cccc' },
+    { catalog: 'GovData Atlas', id: '333333333333cccc' },
   ];
   const dirA = mkdtempSync(join(tmpdir(), 'congress-rel-a-'));
   const dirB = mkdtempSync(join(tmpdir(), 'congress-rel-b-'));
@@ -323,7 +323,7 @@ test('changing only catalog releases leaves ended-Congress HTML byte-identical a
     congresses: [119, 118],
     releases: [
       { catalog: 'Congressional Tech', id: '222222222222bbbb' },
-      { catalog: 'SpicyGov', id: '111111111111aaaa' },
+      { catalog: 'GovData Atlas', id: '111111111111aaaa' },
     ],
   });
   assert.deepEqual(JSON.parse(readFileSync(join(dirB, 'data/meta.json'), 'utf8')), {
@@ -332,11 +332,11 @@ test('changing only catalog releases leaves ended-Congress HTML byte-identical a
     congresses: [119, 118],
     releases: [
       { catalog: 'Congressional Tech', id: '444444444444dddd' },
-      { catalog: 'SpicyGov', id: '333333333333cccc' },
+      { catalog: 'GovData Atlas', id: '333333333333cccc' },
     ],
   });
-  assert.match(readFileSync(join(dirA, 'how-we-know/index.html'), 'utf8'), /Congressional Tech release <span class="num">222222222222<\/span> · SpicyGov release <span class="num">111111111111<\/span>/);
-  assert.match(readFileSync(join(dirB, 'how-we-know/index.html'), 'utf8'), /Congressional Tech release <span class="num">444444444444<\/span> · SpicyGov release <span class="num">333333333333<\/span>/);
+  assert.match(readFileSync(join(dirA, 'how-we-know/index.html'), 'utf8'), /Congressional Tech release <span class="num">222222222222<\/span> · GovData Atlas release <span class="num">111111111111<\/span>/);
+  assert.match(readFileSync(join(dirB, 'how-we-know/index.html'), 'utf8'), /Congressional Tech release <span class="num">444444444444<\/span> · GovData Atlas release <span class="num">333333333333<\/span>/);
 });
 
 test('the featured hearing needs no bill, and names guests before members of Congress', () => {
@@ -694,7 +694,7 @@ test('logo visible text matches its aria-label and the votes search input has a 
   const logo = /<a class="logo"[^>]*aria-label="([^"]+)"[^>]*>([\s\S]*?)<\/a>/.exec(home);
   assert.ok(logo, 'missing .logo link');
   const visible = logo[2]!.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-  assert.equal(visible, 'SpicyGov Congress');
+  assert.equal(visible, 'GovData Atlas Congress');
   assert.ok(logo[1]!.toLowerCase().includes(visible.toLowerCase()), `${logo[1]} does not contain ${visible}`);
   const votesHtml = read('votes/index.html');
   const placeholder = /<input[^>]*data-find="allvotes"[^>]*>/.exec(votesHtml)?.[0].match(/placeholder="([^"]+)"/)?.[1];

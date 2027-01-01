@@ -8,8 +8,8 @@ import { asyncBufferFromFile, parquetMetadataAsync, parquetReadObjects } from 'h
 import { compressors } from 'hyparquet-compressors';
 
 export const POINTERS = {
-  'SpicyGov': 'https://data.spicygov.ai/ddk-catalogs/spicy-regs/current.json',
-  'Congressional Tech': 'https://congressional-data.spicygov.ai/ddk-catalogs/congressional-tech/current.json',
+  'GovData Atlas': 'https://data.govdataatlas.com/ddk-catalogs/spicy-regs/current.json',
+  'Congressional Tech': 'https://congressional-data.govdataatlas.com/ddk-catalogs/congressional-tech/current.json',
 } as const;
 export type CatalogName = keyof typeof POINTERS;
 
@@ -17,7 +17,7 @@ export type Row = Record<string, unknown>;
 type Filter = NonNullable<Parameters<typeof parquetReadObjects>[0]['filter']>;
 interface Member { url: string; sha256: string; rows: number; size: number; }
 
-const AGENT = { 'user-agent': 'spicygov-congress-site/1.0' };
+const AGENT = { 'user-agent': 'govdata-atlas-congress/1.0' };
 const RETRIES = 4;
 
 async function retry<T>(what: string, run: () => Promise<T>): Promise<T> {

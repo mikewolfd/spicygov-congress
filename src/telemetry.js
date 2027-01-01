@@ -1,8 +1,8 @@
-// Cookie-free product, search, click, latency, and source telemetry for congress.spicygov.ai.
+// Cookie-free product, search, click, latency, and source telemetry for congress.govdataatlas.com.
 // Wrapped in an IIFE exposing one prefixed symbol so ESM concatenation in src/write.ts never collides.
 export const __civicTrack = (() => {
-  const ENDPOINT = 'https://spicygov.ai/api/e';
-  const PROD_HOST = 'congress.spicygov.ai';
+  const ENDPOINT = 'https://govdataatlas.com/api/e';
+  const PROD_HOST = 'congress.govdataatlas.com';
   const DEFAULT_SETTLE_MS = 1500;
   const ALLOWED_EVENTS = new Set(['view_open', 'search', 'result_click', 'action', 'data_perf', 'client_error']);
   const RESULT_COUNT_EVENTS = new Set(['search', 'action']);
@@ -21,7 +21,7 @@ export const __civicTrack = (() => {
 
   const AMBIGUOUS_SUFFIXES = new Set(['place', 'court', 'drive', 'way', 'trail']);
   const CIVIC_WORDS = new Set('polling voting election elections supreme district federal appeals circuit tax bankruptcy claims military municipal superior appellate registration voter voters ballot paper audit budget rights reform bill act hearing hearings congress senate house'.split(' '));
-  const CROSS_SITE = new Set(['spicygov.ai', 'vote.civictechdc.org', 'civictechdc.org', 'civictechdc.github.io', 'ref.formspec.org']);
+  const CROSS_SITE = new Set(['govdataatlas.com', 'spicygov.ai', 'vote.civictechdc.org', 'civictechdc.org', 'civictechdc.github.io', 'ref.formspec.org']);
   const AI_HOSTS = new Set(['chatgpt.com', 'chat.openai.com', 'claude.ai', 'perplexity.ai', 'gemini.google.com', 'copilot.microsoft.com']);
   const SEARCH_HOSTS = new Set(['bing.com', 'duckduckgo.com', 'search.yahoo.com', 'yahoo.com', 'search.brave.com', 'kagi.com', 'ecosia.org', 'startpage.com', 'baidu.com']);
   const SOCIAL_HOSTS = new Set(['t.co', 'x.com', 'twitter.com', 'bsky.app', 'reddit.com', 'news.ycombinator.com', 'linkedin.com', 'facebook.com', 'threads.net', 'youtube.com', 'youtu.be', 'instagram.com']);
@@ -29,7 +29,7 @@ export const __civicTrack = (() => {
   const defaultNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
   const sanitizeText = (raw, maxLen) => (typeof raw === 'string' ? raw.replace(CONTROL_CHARS_RE, ' ').trim().replace(/\s+/g, ' ').slice(0, maxLen).trimEnd() : '');
   const matchesDomain = (host, base) => host === base || host.endsWith(`.${base}`);
-  const isCrossSiteHost = (host) => CROSS_SITE.has(host) || host.endsWith('.spicygov.ai');
+  const isCrossSiteHost = (host) => CROSS_SITE.has(host) || host.endsWith('.govdataatlas.com') || host.endsWith('.spicygov.ai');
 
   function extractSafeUrlHost(urlText) {
     let host = '';
@@ -145,7 +145,7 @@ export const __civicTrack = (() => {
     let pathname = '/';
     let hash = '';
     try {
-      const parsed = new URL(href, 'https://congress.spicygov.ai/');
+      const parsed = new URL(href, 'https://congress.govdataatlas.com/');
       pathname = stripBase(parsed.pathname, base);
       hash = parsed.hash || '';
     } catch { pathname = stripBase(href, base); }

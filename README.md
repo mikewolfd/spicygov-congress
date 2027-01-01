@@ -1,13 +1,13 @@
-# SpicyGov Congress
+# GovData Atlas Congress
 
-The code for <https://congress.spicygov.ai>: every bill, recorded vote and committee meeting since
+The code for <https://congress.govdataatlas.com>: every bill, recorded vote and committee meeting since
 2019, opening on this Congress, in plain language, with a link to each official record.
 
 It is a static site. A build reads the live tables and writes every page as a plain file.
 
 | Records | Catalog |
 | --- | --- |
-| Bills, actions, votes, lobbying | [SpicyGov](https://ddk.spicygov.ai) |
+| Bills, actions, votes, lobbying | [GovData Atlas](https://catalog.govdataatlas.com) |
 | Meetings, witnesses, documents, recordings | [Congressional Tech](https://github.com/civictechdc/congressional-tech) archive |
 
 ## Work on it
@@ -58,7 +58,7 @@ files on free / 100,000 on paid; this site already exceeds 88,000 files):
 
 For `both` or `r2`, configure repository secrets `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`,
 and `R2_SECRET_ACCESS_KEY` (optional variable `R2_PREFIX`), deploy `cloudflare/worker.ts` with
-`cloudflare/wrangler.jsonc`, and attach the `congress.spicygov.ai` custom domain after verifying
+`cloudflare/wrangler.jsonc`, and attach the `congress.govdataatlas.com` custom domain after verifying
 the canary. Roll back instantaneously with `npm run publish:r2 -- --rollback <releaseId>`, or
 preview garbage collection with `npm run publish:r2 -- --gc --keep 5` (add `--apply` to delete).
 

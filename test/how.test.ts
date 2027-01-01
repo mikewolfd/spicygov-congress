@@ -53,12 +53,12 @@ test('the page explains every word', () => {
   const withReleases = howPage({
     ...site,
     releases: [
-      { catalog: 'SpicyGov', id: 'abcdef0123456789' },
+      { catalog: 'GovData Atlas', id: 'abcdef0123456789' },
       { catalog: 'Congressional Tech', id: '9876543210fedcba' },
     ],
   }, [records, earlier].map((r) => coverageOf(viewOf(r))));
   const sources = /<section[^>]*id="sources"[\s\S]*?<\/section>/.exec(withReleases)?.[0] ?? '';
   const footer = /<footer[\s\S]*?<\/footer>/.exec(withReleases)?.[0] ?? '';
-  assert.match(sources, /Congressional Tech release <span class="num">9876543210fe<\/span> · SpicyGov release <span class="num">abcdef012345<\/span>/);
+  assert.match(sources, /Congressional Tech release <span class="num">9876543210fe<\/span> · GovData Atlas release <span class="num">abcdef012345<\/span>/);
   assert.doesNotMatch(footer, /release <span class="num">/);
 });

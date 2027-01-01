@@ -344,7 +344,7 @@ test('end-to-end: SiteWriter -> publishR2 -> Worker routing, caching, incrementa
     assert.equal(home.headers.get('x-frame-options'), 'DENY');
     assert.equal(home.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
     const homeBody = await home.text();
-    assert.match(homeBody, /SpicyGov Congress/);
+    assert.match(homeBody, /GovData Atlas Congress/);
     await edge.flush();
     assert.ok(edge.entries.size >= 2, 'shard and blob should populate edge cache');
 
@@ -424,7 +424,7 @@ test('end-to-end: SiteWriter -> publishR2 -> Worker routing, caching, incrementa
     const failCacheEdge = makeCache();
     const okRes = await failingCacheHandler(new Request('https://congress.spicygov.ai/'), failCacheEdge.ctx);
     assert.equal(okRes.status, 200);
-    assert.match(await okRes.text(), /SpicyGov Congress/);
+    assert.match(await okRes.text(), /GovData Atlas Congress/);
     await failCacheEdge.flush();
     assert.ok(cacheErrors.some((e) => e.message === 'edge cache put failed'));
 
@@ -611,11 +611,11 @@ test('publishR2 reuses every unchanged page blob when only catalog release IDs c
   const dirB = mkdtempSync(join(tmpdir(), 'sgc-rel-b-'));
   try {
     const releasesA = [
-      { catalog: 'SpicyGov', id: 'aaaa111111110000' },
+      { catalog: 'GovData Atlas', id: 'aaaa111111110000' },
       { catalog: 'Congressional Tech', id: 'bbbb222222220000' },
     ];
     const releasesB = [
-      { catalog: 'SpicyGov', id: 'cccc333333330000' },
+      { catalog: 'GovData Atlas', id: 'cccc333333330000' },
       { catalog: 'Congressional Tech', id: 'dddd444444440000' },
     ];
     const writerA = new SiteWriter({ out: dirA, congresses: [118, 119] });
@@ -637,10 +637,10 @@ test('publishR2 reuses every unchanged page blob when only catalog release IDs c
     const meta = await (await handler(new Request('https://congress.spicygov.ai/data/meta.json'))).json() as { releases: { catalog: string; id: string }[] };
     assert.deepEqual(meta.releases, [
       { catalog: 'Congressional Tech', id: 'dddd444444440000' },
-      { catalog: 'SpicyGov', id: 'cccc333333330000' },
+      { catalog: 'GovData Atlas', id: 'cccc333333330000' },
     ]);
     const how = await (await handler(new Request('https://congress.spicygov.ai/how-we-know/'))).text();
-    assert.match(how, /Congressional Tech release <span class="num">dddd44444444<\/span> · SpicyGov release <span class="num">cccc33333333<\/span>/);
+    assert.match(how, /Congressional Tech release <span class="num">dddd44444444<\/span> · GovData Atlas release <span class="num">cccc33333333<\/span>/);
   } finally {
     rmSync(dirA, { recursive: true, force: true });
     rmSync(dirB, { recursive: true, force: true });

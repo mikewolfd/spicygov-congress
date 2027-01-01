@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "SpicyGov Congress: a static site written each day from the live DDK tables",
+  "description": "GovData Atlas Congress: a static site written each day from the live DDK tables",
   "scripts": {
     "build": "node src/build.ts",
     "preview": "node src/preview.ts",

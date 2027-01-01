@@ -60,7 +60,7 @@ try {
     await page.click('.cite');
     await page.locator('.cited', { hasText: 'Copied' }).waitFor();
     const cited = await page.evaluate<string>('navigator.clipboard.readText()');
-    assert.match(cited, /\(H\.R\. 7866, 119th Congress\)\.” SpicyGov Congress.*\/bills\/119\/hr7866\/ \(viewed .*Official record: https:\/\/www\.congress\.gov\//);
+    assert.match(cited, /\(H\.R\. 7866, 119th Congress\)\.” GovData Atlas Congress.*\/bills\/119\/hr7866\/ \(viewed .*Official record: https:\/\/www\.congress\.gov\//);
     assert.equal(/, records as of \w+ \d+, \d{4}\. /.test(cited), !over, cited);
     await page.goto(`${base}bills/119/`);
     await page.selectOption('#group', 'law');
@@ -134,7 +134,7 @@ try {
       await page.fill('#ask-question', 'Who gains from this?');
       const text = await page.inputValue('#ask-text');
       const has = (part: string) => { if (!text.includes(part)) problems.push(`${width} /${path} message lacks “${part}”`); };
-      for (const part of [about, fact, `https://congress.spicygov.ai/${path}`, 'https://www.congress.gov/', '/llms.txt', 'Don’t guess']) has(part);
+      for (const part of [about, fact, `https://congress.govdataatlas.com/${path}`, 'https://www.congress.gov/', '/llms.txt', 'Don’t guess']) has(part);
       // A page with no gaps has no such part.
       if (await page.locator('main h2', { hasText: 'Not in our records' }).count()) has('## Not in our records');
       if (!text.endsWith('My question: Who gains from this?')) problems.push(`${width} /${path} message does not end with the question`);

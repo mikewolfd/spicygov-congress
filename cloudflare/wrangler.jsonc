@@ -1,9 +1,9 @@
 {
-  // Cloudflare Worker serving congress.spicygov.ai from unlimited, zero-egress R2 storage.
+  // Cloudflare Worker serving congress.govdataatlas.com from unlimited, zero-egress R2 storage.
   // Before live deploy:
   //   1. The bucket `spicygov-congress-site` exists since 2026-12-29.
   //   2. Publish initial release with `npm run publish:r2`
-  //   3. Attach custom domain `congress.spicygov.ai` when cutting over from GitHub Pages.
+  //   3. Attach custom domain `congress.govdataatlas.com` when cutting over from GitHub Pages.
   //   4. Regenerate full binding types with `wrangler types` after adding bindings.
   "name": "spicygov-congress",
   "main": "worker.ts",
@@ -35,6 +35,6 @@
   }
   // Enable during DNS cutover (keep commented until bucket is seeded & canary-verified):
   // "routes": [
-  //   { "pattern": "congress.spicygov.ai", "custom_domain": true }
+  //   { "pattern": "congress.govdataatlas.com", "custom_domain": true }
   // ]
 }

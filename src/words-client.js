@@ -66,11 +66,11 @@ if ('popover' in HTMLElement.prototype) mark(document.getElementById('main'));
 
 function citation() {
   const url = document.querySelector('link[rel=canonical]').href;
-  const title = document.title.replace(/ \| SpicyGov Congress$/, '');
+  const title = document.title.replace(/ \| GovData Atlas Congress$/, '');
   const asOf = document.getElementById('as-of')?.textContent;
   const today = new Date().toLocaleDateString('en-US', { dateStyle: 'long' });
   const official = document.querySelector('a.official')?.href;
-  return `“${title}${/[.?!…]$/.test(title) ? '' : '.'}” SpicyGov Congress${asOf ? `, records as of ${asOf}` : ''}. ${url}${location.search} (viewed ${today}).${official ? ` Official record: ${official}` : ''}`;
+  return `“${title}${/[.?!…]$/.test(title) ? '' : '.'}” GovData Atlas Congress${asOf ? `, records as of ${asOf}` : ''}. ${url}${location.search} (viewed ${today}).${official ? ` Official record: ${official}` : ''}`;
 }
 if (document.querySelector('link[rel=canonical]') && !/\/(?:search\/|404\.html)$/.test(document.querySelector('link[rel=canonical]').href)) {
   const button = el('button', { type: 'button', className: 'cite' }, 'Copy citation');

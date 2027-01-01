@@ -10,7 +10,7 @@ const lawText = (congress: string, number: string): string => `https://www.congr
 /** Whether Congress.gov has the file. When it can't be asked, the answer is no, and the page links to a text that is there. */
 export async function isOnline(url: string): Promise<boolean> {
   try {
-    const response = await fetch(url, { headers: { 'user-agent': 'spicygov-congress-site/1.0' }, signal: AbortSignal.timeout(15_000) });
+    const response = await fetch(url, { headers: { 'user-agent': 'govdata-atlas-congress/1.0' }, signal: AbortSignal.timeout(15_000) });
     await response.body?.cancel();
     return response.ok && /pdf/.test(response.headers.get('content-type') ?? '');
   } catch {

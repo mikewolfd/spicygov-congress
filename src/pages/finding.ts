@@ -137,5 +137,5 @@ export function findingsPage(site: Site, view: View): string {
   const body = html`<div class="k band"><h1>Votes that stood out in ${where}</h1><p class="lead">${lead}</p>${congressLinks(site, 'findings')}
 ${rows(...(Object.keys(KINDS) as FindingKind[]).map((k): [string, string] => [KINDS[k].name, `${KINDS[k].rule} ${found.filter((f) => f.kind === k).length.toLocaleString('en-US')} on record.`]))}
 ${found.length ? folded(found, 30, `Show all ${found.length}`, (items) => findingRows(site, view, items, 'h2')) : html`<p class="lead">${view.records.ended ? 'No vote on record fits the rules.' : 'No vote has fit the rules yet.'}</p>`}</div>`;
-  return page(site, { title: `Votes that stood out in the ${ordinal(site.congress)} Congress | SpicyGov Congress`, description: lead, path: listPath(site, 'findings'), body });
+  return page(site, { title: `Votes that stood out in the ${ordinal(site.congress)} Congress | GovData Atlas Congress`, description: lead, path: listPath(site, 'findings'), body });
 }

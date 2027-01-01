@@ -109,7 +109,7 @@ ${most && html`<p class="lead">${link(most.topic.slug, most.topic.name)} has the
 <ul class="cards">${topics.map((t) => html`<li><h2>${link(t.topic.slug, t.topic.name)}</h2><p class="soft">${t.topic.covers}</p><p class="s">${t.bills.length ? `${plural(t.bills.length, 'bill')}. ${t.laws ? count(t.laws) : 'None'} became law` : 'No bills'}.</p></li>`)}</ul>
 <p class="s after">Congress’s research service gives each bill one main topic from this list. ${without > 0 ? `${plural(without, 'bill')} in ${named(site)} ${without === 1 ? 'has' : 'have'} none on record. ` : ''}Counts include resolutions. Of those, only joint ones can become law.</p></div>
 <section class="sunk"><div class="k band"><h2>Not where you expected?</h2><p class="lead">Congress files some subjects in places that can surprise you.</p><ul class="names after">${subjects.map(([subject, name]) => html`<li>${subject}: ${link(slugOf(name), name)}</li>`)}</ul></div></section>`;
-  return page(site, { title: 'Topics | SpicyGov Congress', description: 'Follow housing, health, taxes and 29 other topics through Congress: which bills moved, which hearings list them, how members voted and who lobbied.', path: 'topics/', nav: 'Topics', body });
+  return page(site, { title: 'Topics | GovData Atlas Congress', description: 'Follow housing, health, taxes and 29 other topics through Congress: which bills moved, which hearings list them, how members voted and who lobbied.', path: 'topics/', nav: 'Topics', body });
 }
 
 /** Everyday names for topics many people come for. */

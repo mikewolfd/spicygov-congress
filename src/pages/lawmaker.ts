@@ -95,7 +95,7 @@ ${started < `${1789 + (first - 1) * 2}-01-03` && html`<div class="box d"><h2>Not
 </aside></div></div>`;
 
   return page(site, {
-    title: `${m.name}, ${serving ? seat : `former ${seat[0]!.toLowerCase()}${seat.slice(1)}`} | SpicyGov Congress`,
+    title: `${m.name}, ${serving ? seat : `former ${seat[0]!.toLowerCase()}${seat.slice(1)}`} | GovData Atlas Congress`,
     description: `${m.name}, ${term.party}, ${until ? `served as ${seat[0]!.toLowerCase()}${seat.slice(1)} until ${longDate(until)}` : seat}. Votes, and the bills they introduced.`,
     path: lawmakerPath(m.id), nav: 'Lawmakers', body,
     ...(shown ? { scripts: jsonScript('ballots', Object.fromEntries(voted.map((c) => [c.congress, c.ballots]))) } : {}),
@@ -131,7 +131,7 @@ export function lawmakersPage(site: Site, all: readonly Lawmaker[]): string {
 ${list(serving)}
 ${former.length > 0 && html`<section class="gone"><h2>No longer in Congress</h2><p class="lead">They held a seat at some point since ${yearsOf(site.congresses.at(-1)!).slice(0, 4)}.</p>${list(former)}</section>`}<button type="button" class="btn o after" data-everyone hidden>Show everyone since ${yearsOf(site.congresses.at(-1)!).slice(0, 4)}</button>
 <p class="s after"><span data-split>If your ZIP code is split between districts, ${out(FIND_YOURS, 'look up your street address', '')} on the House’s site. </span>A seat with nobody listed was empty, or its new holder isn’t in our records yet.</p></div>`;
-  return page(site, { title: 'Find your lawmakers | SpicyGov Congress', description: 'Every senator and representative since 2019, with how they voted and what they introduced.', path: 'lawmakers/', nav: 'Lawmakers', body });
+  return page(site, { title: 'Find your lawmakers | GovData Atlas Congress', description: 'Every senator and representative since 2019, with how they voted and what they introduced.', path: 'lawmakers/', nav: 'Lawmakers', body });
 }
 
 /** The way in from the home page. */

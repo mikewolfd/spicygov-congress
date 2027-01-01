@@ -50,15 +50,15 @@ function makeFakeTracker(hostname: string, initialNow = 1000) {
   return { tracker, sent, timers, advance, setClock: (v: number) => { clock = v; } };
 }
 
-test('prod-host gating sends 0 beacons on localhost/127.0.0.1/workers.dev and 1 plain-string beacon on congress.spicygov.ai', () => {
-  for (const host of ['127.0.0.1', 'localhost', 'spicygov-congress.workers.dev', 'preview.congress.spicygov.ai', '']) {
+test('prod-host gating sends 0 beacons on localhost/127.0.0.1/workers.dev and 1 plain-string beacon on congress.govdataatlas.com', () => {
+  for (const host of ['127.0.0.1', 'localhost', 'spicygov-congress.workers.dev', 'preview.congress.govdataatlas.com', '']) {
     const { tracker, sent } = makeFakeTracker(host);
     assert.equal(tracker.isEnabled(), false, host);
     assert.equal(tracker.send({ event: 'view_open', route_template: '/', surface: 'home' }), false, host);
     assert.equal(sent.length, 0, host);
   }
 
-  const { tracker, sent } = makeFakeTracker('congress.spicygov.ai');
+  const { tracker, sent } = makeFakeTracker('congress.govdataatlas.com');
   assert.equal(tracker.isEnabled(), true);
   assert.equal(
     tracker.send({
@@ -71,7 +71,7 @@ test('prod-host gating sends 0 beacons on localhost/127.0.0.1/workers.dev and 1 
     true,
   );
   assert.equal(sent.length, 1);
-  assert.equal(sent[0]!.url, 'https://spicygov.ai/api/e');
+  assert.equal(sent[0]!.url, 'https://govdataatlas.com/api/e');
   assert.equal(typeof sent[0]!.raw, 'string');
   assert.deepEqual(sent[0]!.payload, {
     event: 'view_open',
@@ -85,7 +85,7 @@ test('prod-host gating sends 0 beacons on localhost/127.0.0.1/workers.dev and 1 
   assert.equal(tracker.send({ event: 'api_call' }), false);
   assert.equal(sent.length, 1);
   const throwing = __civicTrack.createTracker({
-    getLocation: () => ({ hostname: 'congress.spicygov.ai' }),
+    getLocation: () => ({ hostname: 'congress.govdataatlas.com' }),
     getNavigator: () => ({ sendBeacon() { throw new Error('blocked'); } }),
   });
   assert.equal(throwing.send({ event: 'view_open', route_template: '/' }), false);
@@ -114,7 +114,7 @@ test('scrubQuery scrubs ZIPs, URLs, emails, SSNs, phones, and street addresses w
   assert.equal(scrubQuery('a'.repeat(200)).length, 120);
 
   // Defense-in-depth inside send(): raw ZIP in query_norm is scrubbed and query_norm is stripped on non-search events.
-  const { tracker, sent } = makeFakeTracker('congress.spicygov.ai');
+  const { tracker, sent } = makeFakeTracker('congress.govdataatlas.com');
   tracker.send({ event: 'search', surface: 'search', query_norm: '20001', result_count: 0 });
   tracker.send({ event: 'action', surface: 'bill', action_name: 'copy_citation', query_norm: 'should drop' });
   assert.equal(sent[0]!.payload.query_norm, 'zip:200xx');
@@ -150,7 +150,8 @@ test('classifyRoute, classifyReferrer, classifyOutbound, and classifyResultLink 
   assert.deepEqual(classifyRoute('/votes/alice@example.com/'), { route_template: '/votes/:congress', surface: 'votes', item_id: '' });
 
   assert.equal(classifyReferrer(''), 'direct');
-  assert.equal(classifyReferrer('https://congress.spicygov.ai/bills/'), 'internal');
+  assert.equal(classifyReferrer('https://congress.govdataatlas.com/bills/'), 'internal');
+  assert.equal(classifyReferrer('https://govdataatlas.com/'), 'cross_site');
   assert.equal(classifyReferrer('https://spicygov.ai/'), 'cross_site');
   assert.equal(classifyReferrer('https://vote.civictechdc.org/'), 'cross_site');
   assert.equal(classifyReferrer('https://ref.formspec.org/'), 'cross_site');
@@ -163,6 +164,7 @@ test('classifyRoute, classifyReferrer, classifyOutbound, and classifyResultLink 
   assert.equal(classifyOutbound('https://www.youtube.com/watch?v=abc', 'Watch the recording'), 'play_video');
   assert.equal(classifyOutbound('https://www.senate.gov/isvp/?comm=banking', 'Watch'), 'play_video');
   assert.equal(classifyOutbound('https://vote.civictechdc.org/', 'Data and Democracy'), 'cross_site');
+  assert.equal(classifyOutbound('https://catalog.govdataatlas.com/', 'Catalog'), 'cross_site');
   assert.equal(classifyOutbound('https://ddk.spicygov.ai/', 'DDK'), 'cross_site');
   assert.equal(classifyOutbound('https://ref.formspec.org/', 'RefSpec'), 'cross_site');
   assert.equal(classifyOutbound('https://www.congress.gov/bill/119th-congress/house-bill/7866', 'Official record'), 'outbound_source');
@@ -175,7 +177,7 @@ test('classifyRoute, classifyReferrer, classifyOutbound, and classifyResultLink 
 });
 
 test('anti-storm search session suppresses empty queries and intermediate keystrokes, settles at 1500ms, and flushes on click with shared search_id', () => {
-  const { tracker, sent, timers, advance } = makeFakeTracker('congress.spicygov.ai', 1000);
+  const { tracker, sent, timers, advance } = makeFakeTracker('congress.govdataatlas.com', 1000);
   const session = tracker.createSearchSession();
 
   // Empty and 1-char queries never emit.
@@ -396,7 +398,7 @@ test('concatenated client bundle parses cleanly as ESM with zero identifier coll
       const askBtn = makeNode('button', { dataset: { ask: 'bill', upTo: 'December 23, 2026' }, textContent: 'Ask AI about this bill', parentElement: askMain });
       const crumbNav = makeNode('nav');
       const logo = makeNode('a', { href: '/' });
-      const canonical = makeNode('link', { href: `https://congress.spicygov.ai${pathname}` });
+      const canonical = makeNode('link', { href: `https://congress.govdataatlas.com${pathname}` });
 
       const billsJson = JSON.parse(readFileSync(join(out, 'data/119/bills.json'), 'utf8')) as unknown[];
       const hearingsJson = JSON.parse(readFileSync(join(out, 'data/119/hearings.json'), 'utf8')) as unknown[];
@@ -409,8 +411,8 @@ test('concatenated client bundle parses cleanly as ESM with zero identifier coll
 
       runInNewContext(`'use strict';\n${bundle}`, {
         document: {
-          title: 'Test | SpicyGov Congress',
-          referrer: 'https://spicygov.ai/',
+          title: 'Test | GovData Atlas Congress',
+          referrer: 'https://govdataatlas.com/',
           documentElement: { clientWidth: 1440 },
           querySelector: (s: string) => {
             if (s === '.logo') return logo;
@@ -498,10 +500,10 @@ test('concatenated client bundle parses cleanly as ESM with zero identifier coll
     assert.equal(localBeacons.length, 0);
 
     // Production host emits view_open, cold data_perf, flushed search + correlated result_click, ask_ai_open, copy_citation, and outbound actions.
-    const prodBeacons = await runBundle('congress.spicygov.ai', '/bills/119/hr7866/');
+    const prodBeacons = await runBundle('congress.govdataatlas.com', '/bills/119/hr7866/');
     const events = prodBeacons.map((b) => b.payload);
     assert.ok(events.every((e) => typeof e.event === 'string'));
-    assert.ok(prodBeacons.every((b) => b.url === 'https://spicygov.ai/api/e' && typeof b.raw === 'string' && Buffer.byteLength(b.raw) <= 4096));
+    assert.ok(prodBeacons.every((b) => b.url === 'https://govdataatlas.com/api/e' && typeof b.raw === 'string' && Buffer.byteLength(b.raw) <= 4096));
 
     const viewOpen = events.find((e) => e.event === 'view_open');
     assert.deepEqual(viewOpen, {
@@ -553,7 +555,7 @@ test('concatenated client bundle parses cleanly as ESM with zero identifier coll
 
     runInNewContext(`'use strict';\n${bundle}`, {
       document: {
-        title: 'Bills | SpicyGov Congress',
+        title: 'Bills | GovData Atlas Congress',
         referrer: '',
         documentElement: { clientWidth: 1440 },
         querySelector: (s: string) => {
@@ -575,7 +577,7 @@ test('concatenated client bundle parses cleanly as ESM with zero identifier coll
       URLSearchParams,
       crypto,
       performance: { now: () => listClock },
-      location: { hostname: 'congress.spicygov.ai', origin: 'https://congress.spicygov.ai', href: 'https://congress.spicygov.ai/bills/', pathname: '/bills/', search: '', hash: '' },
+      location: { hostname: 'congress.govdataatlas.com', origin: 'https://congress.govdataatlas.com', href: 'https://congress.govdataatlas.com/bills/', pathname: '/bills/', search: '', hash: '' },
       navigator: { sendBeacon: (_u: string, d: string) => { listSent.push(JSON.parse(d) as Record<string, unknown>); return true; } },
       history: { replaceState() {} },
       matchMedia: () => ({ matches: false }),
@@ -631,7 +633,7 @@ test('concatenated client bundle parses cleanly as ESM with zero identifier coll
     failNextFetch = false;
     runInNewContext(`'use strict';\n${bundle}`, {
       document: {
-        title: 'Find your lawmakers | SpicyGov Congress',
+        title: 'Find your lawmakers | GovData Atlas Congress',
         referrer: '',
         documentElement: { clientWidth: 1440 },
         querySelector: (s: string) => {
@@ -654,7 +656,7 @@ test('concatenated client bundle parses cleanly as ESM with zero identifier coll
       URLSearchParams,
       crypto,
       performance: { now: () => 2000 },
-      location: { hostname: 'congress.spicygov.ai', origin: 'https://congress.spicygov.ai', href: 'https://congress.spicygov.ai/lawmakers/?q=99501', pathname: '/lawmakers/', search: '?q=99501', hash: '' },
+      location: { hostname: 'congress.govdataatlas.com', origin: 'https://congress.govdataatlas.com', href: 'https://congress.govdataatlas.com/lawmakers/?q=99501', pathname: '/lawmakers/', search: '?q=99501', hash: '' },
       navigator: { sendBeacon: (_u: string, d: string) => { lmSent.push(JSON.parse(d) as Record<string, unknown>); return true; } },
       history: { replaceState() {} },
       matchMedia: () => ({ matches: false }),
@@ -710,12 +712,12 @@ test('concatenated client bundle parses cleanly as ESM with zero identifier coll
     const notFoundSent: Record<string, unknown>[] = [];
     runInNewContext(`'use strict';\n${bundle}`, {
       document: {
-        title: 'Page not found | SpicyGov Congress',
+        title: 'Page not found | GovData Atlas Congress',
         referrer: '',
         documentElement: { clientWidth: 1440 },
         querySelector: (s: string) => {
           if (s === '.logo') return makeNode('a', { href: '/' });
-          if (s === 'link[rel=canonical]') return makeNode('link', { href: 'https://congress.spicygov.ai/404.html' });
+          if (s === 'link[rel=canonical]') return makeNode('link', { href: 'https://congress.govdataatlas.com/404.html' });
           return null;
         },
         querySelectorAll: () => [],
@@ -730,7 +732,7 @@ test('concatenated client bundle parses cleanly as ESM with zero identifier coll
       URLSearchParams,
       crypto,
       performance: { now: () => 3000 },
-      location: { hostname: 'congress.spicygov.ai', origin: 'https://congress.spicygov.ai', href: 'https://congress.spicygov.ai/lawmakers/alice@example.com/', pathname: '/lawmakers/alice@example.com/', search: '', hash: '' },
+      location: { hostname: 'congress.govdataatlas.com', origin: 'https://congress.govdataatlas.com', href: 'https://congress.govdataatlas.com/lawmakers/alice@example.com/', pathname: '/lawmakers/alice@example.com/', search: '', hash: '' },
       navigator: { sendBeacon: (_u: string, d: string) => { notFoundSent.push(JSON.parse(d) as Record<string, unknown>); return true; } },
       history: { replaceState() {} },
       matchMedia: () => ({ matches: false }),

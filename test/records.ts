@@ -78,7 +78,7 @@ export const lawmakers: Lawmaker[] = [
 
 export const records: Records = {
   lawmakers, voting: new Map([['D000626', { ballots: { House: 'nYM' }, parties: ['Republican'] }], ['B001282', { ballots: { House: 'YYN' }, parties: ['Republican'] }], ['H001066', { ballots: { House: 'YYY' }, parties: ['Democrat'] }], ['S001217', { ballots: { Senate: 'YN' }, parties: ['Republican'] }]]),
-  congress: 119, ended: false, asOf: '2026-12-23', releases: [{ catalog: 'SpicyGov', id: 'abcdef0123456789' }], bills: [lending, files, nasa, defense], votes, hearings: [hearing],
+  congress: 119, ended: false, asOf: '2026-12-23', releases: [{ catalog: 'GovData Atlas', id: 'abcdef0123456789' }], bills: [lending, files, nasa, defense], votes, hearings: [hearing],
   ballots,
 };
 

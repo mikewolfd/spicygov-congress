@@ -133,5 +133,5 @@ ${lawmakerDoor(site, records.lawmakers)}</div>
 ${earlier.length > 0 && html`<section class="k band" id="earlier"><h2>Earlier Congresses</h2><p class="lead">A Congress lasts two years. Bills that aren’t finished end with it, and bill numbers start again.</p>
 <table class="stk"><thead><tr><th>Congress</th><th>Bills</th><th>Became law</th><th>Committee meetings</th><th>Recorded votes</th></tr></thead><tbody>${earlier.map((t) => html`<tr><td><span class="t">${ordinal(t.congress)}</span> <span class="s">${yearsOf(t.congress)}</span></td><td><a class="lk" href="${site.base}${listPath(site, 'bills', t.congress)}">${plural(t.bills, 'bill')}</a></td><td><a class="lk" href="${site.base}${listPath(site, 'bills', t.congress)}?group=law">${plural(t.laws, 'law')}</a></td><td><a class="lk" href="${site.base}${listPath(site, 'hearings', t.congress)}">${plural(t.meetings, 'meeting')}</a></td><td><a class="lk" href="${site.base}${listPath(site, 'votes', t.congress)}">${plural(t.votes, 'vote')}</a></td></tr>`)}</tbody></table></section>`}`;
 
-  return page(site, { title: `${opening} | SpicyGov Congress`, description: `${opening}. ${lead}`, path: '', nav: 'Home', body });
+  return page(site, { title: `${opening} | GovData Atlas Congress`, description: `${opening}. ${lead}`, path: '', nav: 'Home', body });
 }
