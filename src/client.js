@@ -26,15 +26,94 @@ const soon = (run) => {
   return schedule;
 };
 
+const track = typeof __civicTrack !== 'undefined' ? __civicTrack : null;
+const nowMs = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
+const canonicalLink = typeof document !== 'undefined' ? document.querySelector('link[rel=canonical]') : null;
+const isNotFoundPage = Boolean((canonicalLink?.href ?? canonicalLink?.getAttribute?.('href') ?? '').endsWith('/404.html'));
+const pageRoute = isNotFoundPage
+  ? { route_template: '/404', surface: 'not_found', item_id: '' }
+  : track ? track.classifyRoute(location.pathname, base) : { route_template: '/', surface: 'other', item_id: '' };
+const httpError = (msg, status) => Object.assign(new Error(msg), { httpStatus: status });
+const trackError = (surface, action_name, engine_path, error, t0, item_id = '') => track?.send({
+  event: 'client_error', surface, route_template: pageRoute.route_template, action_name, engine_path,
+  ...(item_id ? { item_id } : {}), status: 'fetch_error', http_status: error?.httpStatus ?? 0, latency_ms: Math.max(0, Math.round(nowMs() - t0)),
+});
+
+track?.send({
+  event: 'view_open', surface: pageRoute.surface, route_template: pageRoute.route_template,
+  ...(pageRoute.item_id ? { item_id: pageRoute.item_id } : {}),
+  referrer_kind: track.classifyReferrer(typeof document !== 'undefined' ? document.referrer : '', location.hostname), status: 'ok',
+});
+
+if (track && typeof document.addEventListener === 'function') {
+  document.addEventListener('click', (event) => {
+    const a = event.target?.closest?.('a[href]');
+    const rawHref = a?.getAttribute('href');
+    if (!rawHref || rawHref.startsWith('#')) return;
+    let url;
+    try { url = new URL(rawHref, location.href); } catch { return; }
+    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.origin === location.origin) return;
+    track.send({ event: 'action', surface: pageRoute.surface, route_template: pageRoute.route_template, action_name: track.classifyOutbound(url, a.textContent ?? ''), item_id: url.hostname.toLowerCase(), status: 'ok' });
+  });
+}
+
+function bindResultClicks(container, surface, session) {
+  if (!track || !container || typeof container.addEventListener !== 'function') return;
+  container.addEventListener('click', (event) => {
+    const a = event.target?.closest?.('a[href]');
+    const li = a?.closest('li');
+    const ul = li?.parentElement;
+    if (!li || !ul || (ul !== container && !container.contains?.(ul))) return;
+    const rank = Array.from(ul.children).indexOf(li) + 1;
+    if (rank < 1) return;
+    const active = session ? session.flush() : null;
+    const { result_kind, item_id } = track.classifyResultLink(a.getAttribute('href'), base);
+    track.send({
+      event: 'result_click', surface, route_template: pageRoute.route_template,
+      ...(active?.search_id ? { search_id: active.search_id } : {}), rank, result_kind, item_id,
+      latency_ms: active ? Math.max(0, Math.round(nowMs() - active.settledAt)) : 0, status: 'ok',
+    });
+  });
+}
+
 const loaded = {};
+const loadStats = {};
+const reportedPerf = new Set();
+let firstSearchPerfSent = false;
 function load(kind, congress) {
   const key = kind === 'lawmakers' ? kind : `${congress}/${kind}`;
-  loaded[key] ??= fetch(`${base}data/${key}.json`).then((r) => {
-    if (!r.ok) throw new Error(`${key} index: ${r.status}`);
-    return r.json();
-  }).then((rows) => rows.map((row) => record(row[1], `${row[2]} ${row[5]}`, { row, congress, kind, ...(kind === 'bills' || kind.startsWith('topics/') ? { number: row[5].split(' ')[0], rank: rankOf(row) } : {}) })))
-    .catch((error) => { delete loaded[key]; throw error; });
+  if (!loaded[key]) {
+    const stat = { startedAt: nowMs(), doneAt: 0, bytes: 0 };
+    loadStats[key] = stat;
+    loaded[key] = fetch(`${base}data/${key}.json`).then((r) => {
+      if (!r.ok) throw httpError(`${key} index: ${r.status}`, r.status);
+      const len = Number(r.headers?.get?.('content-length') ?? 0);
+      if (Number.isFinite(len) && len > 0) stat.bytes = len;
+      return r.json();
+    }).then((rows) => {
+      stat.doneAt = nowMs();
+      return rows.map((row) => record(row[1], `${row[2]} ${row[5]}`, { row, congress, kind, ...(kind === 'bills' || kind.startsWith('topics/') ? { number: row[5].split(' ')[0], rank: rankOf(row) } : {}) }));
+    }).catch((error) => { delete loaded[key]; delete loadStats[key]; throw error; });
+  }
   return loaded[key];
+}
+function reportColdPerf(keys, surface, itemId, alwaysIfFirstSearch = false) {
+  if (!track) return;
+  const fresh = keys.filter((k) => loadStats[k]?.doneAt && !reportedPerf.has(k));
+  if (!fresh.length) return;
+  let [maxDur, totalBytes] = [0, 0];
+  for (const k of fresh) {
+    reportedPerf.add(k);
+    const s = loadStats[k];
+    const dur = s.doneAt - s.startedAt;
+    if (dur > maxDur) maxDur = dur;
+    totalBytes += s.bytes;
+  }
+  const latencyMs = Math.max(0, Math.round(maxDur));
+  const isFirst = alwaysIfFirstSearch && !firstSearchPerfSent;
+  if (!isFirst && latencyMs < 100) return;
+  if (alwaysIfFirstSearch) firstSearchPerfSent = true;
+  track.send({ event: 'data_perf', surface, route_template: pageRoute.route_template, engine_path: 'static-index', item_id: itemId, latency_ms: latencyMs, bytes: totalBytes, status: 'ok' });
 }
 const joined = {};
 /** The same list each time, so what the search works out about it is kept. */
@@ -59,7 +138,7 @@ const zipGroups = {};
 const lookUp = (zip) => {
   const prefix = zip.slice(0, 3);
   zipGroups[prefix] ??= fetch(`${base}data/zips/${prefix}.json`).then((r) => {
-    if (!r.ok && r.status !== 404) throw new Error(`ZIP codes: ${r.status}`);
+    if (!r.ok && r.status !== 404) throw httpError(`ZIP codes: ${r.status}`, r.status);
     return r.ok ? r.json() : {};
   }).catch((error) => { delete zipGroups[prefix]; throw error; });
   return zipGroups[prefix].then((group) => group[zip]);
@@ -73,6 +152,9 @@ for (const form of document.querySelectorAll('[data-search]')) {
   const input = form.querySelector('input');
   const hits = form.parentElement.querySelector('[data-hits]');
   const scope = form.querySelector('select');
+  const surface = form.dataset.search === 'all' ? 'search' : 'home_search';
+  const searchSession = track ? track.createSearchSession() : null;
+  bindResultClicks(hits, surface, searchSession);
   const chosen = () => scope?.value ?? form.dataset.congress;
   const congresses = () => {
     const named = billNumber(input.value)?.congress;
@@ -80,15 +162,30 @@ for (const form of document.querySelectorAll('[data-search]')) {
     return chosen() === 'all' ? [...scope.options].map((o) => o.value).filter((v) => v !== 'all') : [chosen()];
   };
   let turn = 0;
-  const run = async () => {
+  const run = async (immediate = false) => {
     const text = input.value.trim();
     const mine = ++turn;
-    if (text.length < 2) { hits.replaceChildren(); return; }
+    if (text.length < 2) { searchSession?.clear(); hits.replaceChildren(); return; }
+    const t0 = nowMs();
+    const activeCongresses = congresses();
     try {
-      const groups = await Promise.all(KINDS.map(([kind]) => loadAll(kind, congresses())));
+      const groups = await Promise.all(KINDS.map(([kind]) => loadAll(kind, activeCongresses)));
       if (mine !== turn) return;
+      const perfKeys = ['lawmakers', ...activeCongresses.flatMap((c) => ['bills', 'hearings', 'votes'].map((k) => `${c}/${k}`))];
+      const scopeLabel = activeCongresses.length > 1 ? 'all' : String(activeCongresses[0] ?? chosen() ?? '');
+      reportColdPerf(perfKeys, surface, scopeLabel, true);
       const { found, changed, maybe, words } = search(groups, text);
       const total = found.reduce((n, rows) => n + rows.length, 0);
+      searchSession?.record({
+        surface,
+        route_template: pageRoute.route_template,
+        query: text,
+        result_count: total,
+        latency_ms: nowMs() - t0,
+        engine_path: 'static-index',
+        filters: scopeLabel ? `congress=${scopeLabel}` : '',
+        immediate,
+      });
       const item = (r) => {
         const what = r.kind === 'hearings' ? r.row[4] : '';
         return el('li', {}, el('a', { href: base + r.row[0] }, r.row[1], el('span', {}, [what, day(r.row[3]), because(r, words) || r.row[2]].filter(Boolean).join('. '))));
@@ -98,9 +195,9 @@ for (const form of document.querySelectorAll('[data-search]')) {
       const all = (rows, i) => {
         const [kind] = KINDS[i];
         if (kind === 'lawmakers') return [' ', el('a', { href: `${base}lawmakers/?q=${query}` }, `All ${count(rows.length)} matching lawmakers`)];
-        return congresses().flatMap((c) => {
+        return activeCongresses.flatMap((c) => {
           const n = rows.filter((r) => r.congress === c).length;
-          return n ? [' ', el('a', { href: `${base}${kind}/${c}/?q=${query}` }, congresses().length > 1 ? `${ordinal(Number(c))} Congress, ${count(n)}` : `All ${count(n)} matching ${kind}`)] : [];
+          return n ? [' ', el('a', { href: `${base}${kind}/${c}/?q=${query}` }, activeCongresses.length > 1 ? `${ordinal(Number(c))} Congress, ${count(n)}` : `All ${count(n)} matching ${kind}`)] : [];
         });
       };
       const note = el('p', { className: 's after' }, correction(changed), ...offer(maybe, `${base}search/?${new URLSearchParams({ q: maybe, ...(scope ? { in: scope.value } : {}) })}`), total ? `Found ${found.map(counted).filter((_, i) => found[i].length).join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : zipIn(text) ? '' : 'Nothing matches. Try fewer words, or a bill number such as H.R. 1.');
@@ -119,29 +216,40 @@ for (const form of document.querySelectorAll('[data-search]')) {
         hits.replaceChildren(...(total ? [el('ul', { className: 'hits', ariaLabel: 'Results' }, ...found.flat().filter((r) => shown.has(r)).map(item)), note] : [note]));
       }
       hits.setAttribute('role', 'status');
-    } catch {
-      if (mine === turn) hits.replaceChildren(el('p', { className: 's after' }, 'Search could not load. Check your connection and try again.'));
+    } catch (error) {
+      if (mine === turn) {
+        hits.replaceChildren(el('p', { className: 's after' }, 'Search could not load. Check your connection and try again.'));
+        trackError(surface, 'search_index_load', 'static-index', error, t0);
+      }
     }
   };
+  const debounced = soon(() => run(false));
   input.addEventListener('focus', () => { for (const [kind] of KINDS) loadAll(kind, congresses()).catch(() => {}); }, { once: true });
-  input.addEventListener('input', soon(run));
+  input.addEventListener('input', debounced);
   if (form.dataset.search === 'all') {
     const params = new URLSearchParams(location.search);
     input.value = params.get('q') ?? '';
     if (scope && [...scope.options].some((o) => o.value === params.get('in'))) scope.value = params.get('in');
     const keep = () => {
+      debounced.cancel();
       history.replaceState(null, '', `?${new URLSearchParams({ q: input.value.trim(), ...(scope ? { in: scope.value } : {}) })}`);
-      run();
+      run(true);
     };
     form.addEventListener('submit', (event) => { event.preventDefault(); keep(); });
     scope?.addEventListener('change', keep);
-    run();
+    run(input.value.trim().length >= 2);
+  } else {
+    form.addEventListener('submit', () => { debounced.cancel(); searchSession?.flush(); });
   }
 }
 
 for (const form of document.querySelectorAll('[data-list]')) {
   const [input, select] = [form.querySelector('input'), form.querySelector('select')];
   const [note, list, next] = ['[data-count]', '[data-rows]', '[data-next]'].map((s) => document.querySelector(s));
+  const listKind = form.dataset.list;
+  const surface = listKind.startsWith('topics/') ? 'topic_list' : `${listKind}_list`;
+  const searchSession = track ? track.createSearchSession() : null;
+  bindResultClicks(list, surface, searchSession);
   const params = new URLSearchParams(location.search);
   input.value = params.get('q') ?? '';
   if ([...select.options].some((o) => o.value === params.get('group'))) select.value = params.get('group');
@@ -153,29 +261,52 @@ for (const form of document.querySelectorAll('[data-list]')) {
     note.replaceChildren(fixed, ...offer(maybe, `?${new URLSearchParams({ q: maybe, group: select.value })}`), found.length ? `${count(found.length)} found.${shown < found.length ? ` ${count(shown)} shown.` : ''}` : none ? 'Nothing is on record yet.' : 'Nothing matches. Try fewer words or another choice.');
   };
   let turn = 0;
-  const run = async () => {
+  const run = async (immediate = false) => {
     const mine = ++turn;
+    const text = input.value.trim();
+    const t0 = nowMs();
     try {
-      const rows = await load(form.dataset.list, form.dataset.congress);
+      const rows = await load(listKind, form.dataset.congress);
       if (mine !== turn) return;
+      const key = `${form.dataset.congress}/${listKind}`;
+      reportColdPerf([key], surface, key, false);
       none = !rows.length;
-      const result = search([rows], input.value.trim());
+      const result = search([rows], text);
       found = result.found[0].filter((r) => !select.value || r.row[4] === select.value);
       [words, fixed, maybe] = [result.words, correction(result.changed), result.maybe];
       shown = 0;
       list.replaceChildren();
       more();
-      const now = new URLSearchParams([['q', input.value.trim()], ['group', select.value]].filter(([, v]) => v));
+      if (text.length >= 2) {
+        const filters = select.value ? `congress=${form.dataset.congress}&group=${select.value}` : `congress=${form.dataset.congress}`;
+        searchSession?.record({
+          surface,
+          route_template: pageRoute.route_template,
+          query: text,
+          result_count: found.length,
+          latency_ms: nowMs() - t0,
+          engine_path: 'static-index',
+          filters,
+          immediate,
+        });
+      } else {
+        searchSession?.clear();
+      }
+      const now = new URLSearchParams([['q', text], ['group', select.value]].filter(([, v]) => v));
       history.replaceState(null, '', now.size ? `?${now}` : location.pathname);
-    } catch {
-      if (mine === turn) note.textContent = 'The full list could not load. The newest records are shown.';
+    } catch (error) {
+      if (mine === turn) {
+        note.textContent = 'The full list could not load. The newest records are shown.';
+        trackError(surface, 'list_index_load', 'static-index', error, t0, `${form.dataset.congress}/${listKind}`);
+      }
     }
   };
-  form.addEventListener('submit', (event) => event.preventDefault());
-  input.addEventListener('input', soon(run));
-  select.addEventListener('change', run);
+  const debounced = soon(() => run(false));
+  form.addEventListener('submit', (event) => { event.preventDefault(); debounced.cancel(); run(true); });
+  input.addEventListener('input', debounced);
+  select.addEventListener('change', () => { debounced.cancel(); run(true); });
   next.addEventListener('click', more);
-  run();
+  run(input.value.trim().length >= 2);
 }
 
 // Changing Congress keeps what the reader was looking for.
@@ -272,11 +403,36 @@ if (finder) {
   const holds = (li, [place, district]) => li.dataset.chamber === 'House' && li.dataset.place === place && (district === 0 || li.dataset.district === String(district));
   const list = (items) => items.join(', ').replace(/, ([^,]*)$/, ' and $1');
   const house = (text) => el('a', { href: finder.dataset.house }, text);
+  let lastLookupKey = '';
+  const emitLookup = (itemId, enginePath, resultCount, latencyMs, status = 'ok') => {
+    if (!track || !itemId) return;
+    const filters = chamber.value ? `chamber=${chamber.value.toLowerCase()}` : '';
+    const key = `${enginePath}\0${itemId}\0${filters}`;
+    if (key === lastLookupKey) return;
+    lastLookupKey = key;
+    track.send({
+      event: 'action',
+      surface: 'lawmakers',
+      route_template: pageRoute.route_template,
+      action_name: 'lawmaker_lookup',
+      engine_path: enginePath,
+      item_id: itemId,
+      result_count: resultCount,
+      status,
+      latency_ms: Math.max(0, Math.round(latencyMs)),
+      ...(filters ? { filters } : {}),
+    });
+  };
   const drawZip = async (zip) => {
     const mine = ++turn;
+    const t0 = nowMs();
     let found;
-    try { found = await lookUp(zip); } catch {
-      if (mine === turn) { show(() => false); note.textContent = 'The ZIP code list could not load. Check your connection and try again, or choose your state.'; }
+    try { found = await lookUp(zip); } catch (error) {
+      if (mine === turn) {
+        show(() => false);
+        note.textContent = 'The ZIP code list could not load. Check your connection and try again, or choose your state.';
+        trackError('lawmakers', 'zip_load', 'zip-lookup', error, t0, `zip:${zip.slice(0, 3)}xx`);
+      }
       return;
     }
     if (mine !== turn) return;
@@ -285,7 +441,8 @@ if (finder) {
     if (gone) gone.hidden = true;
     const parts = (found?.now ?? []).filter(([place]) => placeNames[place]);
     const speaksFor = (li) => serving.includes(li) && parts.some((part) => (li.dataset.chamber === 'Senate' ? li.dataset.place === part[0] : holds(li, part)));
-    show(speaksFor);
+    const matched = show(speaksFor);
+    emitLookup(`zip:${zip.slice(0, 3)}xx`, 'zip-lookup', matched.length, nowMs() - t0, matched.length ? 'ok' : 'zero');
     // The representative of the largest part comes first, after the senators.
     serving[0]?.parentElement.prepend(...serving.filter((li) => speaksFor(li) && li.dataset.chamber === 'Senate'), ...parts.flatMap((part) => serving.filter((li) => holds(li, part))));
     moved = true;
@@ -307,7 +464,7 @@ if (finder) {
 
   const draw = () => {
     const text = input.value.trim();
-    if (zipIn(text)) { state.value = ''; drawZip(zipIn(text)); return; }
+    if (zipIn(text)) { state.value = ''; drawZip(zipIn(text)); return 0; }
     turn += 1;
     maybeSplit.hidden = false;
     if (moved) serving[0].parentElement.append(...serving);
@@ -322,20 +479,41 @@ if (finder) {
     everyone.hidden = Boolean(filtered) || open;
     if (!everyone.hidden) for (const li of left.slice(50)) li.hidden = true;
     if (gone) gone.hidden = !former || !everyone.hidden;
+    if (!state.value) lastLookupKey = '';
     note.textContent = half ? 'Type all five digits of the ZIP code.' : correction(changed) + (!filtered ? all : left.length ? `${count(left.length - former)} in office${former ? `, and ${count(former)} no longer in Congress` : ''}.` : 'Nobody matches. Try a last name alone, or another place.');
+    return left.length;
   };
   const change = (event) => {
     // Choosing a state replaces the ZIP code.
     if (event.target === state && zipIn(input.value)) input.value = '';
-    draw();
+    const leftCount = draw();
+    if ((event.target === state || event.target === chamber) && state.value && !zipIn(input.value.trim())) {
+      emitLookup(state.value, 'static-index', leftCount, 0, leftCount ? 'ok' : 'zero');
+    }
     const now = new URLSearchParams([['q', input.value.trim()], ['state', state.value]].filter(([, v]) => v));
     history.replaceState(null, '', now.size ? `?${now}` : location.pathname);
   };
   everyone.addEventListener('click', () => { open = true; draw(); });
   finder.hidden = false;
-  finder.addEventListener('submit', (event) => event.preventDefault());
+  finder.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const text = input.value.trim();
+    const zip = zipIn(text);
+    if (zip) {
+      const filters = chamber.value ? `chamber=${chamber.value.toLowerCase()}` : '';
+      if (lastLookupKey !== `zip-lookup\0zip:${zip.slice(0, 3)}xx\0${filters}`) draw();
+      return;
+    }
+    if (state.value) {
+      const leftCount = people.filter((li) => !li.hidden).length;
+      emitLookup(state.value, 'static-index', leftCount, 0, leftCount ? 'ok' : 'zero');
+    }
+  });
   finder.addEventListener('input', change);
-  draw();
+  const initialCount = draw();
+  if (state.value && !zipIn(input.value.trim())) {
+    emitLookup(state.value, 'static-index', initialCount, 0, initialCount ? 'ok' : 'zero');
+  }
 }
 
 // A lawmaker's full voting record. The page holds one letter per vote, and the votes themselves load once asked for.
@@ -350,7 +528,7 @@ if (ballots) {
   const files = {};
   const votesOf = (c) => files[c] ??= Promise.all(Object.entries(cast[c]).map(async ([chamber, letters]) => {
     const response = await fetch(`${base}data/${c}/${chamber.toLowerCase()}-votes.json`);
-    if (!response.ok) throw new Error(`votes: ${response.status}`);
+    if (!response.ok) throw httpError(`votes: ${response.status}`, response.status);
     return (await response.json()).flatMap((vote, i) => ((letters[i] ?? ' ') === ' ' ? [] : [record(vote[1], `${vote[3]} ${vote[9] ?? ''}`, { vote, letter: letters[i], congress: String(c), number: vote[2].split('/')[2] })]));
   })).then((parts) => parts.flat().sort((a, b) => b.vote[0].localeCompare(a.vote[0]))).catch((error) => { delete files[c]; throw error; });
   const SHOW = {
@@ -376,6 +554,7 @@ if (ballots) {
   };
   const draw = async () => {
     const mine = ++turn;
+    const t0 = nowMs();
     for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.show === kind));
     found.textContent = 'Loading the votes.';
     try {
@@ -388,8 +567,11 @@ if (ballots) {
       [rows, shown] = [result.found[0].filter(SHOW[kind]).sort((a, b) => b.vote[0].localeCompare(a.vote[0])), 0];
       body.replaceChildren();
       more();
-    } catch {
-      if (mine === turn) found.textContent = 'The full record could not load. Check your connection and choose again.';
+    } catch (error) {
+      if (mine === turn) {
+        found.textContent = 'The full record could not load. Check your connection and choose again.';
+        trackError('lawmaker', 'ballots_load', 'static-index', error, t0, pageRoute.item_id);
+      }
     }
   };
   const later = soon(draw);

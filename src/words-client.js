@@ -77,13 +77,27 @@ if (document.querySelector('link[rel=canonical]') && !/\/(?:search\/|404\.html)$
   const said = el('span', { className: 'cited', role: 'status' });
   button.addEventListener('click', async () => {
     const text = citation();
+    let statusTag = 'ok';
     try {
       await navigator.clipboard.writeText(text);
       said.textContent = 'Copied.';
       setTimeout(() => { said.textContent = ''; }, 4000);
     } catch {
+      statusTag = 'fallback';
       // Copying can be blocked. The reader can still select the text.
       said.textContent = text;
+    }
+    if (typeof __civicTrack !== 'undefined') {
+      const logoBase = document.querySelector('.logo')?.getAttribute('href') ?? '/';
+      const r = __civicTrack.classifyRoute(location.pathname, logoBase);
+      __civicTrack.send({
+        event: 'action',
+        surface: r.surface,
+        route_template: r.route_template,
+        action_name: 'copy_citation',
+        ...(r.item_id ? { item_id: r.item_id } : {}),
+        status: statusTag,
+      });
     }
   });
   (document.querySelector('.crumb') ?? document.querySelector('.foot p')).append(' ', button, said);

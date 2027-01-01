@@ -150,14 +150,27 @@ My question: ${question.trim()}`;
 
     const copy = make('button', { type: 'button', className: 'btn' }, 'Copy the message');
     copy.addEventListener('click', async () => {
+      let statusTag = 'ok';
       try {
         await navigator.clipboard.writeText(text.value);
         status.textContent = question.value.trim() ? 'Copied. Now paste it into an AI app and send it.' : 'Copied. Paste it into an AI app, type your question at the end, and send it.';
       } catch {
+        statusTag = 'fallback';
         preview.open = true;
         text.focus();
         text.select();
         status.textContent = 'Your browser blocked copying. The message is selected below, so you can copy it yourself.';
+      }
+      if (typeof __civicTrack !== 'undefined') {
+        const r = __civicTrack.classifyRoute(location.pathname, root);
+        __civicTrack.send({
+          event: 'action',
+          surface: 'ask_ai',
+          route_template: r.route_template,
+          action_name: 'copy_citation',
+          item_id: kind.name,
+          status: statusTag,
+        });
       }
     });
     const close = make('button', { type: 'button', className: 'btn o' }, 'Close');
@@ -180,6 +193,20 @@ My question: ${question.trim()}`;
   for (const button of document.querySelectorAll('[data-ask]')) {
     let dialog;
     button.hidden = false;
-    button.addEventListener('click', () => { dialog ??= askWindow(button); dialog.showModal(); });
+    button.addEventListener('click', () => {
+      dialog ??= askWindow(button);
+      dialog.showModal();
+      if (typeof __civicTrack !== 'undefined') {
+        const r = __civicTrack.classifyRoute(location.pathname, root);
+        __civicTrack.send({
+          event: 'action',
+          surface: 'ask_ai',
+          route_template: r.route_template,
+          action_name: 'ask_ai_open',
+          item_id: button.dataset.ask || '',
+          status: 'ok',
+        });
+      }
+    });
   }
 }
