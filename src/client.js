@@ -143,9 +143,10 @@ function index(rows){
 }
 function lookup(groups,raw,{ids,text,terms}=parse(raw)){
  const n=terms.length
- // Two required hits already cover a two-word query.
- if(!raw||!ids.length&&n&&n<3&&!unicode.test(text))
-  return search(groups,text.replace(/ies\b/g,'y').split(' ').filter(w=>!stop.has(w)).join(' '))
+ if(!raw||text&&!ids.length&&n<3&&!unicode.test(text)){
+  const r=search(groups,n?text.split(' ').filter(w=>!stop.has(w)).join(' '):text)
+  if(!/ies\b/.test(text)||r.found.some(g=>g.length))return r
+ }
  const words=terms.map(typed=>({typed,any:[typed]}))
  const context=ids.length&&wordsOf(text)
  const overlap=r=>context.filter(w=>has(r,w)).length
@@ -358,20 +359,17 @@ for(const box of all('[data-filter]')){
  draw()
 }
 
-// A ZIP can span districts.
-const finder=$('[data-lawmakers]')
-if(finder){
- const input=id('find'),state=id('state'),chamber=id('chamber')
+const form=$('[data-lawmakers]')
+if(form){
+ const q=id('find'),st=id('state'),ch=id('chamber')
  const note=$('[data-count]'),intro=note.textContent,more=$('[data-everyone]'),split=$('[data-split]'),gone=$('.gone')
- const people=all('[data-people] li'),serving=people.filter(p=>!gone?.contains(p))
+ const people=all('[data-people] li'),active=people.filter(p=>!gone?.contains(p)),list=active[0]?.parentElement
  const names=people.map(p=>entry($('a',p).textContent,p.textContent+' '+(p.dataset.also||''),{p}))
- const places=Object.fromEntries([...state.options].map(o=>[o.value,o.textContent.replace(/^(?=District|Northern|U\.S\.)/,'the ')]))
- const seat=([s,d])=>(places[s]||s)+(d?'’s '+ordinal(d)+' District':'')
- const holds=(p,[s,d])=>p.dataset.chamber==='House'&&p.dataset.place===s&&p.dataset.district===String(d)
- const house=()=>link(finder.dataset.house,'look up your street address')
+ const places=Object.fromEntries([...st.options].map(o=>[o.value,o.textContent.replace(/^(?=District|Northern|U\.S\.)/,'the ')]))
+ const seat=([s,d])=>places[s]+(d?'’s '+ordinal(d)+' District':'')
  let open=false,moved=false,turn=0,last=''
  function emit(item_id,result_count,t){
-  const filters=chamber.value&&'chamber='+chamber.value.toLowerCase()
+  const filters=ch.value&&'chamber='+ch.value.toLowerCase()
   if(last===item_id+filters)return
   last=item_id+filters
   send('action',{surface:'lawmakers',action_name:'lawmaker_lookup',item_id,result_count,filters,
@@ -381,12 +379,12 @@ if(finder){
   const set=new Set(rows)
   return people.filter(p=>{
    const {place,chamber:c}=p.dataset
-   return !(p.hidden=!set.has(p)||!!state.value&&place!==state.value||!!chamber.value&&c!==chamber.value)
+   return !(p.hidden=!set.has(p)||!!st.value&&place!==st.value||!!ch.value&&c!==ch.value)
   })
  }
- async function lookupZip(zip,t,mine){
-  state.value=''
-  const prefix=zip.slice(0,3),key='zips/'+prefix,item='zip:'+prefix+'xx'
+ async function byZip(zip,t,mine){
+  st.value=''
+  const pre=zip.slice(0,3),key='zips/'+pre,item='zip:'+pre+'xx'
   let data
   try{data=(await once(key,()=>json(key)))[zip]}catch(e){
    if(turn===mine){
@@ -400,57 +398,59 @@ if(finder){
   split.hidden=!!data
   more.hidden=true
   if(gone)gone.hidden=true
-  const parts=data?.now||[]
-  const senators=serving.filter(p=>p.dataset.chamber==='Senate'&&parts.some(([s])=>s===p.dataset.place))
-  const reps=parts.flatMap(part=>serving.filter(p=>holds(p,part)))
-  const left=show([...senators,...reps])
-  emit(item,left.length,t)
-  if(!data){
-   note.replaceChildren('ZIP code '+zip+' is outside the places that send someone to Congress.')
-   return
+  const parts=data?.now.filter(([s])=>places[s])||[],label='ZIP code '+zip
+  const rows=active.filter(({dataset:r})=>r.chamber==='Senate'&&parts.some(([s])=>s===r.place)),vacant=[]
+  for(const part of parts){
+   const [s,d]=part
+   const reps=active.filter(({dataset:r})=>r.chamber==='House'&&r.place===s&&(d===0||r.district===String(d)))
+   if(!reps.length&&d!==null)vacant.push(seat(part))
+   rows.push(...reps)
   }
-  serving[0]?.parentElement.prepend(...senators,...reps)
+  emit(item,show(rows).length,t)
+  if(!parts.length)return note.replaceChildren(data?label+' is outside the places that send someone to Congress.':
+   'We don’t have '+label+'. Check the number or choose a state.')
+  list?.prepend(...rows)
   moved=true
-  const [part]=parts
-  note.replaceChildren('ZIP code '+zip)
-  if(part[1]===null)note.append(' is in '+seat(part)+'. To find your district, ',house(),'.')
-  else if(parts.length===1)note.append(' is in '+seat(part)+'.')
-  else note.append(' is split between '+parts.map(seat).join(', ').replace(/, ([^,]*)$/,' and $1')+'. To find yours, ',house(),'.')
-  const vacant=parts.filter(p=>p[1]!==null&&!reps.some(r=>holds(r,p)))
-  if(vacant.length)note.append(' No one is listed for '+vacant.map(seat).join(', ')+'.')
-  if(data.next)note.append(' District lines change in January '+finder.dataset.next+'.')
+  const [p,...rest]=parts,{next}=data
+  note.replaceChildren(label,!rest.length?' is in '+seat(p)+'.':
+   !rest[0][2]?' is almost all in '+seat(p)+'. Less than 1% is in '+rest.map(seat).join(', ')+'.':
+   ' is split. '+parts.map(p=>(p[2]?'About '+Math.min(p[2],99)+'%':'Less than 1%')+' is in '+seat(p)+'.').join(' '))
+  if(p[1]===null)note.append(' We can’t tell the district for some post office boxes.')
+  if(rest.length||p[1]===null)note.append(' ',link(form.dataset.house,'Find your district by street address'),'.')
+  if(vacant.length)note.append(' No one is listed for '+vacant.join(', ')+'.')
+  if(next)note.append(' In January '+form.dataset.next+', '+(next.length>1?'the largest part':'this ZIP')+' will be in '+seat(next[0])+'.')
  }
  function draw(){
-  const t=now(),mine=++turn,q=input.value.trim(),zip=zipIn(q)
-  if(zip)return lookupZip(zip,t,mine)
+  const t=now(),mine=++turn,text=q.value.trim(),zip=zipIn(text)
+  if(zip)return byZip(zip,t,mine)
   split.hidden=false
-  if(moved)serving[0]?.parentElement.append(...serving)
+  if(moved)list?.append(...active)
   moved=false
-  const half=/^\d{1,4}$/.test(q),result=search([names],half?'':q)
+  const half=/^\d{1,4}$/.test(text),result=search([names],half?'':text)
   const rows=show(result.found[0].map(x=>x.p)),n=rows.length,f=rows.filter(p=>gone?.contains(p)).length
-  const filtered=result.words.length||state.value||chamber.value
+  const filtered=result.words.length||st.value||ch.value
   more.hidden=!!filtered||open
   if(!more.hidden)for(const p of rows.slice(50))p.hidden=true
   if(gone)gone.hidden=!f||!more.hidden
   note.textContent=half?'Type all five digits of the ZIP code.':correction(result)+(!filtered?intro:n?
    count(n-f)+' in office'+(f?', and '+count(f)+' no longer in Congress':'')+'.':'Nobody matches. Try a last name or another place.')
-  if(state.value)emit(state.value,n,t)
+  if(st.value)emit(st.value,n,t)
   else last=''
  }
- choose(state,params.get('state'))
- input.value=params.get('q')||''
+ choose(st,params.get('state'))
+ q.value=params.get('q')||''
  click(more,()=>{open=true;draw()})
- finder.hidden=false
- submit(finder,draw)
- on(finder,'input',e=>{
-  if(e.target===state&&zipIn(input.value))input.value=''
+ form.hidden=false
+ submit(form,draw)
+ on(form,'input',e=>{
+  if(e.target===st&&zipIn(q.value))q.value=''
   draw()
-  keep({q:input.value.trim(),state:state.value})
+  keep({q:q.value.trim(),state:st.value})
  })
  draw()
 }
 
-// Lowercase votes oppose the party majority.
+// Lowercase = party split.
 const box=$('[data-ballots]')
 if(box){
  const cast=JSON.parse(id('ballots').textContent)
@@ -461,7 +461,7 @@ if(box){
  const td=(...kids)=>el('td',{},...kids)
  const show=pager($('[data-cast]'),older,25,({vote,letter})=>{
   const [date,title,path,q,result,yes,no,u]=vote,l=letter.toUpperCase()
-  const icon=el('i',{className:'sq'+('YG'.includes(l)?' y':l==='P'?' a':'')})
+  const icon=el('i',{className:'sq'+('YG'.includes(l)?' y':'NQ'.includes(l)?'':' a')})
   return el('tr',{},el('td',{className:'nw'},day(date)),td(path?link(base+path,title,'t'):span(title,'t'),ask(q)),
    td(el('span',{className:'nw'},icon,word[l]),ask(split(letter)&&'Against most of the party')),
    td(span(result+', '+count(yes)+' to '+count(no),'nw'),' ',typeof u==='string'&&/^https?:\/\/[^\s\u0000-\u001f\u007f]+$/i.test(u)?link(u,'Vote record','s'):''))

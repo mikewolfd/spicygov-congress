@@ -172,3 +172,27 @@ test('congress=all and in=all select the same four indexes and show the same par
 test('the uncompressed client stays below 22 KB', () => {
   assert.ok(statSync(client).size < 22_000);
 });
+
+test('short searches keep literal -ies words even when a similar singular title exists', async () => {
+  const queries = ['families', 'American families', 'endangered species', 'world series', 'securities',
+    'housing subsidies', 'federal agencies', 'rural counties', 'energy utilities', 'ties', 'lies'];
+  const rows = queries.map((title, i) => bill('hr' + (i + 1), title));
+  const find = await searcher([bill('s1', 'Homeland Security'), bill('s2', 'American Family'), ...rows]);
+  for (const [i, query] of queries.entries()) {
+    const hits = find(query).paths[0]!;
+    assert.equal(hits[0], rows[i]![0], query);
+    assert.ok(!hits.some(path => path.startsWith('bills/119/s')), query);
+  }
+});
+
+test('a name or acronym remains searchable when every word would otherwise be dropped', async () => {
+  const { api } = browser({
+    lawmakers: [['lawmakers/C001075/', 'Bill Cassidy', 'Senator', '', '', '']],
+    '119/bills': [bill('hr1', 'WHO Funding Act'), bill('hr2', 'IT Modernization Act')],
+  });
+  const groups = await Promise.all(['lawmakers', 'bills'].map(k => api.load(k, ['119'], [])));
+  for (const [q, expected] of [['Bill', 'Bill Cassidy'], ['WHO', 'WHO Funding Act'], ['IT', 'IT Modernization Act']] as const) {
+    const { found } = api.lookup(groups, q);
+    assert.ok(found.flat().some(r => r.row[1] === expected), q);
+  }
+});
