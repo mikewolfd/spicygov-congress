@@ -1,586 +1,497 @@
-// Every page works as plain HTML. This adds search, filters, and the bill and state pickers.
-const base = document.querySelector('.logo').getAttribute('href');
-const el = (tag, props = {}, ...children) => {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-};
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const day = (iso) => {
-  if (!iso) return '';
-  const [y, m, d] = iso.split('-').map(Number);
-  return `${MONTHS[m - 1]} ${d}, ${y}`;
-};
-const count = (n) => n.toLocaleString('en-US');
-const isWebUrl = (u) => typeof u === 'string' && /^https?:\/\/[^\s\u0000-\u001f\u007f]+$/i.test(u);
+const $=(s,p=document)=>p.querySelector(s), all=(s,p=document)=>[...p.querySelectorAll(s)]
+const id=s=>document.getElementById(s), base=$('.logo').getAttribute('href')
+function el(tag,props,...kids){
+ const e=Object.assign(document.createElement(tag),props)
+ e.append(...kids)
+ return e
+}
+const link=(href,label,className='')=>el('a',{href,className},label)
+const span=(text,className='s')=>el('span',{className},text)
+const count=n=>n.toLocaleString('en-US')
+const date=new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeZone:'UTC'})
+const day=d=>d&&date.format(new Date(d))
+const ordinal=n=>n+(n%100>10&&n%100<14?'th':['th','st','nd','rd'][n%10]||'th')
+const stages='law president both one floor stopped committee'.split(' ')
+const rankOf=r=>/^Agreed to in the /.test(r[2])||/^(A bill )?to (designate|name|rename) /i.test(r[1])?5:
+ stages.indexOf(/^Vetoed/.test(r[2])?'president':r[4])
 
-/** Bills that got further come first. A resolution one chamber agrees to is often a tribute, and naming a post office is not what most searches want, so neither counts. */
-const FURTHEST = ['law', 'president', 'both', 'one', 'floor', 'stopped', 'committee'];
-const rankOf = (row) => (/^Agreed to in the /.test(row[2]) || /^(A bill )?to (designate|name|rename) /i.test(row[1]) ? 5 : FURTHEST.indexOf(/^Vetoed/.test(row[2]) ? 'president' : row[4]));
+/** Wait for a pause in typing. */
+function soon(run){
+ let timer
+ function later(){later.cancel();timer=setTimeout(run,200)}
+ later.cancel=()=>clearTimeout(timer)
+ return later
+}
+const on=(e,...args)=>e?.addEventListener(...args)
+const click=(e,fn)=>on(e,'click',fn)
+const submit=(e,fn)=>on(e,'submit',ev=>{ev.preventDefault();fn?.()})
+const options=s=>[...s.options].map(o=>o.value)
+function choose(s,v){if(s&&options(s).includes(v))s.value=v}
+const params=new URLSearchParams(location.search)
+const url=p=>'?'+new URLSearchParams(Object.entries(p).filter(([,v])=>v))
+function keep(p){
+ const u=url(p)
+ history.replaceState(null,'',u==='?'?location.pathname:u)
+}
+const zipIn=t=>/^\s*(\d{5})(?:[-\s]?\d{4})?\s*$/.exec(t)?.[1]
+const correction=({changed})=>changed.length?'Showing results for '+changed.map(([a,b])=>'“'+b+'” instead of “'+a+'”').join(' and ')+'. ':''
 
-/** Wait for a pause in typing: looking up the spelling of a half-typed word is slow on a phone. */
-const soon = (run) => {
-  let timer;
-  const schedule = () => { clearTimeout(timer); timer = setTimeout(run, 200); };
-  schedule.cancel = () => { clearTimeout(timer); };
-  return schedule;
-};
-
-const track = typeof __civicTrack !== 'undefined' ? __civicTrack : null;
-const nowMs = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
-const canonicalLink = typeof document !== 'undefined' ? document.querySelector('link[rel=canonical]') : null;
-const isNotFoundPage = Boolean((canonicalLink?.href ?? canonicalLink?.getAttribute?.('href') ?? '').endsWith('/404.html'));
-const pageRoute = isNotFoundPage
-  ? { route_template: '/404', surface: 'not_found', item_id: '' }
-  : track ? track.classifyRoute(location.pathname, base) : { route_template: '/', surface: 'other', item_id: '' };
-const httpError = (msg, status) => Object.assign(new Error(msg), { httpStatus: status });
-const trackError = (surface, action_name, engine_path, error, t0, item_id = '') => track?.send({
-  event: 'client_error', surface, route_template: pageRoute.route_template, action_name, engine_path,
-  ...(item_id ? { item_id } : {}), status: 'fetch_error', http_status: error?.httpStatus ?? 0, latency_ms: Math.max(0, Math.round(nowMs() - t0)),
-});
-
-track?.send({
-  event: 'view_open', surface: pageRoute.surface, route_template: pageRoute.route_template,
-  ...(pageRoute.item_id ? { item_id: pageRoute.item_id } : {}),
-  referrer_kind: track.classifyReferrer(typeof document !== 'undefined' ? document.referrer : '', location.hostname), status: 'ok',
-});
-
-if (track && typeof document.addEventListener === 'function') {
-  document.addEventListener('click', (event) => {
-    const a = event.target?.closest?.('a[href]');
-    const rawHref = a?.getAttribute('href');
-    if (!rawHref || rawHref.startsWith('#')) return;
-    let url;
-    try { url = new URL(rawHref, location.href); } catch { return; }
-    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.origin === location.origin) return;
-    track.send({ event: 'action', surface: pageRoute.surface, route_template: pageRoute.route_template, action_name: track.classifyOutbound(url, a.textContent ?? ''), item_id: url.hostname.toLowerCase(), status: 'ok' });
-  });
+const track=typeof __civicTrack!='undefined'&&__civicTrack
+const now=()=>globalThis.performance?.now()??Date.now()
+const route=$('link[rel=canonical]')?.href?.endsWith('/404.html')?
+ {route_template:'/404',surface:'not_found'}:track&&track.classifyRoute(location.pathname,base)
+const {route_template,surface}=route,engine_path='static-index'
+const send=(event,data)=>track&&track.send({event,surface,route_template,status:'ok',...data})
+function failed(surface,action_name,e,t,item_id,engine_path='static-index'){
+ send('client_error',{surface,action_name,item_id,engine_path,status:'fetch_error',http_status:e.status||0,latency_ms:now()-t})
+}
+if(track){
+ send('view_open',{item_id:route.item_id,referrer_kind:track.classifyReferrer(document.referrer,location.hostname)})
+ click(document,({target})=>{
+  const a=target.closest?.('a[href]')
+  if(!a)return
+  let u
+  try{u=new URL(a.getAttribute('href'),location.href)}catch{return}
+  if(/^https?:$/.test(u.protocol)&&u.origin!==location.origin)
+   send('action',{action_name:track.classifyOutbound(u,a.textContent),item_id:u.hostname})
+ })
+}
+function session(box,surface){
+ if(!track)return
+ const s=track.createSearchSession()
+ click(box,({target})=>{
+  const a=target.closest('a[href]'),li=a?.closest('li'),ul=li?.parentElement
+  if(!ul||!box.contains(ul))return
+  const hit=s.flush()
+  send('result_click',{surface,rank:[...ul.children].indexOf(li)+1,search_id:hit?.search_id,
+   latency_ms:hit?now()-hit.settledAt:0,...track.classifyResultLink(a.getAttribute('href'),base)})
+ })
+ return s
 }
 
-function bindResultClicks(container, surface, session) {
-  if (!track || !container || typeof container.addEventListener !== 'function') return;
-  container.addEventListener('click', (event) => {
-    const a = event.target?.closest?.('a[href]');
-    const li = a?.closest('li');
-    const ul = li?.parentElement;
-    if (!li || !ul || (ul !== container && !container.contains?.(ul))) return;
-    const rank = Array.from(ul.children).indexOf(li) + 1;
-    if (rank < 1) return;
-    const active = session ? session.flush() : null;
-    const { result_kind, item_id } = track.classifyResultLink(a.getAttribute('href'), base);
-    track.send({
-      event: 'result_click', surface, route_template: pageRoute.route_template,
-      ...(active?.search_id ? { search_id: active.search_id } : {}), rank, result_kind, item_id,
-      latency_ms: active ? Math.max(0, Math.round(nowMs() - active.settledAt)) : 0, status: 'ok',
-    });
-  });
+// Capture record before ask.js redefines it in the preview.
+const entry=record
+const cache=new Map()
+function once(key,get){
+ if(!cache.has(key))cache.set(key,get().catch(e=>{cache.delete(key);throw e}))
+ return cache.get(key)
+}
+async function json(key,stat){
+ const t=now(),r=await fetch(base+'data/'+key+'.json')
+ if(!r.ok){
+  if(r.status===404&&key.startsWith('zips/'))return {}
+  throw r
+ }
+ const rows=await r.json()
+ if(stat)Object.assign(stat,{ms:now()-t,bytes:+r.headers?.get('content-length')||0})
+ return rows
+}
+const kinds=['lawmakers','bills','hearings','votes']
+const labels=['Lawmakers','Bills','Hearings and meetings','Recorded votes']
+const stats={}
+let cold=true
+function load(kind,cs,keys){
+ const files=kind==='lawmakers'?[kind]:cs.map(c=>c+'/'+kind)
+ keys.push(...files)
+ return once('group '+files,async()=>{
+  const lists=await Promise.all(files.map((key,i)=>once(key,async()=>{
+   const rows=await json(key,stats[key]={})
+   return rows.map(row=>entry(row[1],row[2]+' '+row[5],{row,kind,congress:key===kind?null:cs[i],
+    ...(/^(bills|topics)/.test(kind)?{number:row[5].split(' ')[0],rank:rankOf(row)}:{})}))
+  })))
+  return index(lists.flat())
+ })
+}
+function report(keys,surface,item_id,list){
+ let ms=0,bytes=0
+ for(const k of keys)if(stats[k]){
+  ms=Math.max(ms,stats[k].ms)
+  bytes+=stats[k].bytes
+  delete stats[k]
+ }
+ if(ms>=100||!list&&cold)send('data_perf',{surface,item_id,engine_path,latency_ms:ms,bytes})
+ if(!list)cold=false
 }
 
-const loaded = {};
-const loadStats = {};
-const reportedPerf = new Set();
-let firstSearchPerfSent = false;
-function load(kind, congress) {
-  const key = kind === 'lawmakers' ? kind : `${congress}/${kind}`;
-  if (!loaded[key]) {
-    const stat = { startedAt: nowMs(), doneAt: 0, bytes: 0 };
-    loadStats[key] = stat;
-    loaded[key] = fetch(`${base}data/${key}.json`).then((r) => {
-      if (!r.ok) throw httpError(`${key} index: ${r.status}`, r.status);
-      const len = Number(r.headers?.get?.('content-length') ?? 0);
-      if (Number.isFinite(len) && len > 0) stat.bytes = len;
-      return r.json();
-    }).then((rows) => {
-      stat.doneAt = nowMs();
-      return rows.map((row) => record(row[1], `${row[2]} ${row[5]}`, { row, congress, kind, ...(kind === 'bills' || kind.startsWith('topics/') ? { number: row[5].split(' ')[0], rank: rankOf(row) } : {}) }));
-    }).catch((error) => { delete loaded[key]; delete loadStats[key]; throw error; });
+const unicode=/[^\x00-\x7f]/
+const fold=t=>t.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'')
+ .replace(/\b(?:[a-z]\.){2,}/g,s=>s.replaceAll('.','')).replace(/['’]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
+const stem=w=>w.length>4&&!NOT_PLURAL.has(w)?w.replace(/ies$/,'y').replace(/([^sui])s$/,'$1'):w
+const stop=new Set('as at be been from has have how is it or that this was what which who will with would are were does do did'.split(' '))
+const tokens=t=>[...new Set(t.split(' ').filter(w=>w&&!FILLER.has(w)&&!stop.has(w)).map(stem))]
+function parse(t){
+ const ids=[]
+ const text=fold(t).replace(/(?<!\S)(?:h ?r|s|[hs] ?(?:j ?|con ?)?res) ?\d{1,5}(?: 1[12]\d(?:th|st|nd|rd)?(?: congress)?)?(?!\S)/g,s=>{
+  ids.push(billNumber(s))
+  return ''
+ })
+ return {ids,text:text.trim(),terms:tokens(text)}
+}
+// One entry per row per term.
+function index(rows){
+ const map=rows.terms=new Map()
+ rows.forEach(({row:r,number,all},i)=>{
+  const t=r[1]+' '+r[2]+' '+r[5],keys=tokens(unicode.test(t)?fold(t):all)
+  if(number)keys.push('#'+number)
+  else if(/\d/.test(t))for(const b of parse(t).ids)keys.push('#'+b.id)
+  for(const w of keys){
+   if(!map.has(w))map.set(w,[])
+   map.get(w).push(i)
   }
-  return loaded[key];
+ })
+ return rows
 }
-function reportColdPerf(keys, surface, itemId, alwaysIfFirstSearch = false) {
-  if (!track) return;
-  const fresh = keys.filter((k) => loadStats[k]?.doneAt && !reportedPerf.has(k));
-  if (!fresh.length) return;
-  let [maxDur, totalBytes] = [0, 0];
-  for (const k of fresh) {
-    reportedPerf.add(k);
-    const s = loadStats[k];
-    const dur = s.doneAt - s.startedAt;
-    if (dur > maxDur) maxDur = dur;
-    totalBytes += s.bytes;
+function lookup(groups,raw,{ids,text,terms}=parse(raw)){
+ const n=terms.length
+ // Two required hits already cover a two-word query.
+ if(!raw||!ids.length&&n&&n<3&&!unicode.test(text))
+  return search(groups,text.replace(/ies\b/g,'y').split(' ').filter(w=>!stop.has(w)).join(' '))
+ const words=terms.map(typed=>({typed,any:[typed]}))
+ const context=ids.length&&wordsOf(text)
+ const overlap=r=>context.filter(w=>has(r,w)).length
+ const some=[],need=Math.max(2,Math.ceil(n*.35))
+ const found=groups.map(g=>{
+  const hits=new Int32Array(g.length),title=[],other=[],part=[],exact=[]
+  some.push(part)
+  for(const w of terms)for(const i of g.terms.get(w)||[])hits[i]++
+  for(const b of ids)for(const i of g.terms.get('#'+b.id)||[])
+   if(!b.congress||g[i].congress===b.congress)hits[i]=-1
+  for(let i=0;i<g.length;i++){
+   if(!hits[i])continue
+   const r=g[i]
+   if(hits[i]<0)exact.push(r)
+   else if(hits[i]===n){
+    const t=tokens(fold(r.row[1]))
+    if(terms.every(w=>t.includes(w)))title.push(r)
+    else other.push(r)
+   }else if(hits[i]>=need)part.push(i)
   }
-  const latencyMs = Math.max(0, Math.round(maxDur));
-  const isFirst = alwaysIfFirstSearch && !firstSearchPerfSent;
-  if (!isFirst && latencyMs < 100) return;
-  if (alwaysIfFirstSearch) firstSearchPerfSent = true;
-  track.send({ event: 'data_perf', surface, route_template: pageRoute.route_template, engine_path: 'static-index', item_id: itemId, latency_ms: latencyMs, bytes: totalBytes, status: 'ok' });
+  const rank=(a,b)=>(a.rank||0)-(b.rank||0)
+  return exact.sort((a,b)=>overlap(b)-overlap(a)).concat(mixed(title.sort(rank)),mixed(other.sort(rank)))
+ })
+ let extra=0
+ if(n>=2&&found.flat().length<10){
+  const size=w=>groups.reduce((a,g)=>a+(w?g.terms.get(w)?.length||0:g.length),0)
+  const total=size()+1,weights=terms.map(w=>1+Math.log(total/(1+size(w))))
+  groups.forEach((g,k)=>{
+   const a=some[k]
+   if(!a.length)return
+   const score=new Float64Array(g.length)
+   terms.forEach((w,j)=>{for(const i of g.terms.get(w)||[])score[i]+=weights[j]})
+   a.sort((x,y)=>score[y]-score[x])
+   extra+=a.length
+   for(const i of a)found[k].push(g[i])
+  })
+ }
+ return {found,words,changed:[],extra,need}
 }
-const joined = {};
-/** The same list each time, so what the search works out about it is kept. */
-const loadAll = (kind, congresses) => {
-  if (kind === 'lawmakers') return load(kind);
-  const key = `${kind} ${congresses}`;
-  joined[key] ??= Promise.all(congresses.map((c) => load(kind, c))).then((lists) => lists.flat()).catch((error) => { delete joined[key]; throw error; });
-  return joined[key];
-};
-const ordinal = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 
-/** The witness that made a hearing match, so the reader sees why it is listed. */
-function because({ row, kind }, words) {
-  if (kind !== 'hearings' || !words.length || mentions(`${row[1]} ${row[2]}`, words, true)) return '';
-  const names = row[5].split(' | ');
-  return names.find((name) => mentions(name, words, true)) ?? names.find((name) => mentions(name, words)) ?? '';
+function detail({row,kind},words){
+ const [,title,d,,,names]=row
+ if(kind!=='hearings'||!words.length||mentions(title+' '+d,words,true))return d
+ const a=names.split(' | ')
+ return a.find(s=>mentions(s,words,true))||a.find(s=>mentions(s,words))||d
 }
-/** The five digits when the text is a ZIP code, with or without the four extra digits. */
-const zipIn = (text) => /^\s*(\d{5})(?:[-\s]?\d{4})?\s*$/.exec(text)?.[1];
-const zipGroups = {};
-/** The districts that a ZIP code reaches, or nothing for one we don't know. */
-const lookUp = (zip) => {
-  const prefix = zip.slice(0, 3);
-  zipGroups[prefix] ??= fetch(`${base}data/zips/${prefix}.json`).then((r) => {
-    if (!r.ok && r.status !== 404) throw httpError(`ZIP codes: ${r.status}`, r.status);
-    return r.ok ? r.json() : {};
-  }).catch((error) => { delete zipGroups[prefix]; throw error; });
-  return zipGroups[prefix].then((group) => group[zip]);
-};
-const correction = (changed) => (changed.length ? `Showing results for ${changed.map(([typed, used]) => `“${used}” instead of “${typed}”`).join(' and ')}. ` : '');
-/** Offers the likelier spelling of a rare word. The search itself keeps the word as typed. */
-const offer = (maybe, address) => (maybe ? ['Did you mean ', el('a', { href: address }, `“${maybe}”`), '? '] : []);
-const KINDS = [['lawmakers', 'lawmaker', 'Lawmakers'], ['bills', 'bill', 'Bills'], ['hearings', 'hearing', 'Hearings and meetings'], ['votes', 'vote', 'Recorded votes']];
+function pager(box,button,size,line,start){
+ let rows,shown,note
+ function more(){
+  box.append(...rows.slice(shown,shown+size).map(line))
+  shown=Math.min(shown+size,rows.length)
+  button.hidden=shown===rows.length
+  note(rows.length,button.hidden?'':' '+count(shown)+' shown.')
+ }
+ click(button,()=>rows?more():start())
+ return (items,notify)=>{
+  rows=items
+  shown=0
+  note=notify
+  box.replaceChildren()
+  more()
+ }
+}
 
-for (const form of document.querySelectorAll('[data-search]')) {
-  const input = form.querySelector('input');
-  const hits = form.parentElement.querySelector('[data-hits]');
-  const scope = form.querySelector('select');
-  const surface = form.dataset.search === 'all' ? 'search' : 'home_search';
-  const searchSession = track ? track.createSearchSession() : null;
-  bindResultClicks(hits, surface, searchSession);
-  const chosen = () => scope?.value ?? form.dataset.congress;
-  const congresses = () => {
-    const named = billNumber(input.value)?.congress;
-    if (named && scope && [...scope.options].some((o) => o.value === named)) return [named];
-    return chosen() === 'all' ? [...scope.options].map((o) => o.value).filter((v) => v !== 'all') : [chosen()];
-  };
-  let turn = 0;
-  const run = async (immediate = false) => {
-    const text = input.value.trim();
-    const mine = ++turn;
-    if (text.length < 2) { searchSession?.clear(); hits.replaceChildren(); return; }
-    const t0 = nowMs();
-    const activeCongresses = congresses();
-    try {
-      const groups = await Promise.all(KINDS.map(([kind]) => loadAll(kind, activeCongresses)));
-      if (mine !== turn) return;
-      const perfKeys = ['lawmakers', ...activeCongresses.flatMap((c) => ['bills', 'hearings', 'votes'].map((k) => `${c}/${k}`))];
-      const scopeLabel = activeCongresses.length > 1 ? 'all' : String(activeCongresses[0] ?? chosen() ?? '');
-      reportColdPerf(perfKeys, surface, scopeLabel, true);
-      const { found, changed, maybe, words } = search(groups, text);
-      const total = found.reduce((n, rows) => n + rows.length, 0);
-      searchSession?.record({
-        surface,
-        route_template: pageRoute.route_template,
-        query: text,
-        result_count: total,
-        latency_ms: nowMs() - t0,
-        engine_path: 'static-index',
-        filters: scopeLabel ? `congress=${scopeLabel}` : '',
-        immediate,
-      });
-      const item = (r) => {
-        const what = r.kind === 'hearings' ? r.row[4] : '';
-        return el('li', {}, el('a', { href: base + r.row[0] }, r.row[1], el('span', {}, [what, day(r.row[3]), because(r, words) || r.row[2]].filter(Boolean).join('. '))));
-      };
-      const query = encodeURIComponent(text);
-      const counted = (rows, i) => `${count(rows.length)} ${rows.length === 1 ? KINDS[i][1] : KINDS[i][0]}`;
-      const all = (rows, i) => {
-        const [kind] = KINDS[i];
-        if (kind === 'lawmakers') return [' ', el('a', { href: `${base}lawmakers/?q=${query}` }, `All ${count(rows.length)} matching lawmakers`)];
-        return activeCongresses.flatMap((c) => {
-          const n = rows.filter((r) => r.congress === c).length;
-          return n ? [' ', el('a', { href: `${base}${kind}/${c}/?q=${query}` }, activeCongresses.length > 1 ? `${ordinal(Number(c))} Congress, ${count(n)}` : `All ${count(n)} matching ${kind}`)] : [];
-        });
-      };
-      const note = el('p', { className: 's after' }, correction(changed), ...offer(maybe, `${base}search/?${new URLSearchParams({ q: maybe, ...(scope ? { in: scope.value } : {}) })}`), total ? `Found ${found.map(counted).filter((_, i) => found[i].length).join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : zipIn(text) ? '' : 'Nothing matches. Try fewer words, or a bill number such as H.R. 1.');
-      if (zipIn(text)) note.append(' ', el('a', { href: `${base}lawmakers/?q=${zipIn(text)}` }, `See who represents ZIP code ${zipIn(text)}`));
-      if (!scope && form.dataset.earlier !== undefined) note.append(' ', el('a', { href: `${base}search/?q=${query}&in=all` }, 'Search earlier Congresses too'));
-      if (scope && !total && !zipIn(text) && scope.value !== 'all') note.append(' ', el('a', { href: `?q=${query}&in=all` }, 'Search every Congress'));
-      if (form.dataset.search === 'all') {
-        hits.replaceChildren(note, ...found.flatMap((rows, i) => (rows.length ? [el('section', {}, el('h2', {}, KINDS[i][2]), el('ul', { className: 'hits' }, ...rows.slice(0, 12).map(item)), ...(rows.length > 12 ? [el('p', { className: 's after' }, 'See the rest:', ...all(rows, i))] : []))] : [])));
-      } else {
-        // A few of each kind, then whatever fills the list.
-        const first = found.flatMap((rows, i) => rows.slice(0, [1, 2, 2, 1][i]));
-        const shown = new Set(first);
-        for (const r of found.flat()) if (shown.size < 6) shown.add(r);
-        const rest = total > shown.size ? [' ', el('a', { href: `${base}search/?q=${query}` }, 'See all results')] : [];
-        note.append(...rest);
-        hits.replaceChildren(...(total ? [el('ul', { className: 'hits', ariaLabel: 'Results' }, ...found.flat().filter((r) => shown.has(r)).map(item)), note] : [note]));
+for(const form of [...all('[data-search]'),...all('[data-list]')]){
+ const {list,congress,earlier}=form.dataset,full=form.dataset.search==='all'
+ const input=$('input',form),scope=$('select',form),box=list?$('[data-rows]'):$('[data-hits]',form.parentElement)
+ const surface=list?list.startsWith('topics/')?'topic_list':list+'_list':full?'search':'home_search'
+ const log=session(box,surface),key=list?'group':'in'
+ const path=full||list?'':base+'search/'
+ let turn=0,words
+ const show=list&&pager(box,$('[data-next]'),50,r=>el('li',{},span(day(r.row[3])),link(base+r.row[0],r.row[1]),span(detail(r,words))))
+ const choices=scope&&options(scope)
+ function sources(q,keys){
+  const named=q.ids.find(b=>b.congress)?.congress||billNumber(q.text)?.congress
+  const c=list?congress:choices?.includes(named)?named:scope?.value||congress
+  const cs=c==='all'?choices.filter(x=>x!=='all'):[c]
+  return {c,cs,data:Promise.all((list?[list]:kinds).map(k=>load(k,cs,keys)))}
+ }
+ async function run(immediate=false){
+  const t=now(),mine=++turn,q=input.value.trim(),v=scope?.value
+  if(!list&&q.length<2){log?.clear();box.replaceChildren();return}
+  const parsed=parse(q),keys=[],p={q,[key]:v}
+  try{
+   const {c,cs,data}=sources(parsed,keys),groups=await data
+   if(mine!==turn)return
+   report(keys,surface,list?keys[0]:c,list)
+   if(list&&v)groups[0]=await once('filter '+v,async()=>index(groups[0].filter(r=>r.row[4]===v)))
+   const result=lookup(groups,q,parsed),{found,extra,maybe}=result
+   words=result.words
+   const total=found.reduce((n,g)=>n+g.length,0)
+   log?.record({surface,route_template,query:q,result_count:total,latency_ms:now()-t,immediate,
+    filters:'congress='+c+(list&&v?'&group='+v:'')})
+   const msg=[correction(result)]
+   if(extra)msg.push(el('strong',{},'Partial matches include at least '+result.need+' of '+words.length+' search words. '))
+   if(maybe)msg.push('Did you mean ',link(path+url({...p,q:maybe}),'“'+maybe+'”'),'? ')
+   const none='Nothing matches. Try fewer words.'
+   if(list){
+    show(found[0],(n,s)=>$('[data-count]').replaceChildren(...msg,n?count(n)+' found.'+s:v||groups[0].length?none:'Nothing is on record yet.'))
+    keep(p)
+    return
+   }
+   const zip=zipIn(q),counts=found.map(({length:n},i)=>n&&count(n)+' '+(n===1?kinds[i].slice(0,-1):kinds[i]))
+   const note=el('p',{className:'s after'},...msg,total?'Found '+counts.filter(Boolean).join(', ')+'.':zip?'':none)
+   if(zip)note.append(' ',link(base+'lawmakers/?q='+zip,'See who represents ZIP code '+zip))
+   if(earlier!==undefined||scope&&!total&&!zip&&v!=='all')note.append(' ',link(path+url({q,in:'all'}),'Search every Congress'))
+   function item(r){
+    const [href,title,,date,type]=r.row
+    return el('li',{},el('a',{href:base+href},title,span([r.kind==='hearings'&&type,day(date),detail(r,words)].filter(Boolean).join('. '),'')))
+   }
+   const hits=rows=>el('ul',{className:'hits',ariaLabel:'Results'},...rows.map(item))
+   if(full){
+    box.replaceChildren(note)
+    found.forEach((g,i)=>{
+     if(!g.length)return
+     const section=el('section',{},el('h2',{},labels[i]),hits(g.slice(0,12)))
+     if(g.length>12){
+      const rest=el('p',{className:'s after'},'See the rest:')
+      for(const c of i?cs:['']){
+       const n=c?g.filter(r=>r.congress===c).length:g.length
+       if(n)rest.append(' ',link(base+kinds[i]+'/'+(c?c+'/':'')+url({q}),(c?ordinal(+c)+' Congress':'Lawmakers')+', '+count(n)))
       }
-      hits.setAttribute('role', 'status');
-    } catch (error) {
-      if (mine === turn) {
-        hits.replaceChildren(el('p', { className: 's after' }, 'Search could not load. Check your connection and try again.'));
-        trackError(surface, 'search_index_load', 'static-index', error, t0);
-      }
-    }
-  };
-  const debounced = soon(() => run(false));
-  input.addEventListener('focus', () => { for (const [kind] of KINDS) loadAll(kind, congresses()).catch(() => {}); }, { once: true });
-  input.addEventListener('input', debounced);
-  if (form.dataset.search === 'all') {
-    const params = new URLSearchParams(location.search);
-    input.value = params.get('q') ?? '';
-    if (scope && [...scope.options].some((o) => o.value === params.get('in'))) scope.value = params.get('in');
-    const keep = () => {
-      debounced.cancel();
-      history.replaceState(null, '', `?${new URLSearchParams({ q: input.value.trim(), ...(scope ? { in: scope.value } : {}) })}`);
-      run(true);
-    };
-    form.addEventListener('submit', (event) => { event.preventDefault(); keep(); });
-    scope?.addEventListener('change', keep);
-    run(input.value.trim().length >= 2);
-  } else {
-    form.addEventListener('submit', () => { debounced.cancel(); searchSession?.flush(); });
+      section.append(rest)
+     }
+     box.append(section)
+    })
+   }else{
+    const rows=found.flat(),top=new Set(found.flatMap((g,i)=>g.slice(0,[1,2,2,1][i])))
+    for(const r of rows){if(top.size===6)break;top.add(r)}
+    if(total>6)note.append(' ',link(path+url({q}),'See all results'))
+    box.replaceChildren(...(total?[hits(rows.filter(r=>top.has(r)))]:[]),note)
+   }
+   box.setAttribute('role','status')
+  }catch(e){
+   if(mine!==turn)return
+   ;(list?$('[data-count]'):box).textContent=list?'The full list could not load. The newest records are shown.':'Search could not load. Check your connection and try again.'
+   failed(surface,list?'list_index_load':'search_index_load',e,t,list&&keys[0])
   }
-}
-
-for (const form of document.querySelectorAll('[data-list]')) {
-  const [input, select] = [form.querySelector('input'), form.querySelector('select')];
-  const [note, list, next] = ['[data-count]', '[data-rows]', '[data-next]'].map((s) => document.querySelector(s));
-  const listKind = form.dataset.list;
-  const surface = listKind.startsWith('topics/') ? 'topic_list' : `${listKind}_list`;
-  const searchSession = track ? track.createSearchSession() : null;
-  bindResultClicks(list, surface, searchSession);
-  const params = new URLSearchParams(location.search);
-  input.value = params.get('q') ?? '';
-  if ([...select.options].some((o) => o.value === params.get('group'))) select.value = params.get('group');
-  let [found, shown, words, fixed, maybe, none] = [[], 0, [], '', '', false];
-  const more = () => {
-    list.append(...found.slice(shown, shown + 50).map((r) => el('li', {}, el('span', { className: 's' }, day(r.row[3])), el('a', { href: base + r.row[0] }, r.row[1]), el('span', { className: 's' }, because(r, words) || r.row[2]))));
-    shown = Math.min(shown + 50, found.length);
-    next.hidden = shown >= found.length;
-    note.replaceChildren(fixed, ...offer(maybe, `?${new URLSearchParams({ q: maybe, group: select.value })}`), found.length ? `${count(found.length)} found.${shown < found.length ? ` ${count(shown)} shown.` : ''}` : none ? 'Nothing is on record yet.' : 'Nothing matches. Try fewer words or another choice.');
-  };
-  let turn = 0;
-  const run = async (immediate = false) => {
-    const mine = ++turn;
-    const text = input.value.trim();
-    const t0 = nowMs();
-    try {
-      const rows = await load(listKind, form.dataset.congress);
-      if (mine !== turn) return;
-      const key = `${form.dataset.congress}/${listKind}`;
-      reportColdPerf([key], surface, key, false);
-      none = !rows.length;
-      const result = search([rows], text);
-      found = result.found[0].filter((r) => !select.value || r.row[4] === select.value);
-      [words, fixed, maybe] = [result.words, correction(result.changed), result.maybe];
-      shown = 0;
-      list.replaceChildren();
-      more();
-      if (text.length >= 2) {
-        const filters = select.value ? `congress=${form.dataset.congress}&group=${select.value}` : `congress=${form.dataset.congress}`;
-        searchSession?.record({
-          surface,
-          route_template: pageRoute.route_template,
-          query: text,
-          result_count: found.length,
-          latency_ms: nowMs() - t0,
-          engine_path: 'static-index',
-          filters,
-          immediate,
-        });
-      } else {
-        searchSession?.clear();
-      }
-      const now = new URLSearchParams([['q', text], ['group', select.value]].filter(([, v]) => v));
-      history.replaceState(null, '', now.size ? `?${now}` : location.pathname);
-    } catch (error) {
-      if (mine === turn) {
-        note.textContent = 'The full list could not load. The newest records are shown.';
-        trackError(surface, 'list_index_load', 'static-index', error, t0, `${form.dataset.congress}/${listKind}`);
-      }
-    }
-  };
-  const debounced = soon(() => run(false));
-  form.addEventListener('submit', (event) => { event.preventDefault(); debounced.cancel(); run(true); });
-  input.addEventListener('input', debounced);
-  select.addEventListener('change', () => { debounced.cancel(); run(true); });
-  next.addEventListener('click', more);
-  run(input.value.trim().length >= 2);
-}
-
-// Changing Congress keeps what the reader was looking for.
-for (const link of document.querySelectorAll('.congs a')) link.addEventListener('click', () => { link.search = location.search; });
-
-for (const picker of document.querySelectorAll('[data-picker]')) {
-  const buttons = [...picker.querySelectorAll('[data-pick]')];
-  picker.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-pick]');
-    if (!button) return;
-    for (const b of buttons) b.setAttribute('aria-pressed', String(b === button));
-    for (const panel of picker.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== button.dataset.pick;
-    // On a phone the panel sits below the list, out of sight.
-    if (matchMedia('(max-width: 820px)').matches) picker.querySelector('.pb').scrollIntoView({ block: 'start' });
-  });
-}
-
-for (const group of document.querySelectorAll('[data-filter]')) {
-  const table = document.getElementById(group.dataset.filter);
-  const more = document.querySelector(`[data-more="${table.id}"]`);
-  const rows = [...table.tBodies[0].rows];
-  const buttons = [...group.querySelectorAll('button')];
-  const size = Number(table.dataset.page);
-  const find = document.querySelector(`[data-find="${table.id}"]`);
-  const texts = find && rows.map((row) => record(row.cells[2].textContent, row.textContent, { row }));
-  let wanted = rows;
-  const matching = (kind) => wanted.filter((r) => kind === 'All' || r.dataset.kind.split(' ').includes(kind));
-  let [kind, limit] = ['All', size];
-  const draw = () => {
-    const found = matching(kind);
-    const visible = new Set(found.slice(0, limit));
-    for (const row of rows) row.hidden = !visible.has(row);
-    for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.show === kind));
-    more.hidden = found.length <= limit;
-  };
-  const counts = buttons.map((b) => b.appendChild(document.createTextNode('')));
-  const tally = () => buttons.forEach((b, i) => { counts[i].data = ` ${count(matching(b.dataset.show).length)}`; });
-  tally();
-  group.addEventListener('click', (event) => {
-    const button = event.target.closest('button');
-    if (button) { kind = button.dataset.show; limit = size; draw(); }
-  });
-  if (find) {
-    const note = document.querySelector('[data-found]');
-    const seek = () => {
-      const text = find.value.trim();
-      const { found: [hits], changed } = search([texts], text);
-      wanted = hits.map((r) => r.row);
-      limit = size;
-      note.textContent = text ? `${correction(changed)}${hits.length ? `${count(hits.length)} found.` : 'Nothing matches. Try fewer words.'}` : '';
-      history.replaceState(null, '', text ? `?q=${encodeURIComponent(text)}` : location.pathname + location.hash);
-      tally();
-      draw();
-    };
-    find.form.addEventListener('submit', (event) => event.preventDefault());
-    find.addEventListener('input', soon(seek));
-    find.value = new URLSearchParams(location.search).get('q') ?? '';
-    if (find.value) seek();
-    // A link to one vote opens it, even when it is far down the list.
-    const target = location.hash && document.getElementById(location.hash.slice(1));
-    if (target && rows.includes(target)) limit = Math.max(limit, rows.indexOf(target) + 1);
-    if (target) requestAnimationFrame(() => target.scrollIntoView({ block: 'center' }));
+ }
+ const later=soon(run)
+ on(input,'input',later)
+ if(!list)on(input,'focus',()=>sources(parse(input.value),[]).data.catch(()=>{}),{once:true})
+ if(list||full){
+  input.value=params.get('q')||''
+  choose(scope,list?params.get('group'):params.get('in')??params.get('congress'))
+  const go=()=>{
+   later.cancel()
+   if(full)keep({q:input.value.trim(),in:scope?.value})
+   run(true)
   }
-  more.addEventListener('click', () => { limit += size; draw(); });
-  draw();
+  submit(form,go)
+  on(scope,'change',go)
+  run(true)
+ }else on(form,'submit',()=>{later.cancel();log?.flush()})
 }
 
-// Finds a lawmaker by ZIP code, name, place or chamber. A link from the home page can bring the ZIP code.
-const finder = document.querySelector('[data-lawmakers]');
-if (finder) {
-  const [input, state, chamber] = ['find', 'state', 'chamber'].map((id) => document.getElementById(id));
-  const note = document.querySelector('[data-count]');
-  const people = [...document.querySelectorAll('[data-people] li')];
-  const gone = document.querySelector('.gone');
-  const names = people.map((li) => record(li.querySelector('a').textContent, `${li.textContent} ${li.dataset.also ?? ''}`, { li }));
-  const all = note.textContent;
-  const everyone = document.querySelector('[data-everyone]');
-  // The answer to a ZIP code says whether it is split.
-  const maybeSplit = document.querySelector('[data-split]');
-  const placeNames = Object.fromEntries([...state.options].map((o) => [o.value, o.textContent.replace(/^(?=District|Northern|U\.S\.)/, 'the ')]));
-  let open = false;
-  let turn = 0;
-  const params = new URLSearchParams(location.search);
-  if ([...state.options].some((o) => o.value === params.get('state'))) state.value = params.get('state');
-  input.value = params.get('q') ?? '';
-  const show = (wanted) => {
-    for (const li of people) li.hidden = !(wanted(li) && (!state.value || li.dataset.place === state.value) && (!chamber.value || li.dataset.chamber === chamber.value));
-    return people.filter((li) => !li.hidden);
-  };
-  const serving = people.filter((li) => !gone?.contains(li));
-  let moved = false;
-
-  const seat = ([place, district]) => (district ? `${placeNames[place]}’s ${ordinal(district)} District` : placeNames[place]);
-  const holds = (li, [place, district]) => li.dataset.chamber === 'House' && li.dataset.place === place && (district === 0 || li.dataset.district === String(district));
-  const list = (items) => items.join(', ').replace(/, ([^,]*)$/, ' and $1');
-  const house = (text) => el('a', { href: finder.dataset.house }, text);
-  let lastLookupKey = '';
-  const emitLookup = (itemId, enginePath, resultCount, latencyMs, status = 'ok') => {
-    if (!track || !itemId) return;
-    const filters = chamber.value ? `chamber=${chamber.value.toLowerCase()}` : '';
-    const key = `${enginePath}\0${itemId}\0${filters}`;
-    if (key === lastLookupKey) return;
-    lastLookupKey = key;
-    track.send({
-      event: 'action',
-      surface: 'lawmakers',
-      route_template: pageRoute.route_template,
-      action_name: 'lawmaker_lookup',
-      engine_path: enginePath,
-      item_id: itemId,
-      result_count: resultCount,
-      status,
-      latency_ms: Math.max(0, Math.round(latencyMs)),
-      ...(filters ? { filters } : {}),
-    });
-  };
-  const drawZip = async (zip) => {
-    const mine = ++turn;
-    const t0 = nowMs();
-    let found;
-    try { found = await lookUp(zip); } catch (error) {
-      if (mine === turn) {
-        show(() => false);
-        note.textContent = 'The ZIP code list could not load. Check your connection and try again, or choose your state.';
-        trackError('lawmakers', 'zip_load', 'zip-lookup', error, t0, `zip:${zip.slice(0, 3)}xx`);
-      }
-      return;
-    }
-    if (mine !== turn) return;
-    maybeSplit.hidden = Boolean(found);
-    everyone.hidden = true;
-    if (gone) gone.hidden = true;
-    const parts = (found?.now ?? []).filter(([place]) => placeNames[place]);
-    const speaksFor = (li) => serving.includes(li) && parts.some((part) => (li.dataset.chamber === 'Senate' ? li.dataset.place === part[0] : holds(li, part)));
-    const matched = show(speaksFor);
-    emitLookup(`zip:${zip.slice(0, 3)}xx`, 'zip-lookup', matched.length, nowMs() - t0, matched.length ? 'ok' : 'zero');
-    // The representative of the largest part comes first, after the senators.
-    serving[0]?.parentElement.prepend(...serving.filter((li) => speaksFor(li) && li.dataset.chamber === 'Senate'), ...parts.flatMap((part) => serving.filter((li) => holds(li, part))));
-    moved = true;
-    if (!parts.length) {
-      note.replaceChildren(found ? `ZIP code ${zip} is outside the places that send someone to Congress.` : `We don’t have ZIP code ${zip}. Check the number, or choose your state.`);
-      return;
-    }
-    const [[place, district]] = parts;
-    const say = [`ZIP code ${zip} `];
-    if (district === null) say.push(`is in ${placeNames[place]}, but we can’t tell which district it’s in. That’s common when it has only post office boxes. To find your representative, `, house('look up your street address'), '.');
-    else if (parts.length === 1) say.push(district ? `is in ${seat(parts[0])}.` : `is in ${placeNames[place]}, which has one seat in the House.`);
-    else if (parts.slice(1).every((part) => part[2] < 1)) say.push(`is almost all in ${seat(parts[0])}. Less than 1% is in ${list(parts.slice(1).map(seat))}. If you’re near the edge, `, house('look up your street address'), '.');
-    else say.push(`is split. ${list(parts.map((part) => `${part[2] < 1 ? 'less than 1%' : `about ${Math.min(part[2], 99)}%`} is in ${seat(part)}`)).replace(/^./, (c) => c.toUpperCase())}. To see which is yours, `, house('look up your street address'), '.');
-    const empty = parts.filter((part) => part[1] !== null && !serving.some((li) => holds(li, part)));
-    if (empty.length) say.push(` We have nobody listed for ${list(empty.map(seat))}. The seat is empty, or its new holder isn’t in our records yet.`);
-    if (found.next) say.push(` New district lines take effect in January ${finder.dataset.next}, when ${found.next.length > 1 ? 'the largest part of this ZIP code' : 'this ZIP code'} will be in ${seat(found.next[0])}.`);
-    note.replaceChildren(...say);
-  };
-
-  const draw = () => {
-    const text = input.value.trim();
-    if (zipIn(text)) { state.value = ''; drawZip(zipIn(text)); return 0; }
-    turn += 1;
-    maybeSplit.hidden = false;
-    if (moved) serving[0].parentElement.append(...serving);
-    moved = false;
-    const half = /^\d{1,4}$/.test(text);
-    const { found: [named], changed, words } = search([names], half ? '' : text);
-    const wanted = new Set(named.map((r) => r.li));
-    const left = show((li) => wanted.has(li));
-    const former = left.filter((li) => gone?.contains(li)).length;
-    const filtered = words.length || state.value || chamber.value;
-    // Hundreds of names are a long way to scroll, so the full list opens on request.
-    everyone.hidden = Boolean(filtered) || open;
-    if (!everyone.hidden) for (const li of left.slice(50)) li.hidden = true;
-    if (gone) gone.hidden = !former || !everyone.hidden;
-    if (!state.value) lastLookupKey = '';
-    note.textContent = half ? 'Type all five digits of the ZIP code.' : correction(changed) + (!filtered ? all : left.length ? `${count(left.length - former)} in office${former ? `, and ${count(former)} no longer in Congress` : ''}.` : 'Nobody matches. Try a last name alone, or another place.');
-    return left.length;
-  };
-  const change = (event) => {
-    // Choosing a state replaces the ZIP code.
-    if (event.target === state && zipIn(input.value)) input.value = '';
-    const leftCount = draw();
-    if ((event.target === state || event.target === chamber) && state.value && !zipIn(input.value.trim())) {
-      emitLookup(state.value, 'static-index', leftCount, 0, leftCount ? 'ok' : 'zero');
-    }
-    const now = new URLSearchParams([['q', input.value.trim()], ['state', state.value]].filter(([, v]) => v));
-    history.replaceState(null, '', now.size ? `?${now}` : location.pathname);
-  };
-  everyone.addEventListener('click', () => { open = true; draw(); });
-  finder.hidden = false;
-  finder.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const text = input.value.trim();
-    const zip = zipIn(text);
-    if (zip) {
-      const filters = chamber.value ? `chamber=${chamber.value.toLowerCase()}` : '';
-      if (lastLookupKey !== `zip-lookup\0zip:${zip.slice(0, 3)}xx\0${filters}`) draw();
-      return;
-    }
-    if (state.value) {
-      const leftCount = people.filter((li) => !li.hidden).length;
-      emitLookup(state.value, 'static-index', leftCount, 0, leftCount ? 'ok' : 'zero');
-    }
-  });
-  finder.addEventListener('input', change);
-  const initialCount = draw();
-  if (state.value && !zipIn(input.value.trim())) {
-    emitLookup(state.value, 'static-index', initialCount, 0, initialCount ? 'ok' : 'zero');
+for(const a of all('.congs a'))click(a,()=>a.search=location.search)
+function buttons(box,key,fn){
+ const sel='[data-'+key+']'
+ click(box,e=>{
+  const b=e.target.closest(sel)
+  if(b)fn(b.dataset[key])
+ })
+ return v=>all(sel,box).forEach(b=>b.setAttribute('aria-pressed',String(v===b.dataset[key])))
+}
+for(const box of all('[data-picker]')){
+ const press=buttons(box,'pick',v=>{
+  press(v)
+  for(const p of all('[data-panel]',box))p.hidden=p.dataset.panel!==v
+  if(matchMedia('(max-width: 820px)').matches)$('.pb',box).scrollIntoView({block:'start'})
+ })
+}
+for(const box of all('[data-filter]')){
+ const table=id(box.dataset.filter),more=$('[data-more="'+table.id+'"]'),size=+table.dataset.page
+ const rows=[...table.tBodies[0].rows],input=$('[data-find="'+table.id+'"]')
+ const texts=input&&rows.map(r=>entry(r.cells[2].textContent,r.textContent,{r}))
+ let wanted=rows,kind='All',limit=size
+ const press=buttons(box,'show',v=>{kind=v;limit=size;draw()})
+ const counts=all('button',box).map(b=>[b.dataset.show,b.appendChild(document.createTextNode(''))])
+ const match=k=>wanted.filter(r=>k==='All'||r.dataset.kind.split(' ').includes(k))
+ function draw(){
+  const found=match(kind),visible=new Set(found.slice(0,limit))
+  for(const r of rows)r.hidden=!visible.has(r)
+  press(kind)
+  more.hidden=found.length<=limit
+ }
+ function seek(){
+  const q=input.value.trim(),r=search([texts],q)
+  wanted=r.found[0].map(x=>x.r)
+  limit=size
+  $('[data-found]').textContent=q?correction(r)+(wanted.length?count(wanted.length)+' found.':'Nothing matches. Try fewer words.'):''
+  history.replaceState(null,'',q?url({q}):location.pathname+location.hash)
+  tally()
+  draw()
+ }
+ function tally(){for(const [k,t] of counts)t.data=' '+count(match(k).length)}
+ if(input){
+  submit(input.form)
+  on(input,'input',soon(seek))
+  input.value=params.get('q')||''
+  if(input.value)seek()
+  const target=location.hash&&id(location.hash.slice(1))
+  if(target){
+   limit=Math.max(limit,rows.indexOf(target)+1)
+   requestAnimationFrame(()=>target.scrollIntoView({block:'center'}))
   }
+ }
+ click(more,()=>{limit+=size;draw()})
+ tally()
+ draw()
 }
 
-// A lawmaker's full voting record. The page holds one letter per vote, and the votes themselves load once asked for.
-const ballots = document.querySelector('[data-ballots]');
-if (ballots) {
-  const cast = JSON.parse(document.getElementById('ballots').textContent);
-  const [body, older, found] = ['[data-cast]', '[data-older]', '[data-found]'].map((s) => document.querySelector(s));
-  const congress = ballots.querySelector('select');
-  const what = ballots.querySelector('input');
-  const buttons = [...ballots.querySelectorAll('[data-show]')];
-  const WORD = { Y: ['sq y', 'Yes'], N: ['sq', 'No'], G: ['sq y', 'Guilty'], Q: ['sq', 'Not guilty'], P: ['sq a', 'Present'], M: ['sq a', 'Did not vote'], O: ['sq a', 'Other'] };
-  const files = {};
-  const votesOf = (c) => files[c] ??= Promise.all(Object.entries(cast[c]).map(async ([chamber, letters]) => {
-    const response = await fetch(`${base}data/${c}/${chamber.toLowerCase()}-votes.json`);
-    if (!response.ok) throw httpError(`votes: ${response.status}`, response.status);
-    return (await response.json()).flatMap((vote, i) => ((letters[i] ?? ' ') === ' ' ? [] : [record(vote[1], `${vote[3]} ${vote[9] ?? ''}`, { vote, letter: letters[i], congress: String(c), number: vote[2].split('/')[2] })]));
-  })).then((parts) => parts.flat().sort((a, b) => b.vote[0].localeCompare(a.vote[0]))).catch((error) => { delete files[c]; throw error; });
-  const SHOW = {
-    bills: ({ vote }) => vote[8] === 1, all: () => true, missed: ({ letter }) => letter === 'M',
-    split: ({ letter }) => letter !== letter.toUpperCase(),
-  };
-  const line = ({ vote: [date, title, path, question, result, yes, no, url], letter }) => {
-    const [className, word] = WORD[letter.toUpperCase()];
-    return el('tr', {},
-      el('td', { className: 'nw' }, day(date)),
-      el('td', {}, path ? el('a', { className: 't', href: base + path }, title) : el('span', { className: 't' }, title), ...(question ? [el('span', { className: 's ask' }, question)] : [])),
-      el('td', {}, el('span', { className: 'nw' }, el('i', { className }), word), ...(SHOW.split({ letter }) ? [el('span', { className: 's ask' }, 'Against most of the party')] : [])),
-      el('td', {}, el('span', { className: 'nw' }, `${result}, ${count(yes)} to ${count(no)}`), ' ', ...(isWebUrl(url) ? [el('a', { className: 's', href: url }, 'Vote record')] : [])));
-  };
-  let [kind, rows, shown, turn] = [ballots.dataset.ballots, [], 0, 0];
-  let note = '';
-  const more = () => {
-    body.append(...rows.slice(shown, shown + 25).map(line));
-    shown = Math.min(shown + 25, rows.length);
-    older.hidden = shown >= rows.length;
-    found.textContent = `${note}${rows.length ? `${count(rows.length)} ${rows.length === 1 ? 'vote' : 'votes'}.${shown < rows.length ? ` ${count(shown)} shown.` : ''}`
-      : what.value.trim() ? `${kind === 'all' ? `No recorded vote matches that. Many bills pass without one. Try a bill’s name or number${congress ? ', or another Congress' : ''}.` : 'Nothing under this filter matches. Try “Every vote”.'}` : 'No votes like that on record.'}`;
-  };
-  const draw = async () => {
-    const mine = ++turn;
-    const t0 = nowMs();
-    for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.show === kind));
-    found.textContent = 'Loading the votes.';
-    try {
-      const votes = await votesOf(congress?.value ?? Object.keys(cast)[0]);
-      if (mine !== turn) return;
-      const text = what.value.trim();
-      const result = text ? search([votes], text) : { found: [votes], changed: [] };
-      note = result.changed.map(([typed, used]) => `Showing “${used}” for “${typed}”. `).join('');
-      // The newest first, like the rest of the record.
-      [rows, shown] = [result.found[0].filter(SHOW[kind]).sort((a, b) => b.vote[0].localeCompare(a.vote[0])), 0];
-      body.replaceChildren();
-      more();
-    } catch (error) {
-      if (mine === turn) {
-        found.textContent = 'The full record could not load. Check your connection and choose again.';
-        trackError('lawmaker', 'ballots_load', 'static-index', error, t0, pageRoute.item_id);
-      }
-    }
-  };
-  const later = soon(draw);
-  ballots.hidden = false;
-  ballots.addEventListener('click', (event) => { const b = event.target.closest('[data-show]'); if (b) { later.cancel(); kind = b.dataset.show; draw(); } });
-  congress?.addEventListener('change', () => { later.cancel(); draw(); });
-  // Someone looking for a bill wants any vote on it, not only the one that passed it.
-  what.addEventListener('input', () => { if (what.value.trim() && kind === 'bills') kind = 'all'; later(); });
-  // The page opens on the newest few, before anything has loaded.
-  older.hidden = false;
-  older.addEventListener('click', () => (turn ? more() : draw()));
+// A ZIP can span districts.
+const finder=$('[data-lawmakers]')
+if(finder){
+ const input=id('find'),state=id('state'),chamber=id('chamber')
+ const note=$('[data-count]'),intro=note.textContent,more=$('[data-everyone]'),split=$('[data-split]'),gone=$('.gone')
+ const people=all('[data-people] li'),serving=people.filter(p=>!gone?.contains(p))
+ const names=people.map(p=>entry($('a',p).textContent,p.textContent+' '+(p.dataset.also||''),{p}))
+ const places=Object.fromEntries([...state.options].map(o=>[o.value,o.textContent.replace(/^(?=District|Northern|U\.S\.)/,'the ')]))
+ const seat=([s,d])=>(places[s]||s)+(d?'’s '+ordinal(d)+' District':'')
+ const holds=(p,[s,d])=>p.dataset.chamber==='House'&&p.dataset.place===s&&p.dataset.district===String(d)
+ const house=()=>link(finder.dataset.house,'look up your street address')
+ let open=false,moved=false,turn=0,last=''
+ function emit(item_id,result_count,t){
+  const filters=chamber.value&&'chamber='+chamber.value.toLowerCase()
+  if(last===item_id+filters)return
+  last=item_id+filters
+  send('action',{surface:'lawmakers',action_name:'lawmaker_lookup',item_id,result_count,filters,
+   status:result_count?'ok':'zero',engine_path:item_id.startsWith('zip:')?'zip-lookup':engine_path,latency_ms:now()-t})
+ }
+ function show(rows){
+  const set=new Set(rows)
+  return people.filter(p=>{
+   const {place,chamber:c}=p.dataset
+   return !(p.hidden=!set.has(p)||!!state.value&&place!==state.value||!!chamber.value&&c!==chamber.value)
+  })
+ }
+ async function lookupZip(zip,t,mine){
+  state.value=''
+  const prefix=zip.slice(0,3),key='zips/'+prefix,item='zip:'+prefix+'xx'
+  let data
+  try{data=(await once(key,()=>json(key)))[zip]}catch(e){
+   if(turn===mine){
+    show([])
+    note.textContent='The ZIP code list could not load. Try again or choose your state.'
+    failed('lawmakers','zip_load',e,t,item,'zip-lookup')
+   }
+   return
+  }
+  if(turn!==mine)return
+  split.hidden=!!data
+  more.hidden=true
+  if(gone)gone.hidden=true
+  const parts=data?.now||[]
+  const senators=serving.filter(p=>p.dataset.chamber==='Senate'&&parts.some(([s])=>s===p.dataset.place))
+  const reps=parts.flatMap(part=>serving.filter(p=>holds(p,part)))
+  const left=show([...senators,...reps])
+  emit(item,left.length,t)
+  if(!data){
+   note.replaceChildren('ZIP code '+zip+' is outside the places that send someone to Congress.')
+   return
+  }
+  serving[0]?.parentElement.prepend(...senators,...reps)
+  moved=true
+  const [part]=parts
+  note.replaceChildren('ZIP code '+zip)
+  if(part[1]===null)note.append(' is in '+seat(part)+'. To find your district, ',house(),'.')
+  else if(parts.length===1)note.append(' is in '+seat(part)+'.')
+  else note.append(' is split between '+parts.map(seat).join(', ').replace(/, ([^,]*)$/,' and $1')+'. To find yours, ',house(),'.')
+  const vacant=parts.filter(p=>p[1]!==null&&!reps.some(r=>holds(r,p)))
+  if(vacant.length)note.append(' No one is listed for '+vacant.map(seat).join(', ')+'.')
+  if(data.next)note.append(' District lines change in January '+finder.dataset.next+'.')
+ }
+ function draw(){
+  const t=now(),mine=++turn,q=input.value.trim(),zip=zipIn(q)
+  if(zip)return lookupZip(zip,t,mine)
+  split.hidden=false
+  if(moved)serving[0]?.parentElement.append(...serving)
+  moved=false
+  const half=/^\d{1,4}$/.test(q),result=search([names],half?'':q)
+  const rows=show(result.found[0].map(x=>x.p)),n=rows.length,f=rows.filter(p=>gone?.contains(p)).length
+  const filtered=result.words.length||state.value||chamber.value
+  more.hidden=!!filtered||open
+  if(!more.hidden)for(const p of rows.slice(50))p.hidden=true
+  if(gone)gone.hidden=!f||!more.hidden
+  note.textContent=half?'Type all five digits of the ZIP code.':correction(result)+(!filtered?intro:n?
+   count(n-f)+' in office'+(f?', and '+count(f)+' no longer in Congress':'')+'.':'Nobody matches. Try a last name or another place.')
+  if(state.value)emit(state.value,n,t)
+  else last=''
+ }
+ choose(state,params.get('state'))
+ input.value=params.get('q')||''
+ click(more,()=>{open=true;draw()})
+ finder.hidden=false
+ submit(finder,draw)
+ on(finder,'input',e=>{
+  if(e.target===state&&zipIn(input.value))input.value=''
+  draw()
+  keep({q:input.value.trim(),state:state.value})
+ })
+ draw()
+}
+
+// Lowercase votes oppose the party majority.
+const box=$('[data-ballots]')
+if(box){
+ const cast=JSON.parse(id('ballots').textContent)
+ const input=$('input',box),scope=$('select',box),note=$('[data-found]'),older=$('[data-older]')
+ const word={Y:'Yes',N:'No',G:'Guilty',Q:'Not guilty',P:'Present',M:'Did not vote',O:'Other'}
+ const split=l=>l!==l.toUpperCase()
+ const ask=s=>s?span(s,'s ask'):''
+ const td=(...kids)=>el('td',{},...kids)
+ const show=pager($('[data-cast]'),older,25,({vote,letter})=>{
+  const [date,title,path,q,result,yes,no,u]=vote,l=letter.toUpperCase()
+  const icon=el('i',{className:'sq'+('YG'.includes(l)?' y':l==='P'?' a':'')})
+  return el('tr',{},el('td',{className:'nw'},day(date)),td(path?link(base+path,title,'t'):span(title,'t'),ask(q)),
+   td(el('span',{className:'nw'},icon,word[l]),ask(split(letter)&&'Against most of the party')),
+   td(span(result+', '+count(yes)+' to '+count(no),'nw'),' ',typeof u==='string'&&/^https?:\/\/[^\s\u0000-\u001f\u007f]+$/i.test(u)?link(u,'Vote record','s'):''))
+ },draw)
+ let kind=box.dataset.ballots,turn=0
+ const latest=(a,b)=>b.vote[0].localeCompare(a.vote[0])
+ async function draw(){
+  const t=now(),mine=++turn,c=scope?.value||Object.keys(cast)[0]
+  press(kind)
+  note.textContent='Loading the votes.'
+  try{
+   const rows=await once(c,()=>Promise.all(Object.entries(cast[c]).map(async([ch,letters])=>{
+    const votes=await json(c+'/'+ch.toLowerCase()+'-votes')
+    return votes.flatMap((vote,i)=>letters[i]?.trim()?[entry(vote[1],vote[3]+' '+(vote[9]||''),
+     {vote,letter:letters[i],congress:c,number:vote[2].split('/')[2]})]:[])
+   })).then(a=>a.flat().sort(latest)))
+   if(turn!==mine)return
+   const q=input.value.trim(),result=search([rows],q)
+   show(result.found[0].filter(({letter:l,vote:v})=>kind==='all'||(kind==='split'?split(l):kind==='missed'?l==='M':v[8])).sort(latest),
+    (n,s)=>note.textContent=correction(result)+(n?count(n)+(n===1?' vote.':' votes.')+s:
+     !q?'No votes like that on record.':kind==='all'?'No recorded vote matches that. Try a bill’s name or number.':'Nothing under this filter matches. Try “Every vote”.'))
+  }catch(e){
+   if(turn!==mine)return
+   note.textContent='The full record could not load. Check your connection and try again.'
+   failed('lawmaker','ballots_load',e,t,route.item_id)
+  }
+ }
+ const later=soon(draw)
+ const press=buttons(box,'show',v=>{later.cancel();kind=v;draw()})
+ on(scope,'change',()=>{later.cancel();draw()})
+ on(input,'input',()=>{if(input.value.trim()&&kind==='bills')kind='all';later()})
+ box.hidden=older.hidden=false
 }
