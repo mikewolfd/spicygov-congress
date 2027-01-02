@@ -23,8 +23,12 @@ export function gaps(h: Hearing): string[] {
   return say.filter(([part]) => !linked[part] && (part === 'recording' || !onFile(h, part))).map(([, text]) => text);
 }
 
+const MAX_HEARING_BILLS = 20;
+const MAX_HEARING_DOCS = 24;
+
 function billRow(site: Site, view: View, h: Hearing): Html {
   const linked = h.billIds.map((id) => view.bills.get(id)).filter((b) => b !== undefined);
+  const shown = linked.slice(0, MAX_HEARING_BILLS);
   const carried = (b: Bill): Html | false => {
     const by = carriedBy(view, b);
     // When it moved after the meeting, the section below tells the story.
@@ -34,7 +38,7 @@ function billRow(site: Site, view: View, h: Hearing): Html {
     const name = nameThen(b, { date: h.date });
     return name === b.title ? '' : `Then called “${name}”. `;
   };
-  return folded(linked, 6, `Show all ${linked.length} bills`, (items) => html`<ul class="plain">${items.map((b) => html`<li><a href="${site.base}${billPath(b)}">${b.title}, <span class="nw">${billLabel(b)}</span></a>. ${then(b)}${view.standings.get(b.id)!.label}.${carried(b)}</li>`)}</ul>`);
+  return html`${folded(shown, 6, linked.length > shown.length ? `Show ${shown.length - 6} more bills` : `Show all ${linked.length} bills`, (items) => html`<ul class="plain">${items.map((b) => html`<li><a href="${site.base}${billPath(b)}">${b.title}, <span class="nw">${billLabel(b)}</span></a>. ${then(b)}${view.standings.get(b.id)!.label}.${carried(b)}</li>`)}</ul>`)}${linked.length > shown.length && html`<p class="s">Showing ${shown.length} of ${linked.length.toLocaleString('en-US')} bills listed.</p>`}`;
 }
 
 export function hearingPage(site: Site, view: View, h: Hearing): string {
@@ -77,9 +81,8 @@ export function hearingPage(site: Site, view: View, h: Hearing): string {
     return html`${parts.map((p, i) => html`${i > 0 && (i === parts.length - 1 ? ' and ' : ', ')}${p}`)} ${guests.length === 1 ? 'is' : 'are'} on the committee’s list.`;
   };
 
-  const body = html`<div class="k ph w">${crumb(site, 'Hearings', listPath(site, 'hearings'), shortDate(h.date))}
-<p class="num">${committeeLinks}</p><h1>${h.title}</h1>
-${rows(
+  const shownDocs = otherDocs.slice(0, MAX_HEARING_DOCS);
+  const body = html`<div class="k ph w">${crumb(site, 'Hearings', listPath(site, 'hearings'), shortDate(h.date))}<p class="num">${committeeLinks}</p><h1>${h.title}</h1>${rows(
     calledOff && ['Status', `Listed as ${h.status.toLowerCase()}.`],
     ahead && ['Status', `Set for a day after our newest records, which are from ${longDate(view.records.asOf)}.`],
     !isHearing(h) && /markup|briefing|business/i.test(h.type) && [calledOff || ahead ? 'Kind of meeting' : 'What it was', /markup/i.test(h.type) ? 'A markup, where a committee debates, changes and votes on bills.' : /briefing/i.test(h.type) ? 'A briefing, where a committee is told about a subject.'
@@ -87,19 +90,9 @@ ${rows(
     (h.witnesses.length > 0 || (isHearing(h) && !calledOff && !ahead)) && ['Witnesses', h.witnesses.length ? listed() : 'No witnesses are on record.'],
     known.length > 0 && [known.length === 1 ? 'Bill listed' : 'Bills listed', billRow(site, view, h)],
     [calledOff ? 'Was set for' : 'When and where', `${longDate(h.date)}${place ? `, ${place}` : ''}`],
-  )}
-<p class="acts">${watch[0] ? out(watch[0].url, 'Watch the recording', 'btn') : ''}${(!calledOff || known.length > 0 || h.witnesses.length > 0) && askButton(site, isHearing(h) ? 'hearing' : 'meeting')}${out(official, 'Official record')}</p></div>
-<div class="rule"><div class="k pg"><div>
-${tallies.length > 0 && html`<section><h2>How the committee voted</h2><p class="lead">In the committee’s own words. Each links to the official vote sheet.</p>${folded(tallies, 6, `Show all ${tallies.length} votes`, (items) => html`<ul class="reclist two-col">${items.map((d) => html`<li>${out(d.url, d.title, 't')}</li>`)}</ul>`)}</section>`}
-${h.witnesses.length > 0 && html`<section><h2>Witnesses</h2>${!bare && html`<p class="lead">Links open what each person handed in to the committee.</p>`}${bare ? html`<p class="s">We have no titles or documents for these people.</p><ul class="names after">${h.witnesses.map((w) => html`<li><b>${named(w)}</b></li>`)}</ul>` : html`<ol class="wit">${guestsFirst(h.witnesses).map((w) => html`<li><div><h3>${named(w)}</h3><p class="soft">${roleOf(w) || 'No title on record'}</p></div><div>${w.documents.length ? w.documents.map((d) => out(d.url, d.kind)) : html`<p class="s">No documents from this person are saved.</p>`}</div></li>`)}</ol>`}</section>`}
-${next.length > 0 && html`<section><h2>What happened to the bills since</h2><ol class="tl">${next.slice(0, 12).map(({ bill, since, text }) => html`<li><span class="s">${shortDate(since)}</span><div><h3><a href="${site.base}${billPath(bill)}">${bill.title}</a></h3><p class="soft">${text}</p></div><span class="v">${billLabel(bill)}</span></li>`)}</ol></section>`}
-${(otherDocs.length > 0 || !(calledOff || ahead)) && html`<section><h2>${otherDocs.length ? (hasShownDocs ? (otherDocs.length === 1 ? 'One other document' : `${otherDocs.length} other documents`) : (otherDocs.length === 1 ? 'One document' : `All ${otherDocs.length} documents`)) : (hasShownDocs ? 'Other documents' : 'Documents')}</h2>${otherDocs.length
-    ? html`<p class="lead">Links go to the originals.</p>${folded(otherDocs, 8, `Show all ${otherDocs.length} documents`, (items) => html`<table class="stk"><thead><tr><th>Document</th><th>Kind</th></tr></thead><tbody>${items.map((d) => html`<tr><td>${out(d.url, d.title, 't')}</td><td>${d.kind}</td></tr>`)}</tbody></table>`)}`
-    : html`<p class="lead">${hasShownDocs ? 'We have no other documents from this meeting.' : 'No documents are saved for this meeting.'} ${official && html`${out(official, 'The official page may list some', '')}.`}</p>`}</section>`}
-</div><aside class="side">
-${absent.length > 0 && html`<div class="box d"><h2>Not in our records</h2><ul>${absent.map((t) => html`<li>${t}</li>`)}</ul><p class="s">Check the official record for ${absent.length === 1 ? 'it' : 'these'}.</p></div>`}
-<div class="box"><h2>Go to the source</h2><p>${out(official, 'Meeting record, Congress.gov', 'lk official')}${watch.slice(0, 4).map((r, i) => html`<br>${out(r.url, `${r.name || 'Recording'}${watch.length > 1 ? ` ${i + 1}` : ''}`)}`)}</p></div>
-</aside></div></div>`;
+  )}<p class="acts">${watch[0] ? out(watch[0].url, 'Watch the recording', 'btn') : ''}${(!calledOff || known.length > 0 || h.witnesses.length > 0) && askButton(site, isHearing(h) ? 'hearing' : 'meeting')}${out(official, 'Official record')}</p></div><div class="rule"><div class="k pg"><div>${tallies.length > 0 && html`<section><h2>How the committee voted</h2><p class="lead">In the committee’s own words. Each links to the official vote sheet.</p>${folded(tallies, 6, `Show all ${tallies.length} votes`, (items) => html`<ul class="reclist two-col">${items.map((d) => html`<li>${out(d.url, d.title, 't')}</li>`)}</ul>`)}</section>`}${h.witnesses.length > 0 && html`<section><h2>Witnesses</h2>${!bare && html`<p class="lead">Links open what each person handed in to the committee.</p>`}${bare ? html`<p class="s">We have no titles or documents for these people.</p><ul class="names after">${h.witnesses.map((w) => html`<li><b>${named(w)}</b></li>`)}</ul>` : html`<ol class="wit">${guestsFirst(h.witnesses).map((w) => html`<li><div><h3>${named(w)}</h3><p class="soft">${roleOf(w) || 'No title on record'}</p></div><div>${w.documents.length ? w.documents.map((d) => out(d.url, d.kind)) : html`<p class="s">No documents from this person are saved.</p>`}</div></li>`)}</ol>`}</section>`}${next.length > 0 && html`<section><h2>What happened to the bills since</h2><ol class="tl">${next.slice(0, 12).map(({ bill, since, text }) => html`<li><span class="s">${shortDate(since)}</span><div><h3><a href="${site.base}${billPath(bill)}">${bill.title}</a></h3><p class="soft">${text}</p></div><span class="v">${billLabel(bill)}</span></li>`)}</ol></section>`}${(otherDocs.length > 0 || !(calledOff || ahead)) && html`<section><h2>${otherDocs.length ? (hasShownDocs ? (otherDocs.length === 1 ? 'One other document' : `${otherDocs.length} other documents`) : (otherDocs.length === 1 ? 'One document' : `All ${otherDocs.length} documents`)) : (hasShownDocs ? 'Other documents' : 'Documents')}</h2>${otherDocs.length
+    ? html`<p class="lead">Links go to the originals.</p>${folded(shownDocs, 8, otherDocs.length > shownDocs.length ? `Show ${shownDocs.length - 8} more documents` : `Show all ${otherDocs.length} documents`, (items) => html`<table class="stk"><thead><tr><th>Document</th><th>Kind</th></tr></thead><tbody>${items.map((d) => html`<tr><td>${out(d.url, d.title, 't')}</td><td>${d.kind}</td></tr>`)}</tbody></table>`)}${otherDocs.length > shownDocs.length && html`<p class="s after">Showing ${shownDocs.length} of ${otherDocs.length.toLocaleString('en-US')} documents.${official && html` ${out(official, 'See the official meeting page', '')}.`}</p>`}`
+    : html`<p class="lead">${hasShownDocs ? 'We have no other documents from this meeting.' : 'No documents are saved for this meeting.'} ${official && html`${out(official, 'The official page may list some', '')}.`}</p>`}</section>`}</div><aside class="side">${absent.length > 0 && html`<div class="box d"><h2>Not in our records</h2><ul>${absent.map((t) => html`<li>${t}</li>`)}</ul><p class="s">Check the official record for ${absent.length === 1 ? 'it' : 'these'}.</p></div>`}<div class="box"><h2>Go to the source</h2><p>${out(official, 'Meeting record, Congress.gov', 'lk official')}${watch.slice(0, 4).map((r, i) => html`<br>${out(r.url, `${r.name || 'Recording'}${watch.length > 1 ? ` ${i + 1}` : ''}`)}`)}</p></div></aside></div></div>`;
 
   // A zero here would read as "none", when it only means that we have none.
   const holds = [h.witnesses.length && plural(h.witnesses.length, 'witness', 'witnesses'), uniqueDocs.length && plural(uniqueDocs.length, 'document')].filter(Boolean).join(', ');

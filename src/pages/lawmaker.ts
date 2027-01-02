@@ -1,7 +1,7 @@
 /** The page for one lawmaker, and the list of all of them. */
 import { billPath, committeePath, congressYears, longDate, nameThenAndNow, ordinal, outcome, seatedOn, shortDate, voteActionLabel, votePath, voteQuestion, yearsOf } from '../facts.ts';
 import { html, jsonScript, safeUrl, type Html } from '../html.ts';
-import { BALLOT, isDelegate, isSplit, lawmakerPath, onBill, ownParty, PLACES, seatOf, service, tenure, type Cast, type Chapter, type LawmakerCommittee, type SponsoredBill } from '../lawmakers.ts';
+import { BALLOT, isDelegate, isSplit, lawmakerPath, MAX_COSPONSORED, MAX_COSPONSORED_PRIOR, onBill, ownParty, PLACES, seatOf, service, tenure, type Cast, type Chapter, type LawmakerCommittee, type SponsoredBill } from '../lawmakers.ts';
 import type { Lawmaker, Term, Vote } from '../model.ts';
 import type { View } from '../view.ts';
 import { crumb, folded, listPath, nowrapBills, out, page, plural, rows, type Site } from './layout.ts';
@@ -98,7 +98,10 @@ ${rows(['Time in office', tenure(m, seatedOn(site.current, site.asOf))], [`Intro
 <section id="bills"><h2>What they introduced</h2>${chapters.some((c) => c.bills.length) && html`<p class="lead">${chapters.some((c) => c.bills.length > 1) && 'The ones that got furthest come first. '}A bill can also become law as part of another bill, which this list doesn’t show.</p>`}
 ${chapters.map((c) => html`${chapters.length > 1 && html`<h3 class="cong">${ordinal(c.congress)} Congress, ${yearsOf(c.congress)}</h3>`}${c.bills.length ? billRows(site, c.bills) : html`<p class="s after">None on record.</p>`}`)}</section>
 ${hasCosponsored && html`<section id="cosponsored"><h2>Bills they signed on to</h2><p class="lead">Bills introduced by other lawmakers that ${m.name} cosponsored, furthest along first.</p>
-${chapters.filter((c) => c.signedOn > 0).map((c) => html`${chapters.length > 1 && html`<h3 class="cong">${ordinal(c.congress)} Congress, ${yearsOf(c.congress)}</h3>`}${c.cosponsored.length ? html`${c.signedOn > c.cosponsored.length && html`<p class="s after">Showing the ${count(c.cosponsored.length)} that got furthest out of ${plural(c.signedOn, 'bill')} signed on to. <a href="${site.base}${listPath(site, 'bills', c.congress)}">Browse all ${ordinal(c.congress)} Congress bills</a>.</p>`}${billRows(site, c.cosponsored)}` : html`<p class="s after">${plural(c.signedOn, 'bill')} on record.</p>`}`)}</section>`}
+${chapters.filter((c) => c.signedOn > 0).map((c) => {
+  const shownCosponsored = c.cosponsored.slice(0, c.congress === site.current ? MAX_COSPONSORED : MAX_COSPONSORED_PRIOR);
+  return html`${chapters.length > 1 && html`<h3 class="cong">${ordinal(c.congress)} Congress, ${yearsOf(c.congress)}</h3>`}${shownCosponsored.length ? html`${c.signedOn > shownCosponsored.length && html`<p class="s after">Showing the ${count(shownCosponsored.length)} that got furthest out of ${plural(c.signedOn, 'bill')} signed on to. <a href="${site.base}${listPath(site, 'bills', c.congress)}">Browse all ${ordinal(c.congress)} Congress bills</a>.</p>`}${billRows(site, shownCosponsored)}` : html`<p class="s after">${plural(c.signedOn, 'bill')} on record.</p>`}`;
+})}</section>`}
 ${assigned.length > 0 && html`<section id="committees"><h2>Committees</h2><p class="lead">Committee assignments in ${thisOr(site, now!.congress)}.</p><ul class="plain after">${assigned.map((c) => html`<li><b><a href="${site.base}${committeePath(c.slug)}">${c.name}</a></b>${c.role && html` <span class="s">(${c.role})</span>`}${c.subcommittees.length > 0 && html`<br><span class="s">Subcommittees: ${c.subcommittees.join('; ')}</span>`}</li>`)}</ul></section>`}
 ${before.length > 0 && html`<section><h2>One Congress at a time</h2><table class="stk"><thead><tr><th>Congress</th><th>Seat</th><th>Introduced</th><th>Votes</th></tr></thead><tbody>${chapters.map((c) => html`<tr><td class="nw"><span class="t">${ordinal(c.congress)}</span> <span class="s">${yearsOf(c.congress)}</span></td><td>${seatOf(c.term)}, ${c.parties.join(', then ')}</td><td>${introduced(c)}</td><td>${voting(c)}</td></tr>`)}</tbody></table></section>`}
 </div><aside class="side">
