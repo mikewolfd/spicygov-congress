@@ -6,12 +6,12 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { longDate } from '../src/facts.ts';
 import { html, safeUrl } from '../src/html.ts';
-import { billPage } from '../src/pages/bill.ts';
+import { billPage, craRulesUrl } from '../src/pages/bill.ts';
 import { findingPage } from '../src/pages/finding.ts';
 import { gaps, hearingPage } from '../src/pages/hearing.ts';
 import { featuredHearing, homePage, voteRows } from '../src/pages/home.ts';
 import { ballotIndex } from '../src/pages/lawmaker.ts';
-import { withLaw, type Site } from '../src/pages/layout.ts';
+import { nowrapBills, withLaw, type Site } from '../src/pages/layout.ts';
 import { carriedBy, guestsFirst, sameSubject, sameTitle, viewOf } from '../src/view.ts';
 import { record, search } from '../src/search.js';
 import { SiteWriter } from '../src/write.ts';
@@ -497,7 +497,7 @@ test('a renamed bill says so first, and its old votes, meetings and lobbying don
   assert.match(finding, /America the Beautiful Act, H\.R\. 6703<\/a>\. At this vote it was called/);
   assert.doesNotMatch(finding, /national parks/);
   assert.match(finding, /What the bill said at the time\./);
-  assert.match(voteRows(site, view, [passed]).text, new RegExp(`${old} \\(H\\.R\\. 6703, now America the Beautiful Act\\)`));
+  assert.match(voteRows(site, view, [passed]).text, new RegExp(`${old} \\(<span class="nw">H\\.R\\. 6703</span>, now America the Beautiful Act\\)`));
   assert.equal(ballotIndex(view, [passed])[0]![1], `${old} (now America the Beautiful Act)`);
   assert.match(hearingPage(site, view, view.records.hearings[0]!), new RegExp(`Then called “${old}”`));
 });
@@ -699,4 +699,94 @@ test('logo visible text matches its aria-label and the votes search input has a 
   const votesHtml = read('votes/index.html');
   const placeholder = /<input[^>]*data-find="allvotes"[^>]*>/.exec(votesHtml)?.[0].match(/placeholder="([^"]+)"/)?.[1];
   assert.ok(placeholder && placeholder.trim().length > 0, 'missing /votes/ search placeholder');
+});
+
+test('header and footer include Rules, Data Catalog, COI & Privacy, and Report a mistake', () => {
+  const home = read('index.html');
+  const header = /<header[\s\S]*?<\/header>/.exec(home)?.[0] ?? '';
+  const footer = /<footer[\s\S]*?<\/footer>/.exec(home)?.[0] ?? '';
+  assert.match(header, /<nav class="sites"[^>]*>[\s\S]*href="https:\/\/govdataatlas\.com\/">Atlas<\/a>[\s\S]*href="https:\/\/rules\.govdataatlas\.com\/">Rules<\/a>[\s\S]*href="https:\/\/catalog\.govdataatlas\.com\/">Data Catalog<\/a>/);
+  assert.doesNotMatch(header, />Open Data</);
+  assert.match(footer, /href="https:\/\/rules\.govdataatlas\.com\/">Rules<\/a>/);
+  assert.match(footer, /href="https:\/\/catalog\.govdataatlas\.com\/">Data Catalog<\/a>/);
+  assert.match(footer, /href="https:\/\/govdataatlas\.com\/#\/about">COI &amp; Privacy<\/a>/);
+  assert.match(footer, /href="https:\/\/govdataatlas\.com\/#\/report">Report a mistake<\/a>/);
+  assert.match(footer, /href="\/x\/how-we-know\/">How we know<\/a>/);
+});
+
+test('CRA disapproval resolutions link to GovData Atlas Rules while ordinary bills do not', () => {
+  const quotedCra = {
+    ...defense, id: '119-sjres-197', type: 'sjres', number: 197,
+    title: 'A joint resolution providing for congressional disapproval under chapter 8 of title 5, United States Code, of the rule submitted by the Environmental Protection Agency relating to "Multi-Pollutant Emissions Standards for Light-Duty Vehicles".',
+  };
+  const unquotedCra = {
+    ...defense, id: '119-hjres-42', type: 'hjres', number: 42,
+    title: 'Providing for congressional disapproval under chapter 8 of title 5, United States Code, of the rule submitted by the Department of Energy relating to Energy Conservation Standards for Water Heaters.',
+  };
+  const agencyCra = {
+    ...defense, id: '119-sjres-55', type: 'sjres', number: 55,
+    title: 'Providing for congressional disapproval under chapter 8 of title 5, United States Code, of the rule submitted by the Bureau of Consumer Financial Protection.',
+  };
+  const nonCraSjres = {
+    ...defense, id: '119-sjres-1', type: 'sjres', number: 1,
+    title: 'Proposing an amendment to the Constitution of the United States relating to term limits.',
+  };
+  assert.equal(craRulesUrl(quotedCra), 'https://rules.govdataatlas.com/?q=Multi-Pollutant%20Emissions%20Standards%20for%20Light-Duty%20Vehicles');
+  assert.equal(craRulesUrl(unquotedCra), 'https://rules.govdataatlas.com/?q=Energy%20Conservation%20Standards%20for%20Water%20Heaters');
+  assert.equal(craRulesUrl(agencyCra), 'https://rules.govdataatlas.com/?q=Bureau%20of%20Consumer%20Financial%20Protection');
+  assert.equal(craRulesUrl(nonCraSjres), undefined);
+  assert.equal(craRulesUrl(lending), undefined);
+
+  const view = viewOf({ ...records, bills: [quotedCra, nonCraSjres, lending] });
+  const craHtml = billPage(site, view, quotedCra);
+  assert.match(craHtml, /<dt>Federal rule<\/dt><dd>This resolution challenges a federal agency rule\. <a class="" href="https:\/\/rules\.govdataatlas\.com\/\?q=Multi-Pollutant%20Emissions%20Standards%20for%20Light-Duty%20Vehicles">Look up the rule on GovData Atlas Rules<\/a>\.<\/dd>/);
+  assert.doesNotMatch(billPage(site, view, nonCraSjres), /<dt>Federal rule<\/dt>/);
+  assert.doesNotMatch(billPage(site, view, lending), /<dt>Federal rule<\/dt>/);
+});
+
+test('bill lobbying tables include Profile on Atlas links alongside official LDA filing links', () => {
+  const billHtml = read('bills/119/hr7866/index.html');
+  assert.match(billHtml, /<a class="s" href="https:\/\/lda\.senate\.gov\/filings\/public\/filing\/x\/print\/">Read the filing<\/a> · <a class="s" href="https:\/\/govdataatlas\.com\/#\/search\?q=Example%20%26%20Sons%20%3CBankers%3E">Profile on Atlas<\/a>/);
+  const noUrlBill = { ...lending, lobbying: { groups: 1, list: [{ client: 'Acme Corp', filings: 1, latest: '2026-10-01', text: 'H.R. 7866' }] } };
+  const noUrlHtml = billPage(site, viewOf({ ...records, bills: [noUrlBill] }), noUrlBill);
+  assert.match(noUrlHtml, /” <a class="s" href="https:\/\/govdataatlas\.com\/#\/search\?q=Acme%20Corp">Profile on Atlas<\/a>/);
+  assert.doesNotMatch(noUrlHtml, /· <a[^>]*>Profile on Atlas/);
+});
+
+test('bill identifiers wrap in .nw across tables and lists without breaking non-bill text', () => {
+  assert.equal(nowrapBills('In committee. H.R. 8800').text, 'In committee. <span class="nw">H.R. 8800</span>');
+  assert.equal(nowrapBills('Passed Senate. S.J.Res. 197 and S. 4668').text, 'Passed Senate. <span class="nw">S.J.Res. 197</span> and <span class="nw">S. 4668</span>');
+  assert.equal(nowrapBills('U.S. 2026 budget').text, 'U.S. 2026 budget');
+  assert.match(read('bills/index.html'), /<span class="nw">H\.R\. 7866<\/span>/);
+  assert.match(read('lawmakers/D000626/index.html'), /<span class="nw">H\.R\. 7866<\/span>/);
+  assert.match(read('bills/119/hr7866/index.html'), /<div class="k pg bill-pg">/);
+});
+
+test('hearing pages deduplicate documents already linked under Witnesses or How the committee voted', () => {
+  const witnessDoc = { title: 'Kathleen Kraninger', kind: 'Written statement', url: 'https://docs.house.gov/x.pdf' };
+  const voteDoc = { title: 'Committee Vote 1', kind: 'Committee vote', url: 'https://docs.house.gov/v.pdf' };
+  const memoDoc = { title: 'Committee memo', kind: 'Support document', url: 'https://docs.house.gov/m.pdf' };
+  const withDupes = {
+    ...hearing,
+    documents: [witnessDoc, witnessDoc, voteDoc, memoDoc, memoDoc],
+  };
+  const htmlWithOther = hearingPage(site, viewOf(records), withDupes);
+  assert.match(htmlWithOther, /<h2>One other document<\/h2>/);
+  assert.equal((htmlWithOther.match(/https:\/\/docs\.house\.gov\/m\.pdf/g) ?? []).length, 1);
+  assert.equal((htmlWithOther.match(/https:\/\/docs\.house\.gov\/x\.pdf/g) ?? []).length, 1);
+  assert.equal((htmlWithOther.match(/https:\/\/docs\.house\.gov\/v\.pdf/g) ?? []).length, 1);
+
+  const witnessOnly = { ...hearing, documents: [witnessDoc] };
+  const htmlWitnessOnly = hearingPage(site, viewOf(records), witnessOnly);
+  assert.match(htmlWitnessOnly, /<h2>Other documents<\/h2><p class="lead">We have no other documents from this meeting\./);
+  assert.equal((htmlWitnessOnly.match(/https:\/\/docs\.house\.gov\/x\.pdf/g) ?? []).length, 1);
+});
+
+test('homepage directory includes a Votes door alongside Bills, Hearings, and Lawmakers', () => {
+  const home = read('index.html');
+  const start = /<section class="sunk" id="start">[\s\S]*?<\/section>/.exec(home)?.[0] ?? '';
+  assert.match(start, /<h3>Bills<\/h3>[\s\S]*href="\/x\/bills\/"/);
+  assert.match(start, /<h3>Hearings<\/h3>[\s\S]*href="\/x\/hearings\/"/);
+  assert.match(start, /<h3>Votes<\/h3>[\s\S]*href="\/x\/votes\/"/);
+  assert.match(start, /<h3>Lawmakers<\/h3>[\s\S]*href="\/x\/lawmakers\/"/);
 });

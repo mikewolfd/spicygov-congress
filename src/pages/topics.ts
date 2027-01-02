@@ -5,7 +5,7 @@ import type { Bill } from '../model.ts';
 import { slugOf, TOPICS, type TopicFacts, type TopicMeeting } from '../topics.ts';
 import type { View } from '../view.ts';
 import { VOTE_HEAD, voteRows } from './home.ts';
-import { crumb, folded, listPath, page, plural, topicPath, withLaw, type Site } from './layout.ts';
+import { crumb, folded, listPath, nowrapBills, page, plural, topicPath, withLaw, type Site } from './layout.ts';
 import { billGroups, named, type IndexRow } from './lists.ts';
 
 const count = (n: number): string => n.toLocaleString('en-US');
@@ -80,7 +80,7 @@ ${lobbied(site, facts)}`}
 <section id="bills"><h2>Every bill on this topic</h2>${bills
     ? html`<form class="filters" data-list="topics/${topic.slug}" data-congress="${site.congress}"><div><label for="find">Title, number or sponsor</label><input id="find" type="search" autocomplete="off"></div><div><label for="group">${site.ended ? 'How far it got' : 'Where it stands'}</label><select id="group"><option value="">All</option>${billGroups(site.ended).map(([k, t]) => html`<option value="${k}">${t}</option>`)}</select></div></form>
 <p class="s" data-count aria-live="polite">${count(bills)} on record. The newest ${Math.min(FIRST, bills)} are shown.</p>
-<ul class="reclist" data-rows>${index.slice(0, FIRST).map(([path, title, detail, date]) => html`<li><span class="s">${date && shortDate(date)}</span><a href="${site.base}${path}">${title}</a><span class="s">${detail}</span></li>`)}</ul><button type="button" class="btn o after" data-next hidden>Show more</button>`
+<ul class="reclist" data-rows>${index.slice(0, FIRST).map(([path, title, detail, date]) => html`<li><span class="s">${date && shortDate(date)}</span><a href="${site.base}${path}">${title}</a><span class="s">${nowrapBills(detail)}</span></li>`)}</ul><button type="button" class="btn o after" data-next hidden>Show more</button>`
     : html`<p class="lead">No bill in ${named(site)} has this topic${!site.ended && ' yet'}. A hearing can still be about it. <a href="${site.base}${listPath(site, 'hearings')}">Search hearings by title</a>.</p>`}</section>
 </div><aside class="side">
 ${topic.elsewhere.length > 0 && html`<div class="box"><h2>Filed under another topic</h2><ul>${topic.elsewhere.map(([subject, name]) => html`<li>${subject}: <a href="${site.base}${topicPath(site, slugOf(name))}">${name}</a></li>`)}</ul></div>`}

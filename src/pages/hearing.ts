@@ -34,7 +34,7 @@ function billRow(site: Site, view: View, h: Hearing): Html {
     const name = nameThen(b, { date: h.date });
     return name === b.title ? '' : `Then called “${name}”. `;
   };
-  return folded(linked, 6, `Show all ${linked.length} bills`, (items) => html`<ul class="plain">${items.map((b) => html`<li><a href="${site.base}${billPath(b)}">${b.title}, ${billLabel(b)}</a>. ${then(b)}${view.standings.get(b.id)!.label}.${carried(b)}</li>`)}</ul>`);
+  return folded(linked, 6, `Show all ${linked.length} bills`, (items) => html`<ul class="plain">${items.map((b) => html`<li><a href="${site.base}${billPath(b)}">${b.title}, <span class="nw">${billLabel(b)}</span></a>. ${then(b)}${view.standings.get(b.id)!.label}.${carried(b)}</li>`)}</ul>`);
 }
 
 export function hearingPage(site: Site, view: View, h: Hearing): string {
@@ -43,7 +43,11 @@ export function hearingPage(site: Site, view: View, h: Hearing): string {
   const known = h.billIds.filter((id) => view.bills.has(id));
   const watch = h.recordings.map((r) => ({ ...r, url: safeUrl(r.url) })).filter((r) => r.url);
   const bare = h.witnesses.every((w) => !roleOf(w) && !w.documents.length);
-  const tallies = h.documents.filter((d) => d.kind === 'Committee vote');
+  const uniqueDocs = h.documents.filter((d, i, all) => all.findIndex((x) => x.url === d.url) === i);
+  const tallies = uniqueDocs.filter((d) => d.kind === 'Committee vote');
+  const shownDocUrls = new Set<string>([...tallies.map((d) => d.url), ...h.witnesses.flatMap((w) => w.documents.map((d) => d.url))]);
+  const otherDocs = uniqueDocs.filter((d) => !shownDocUrls.has(d.url));
+  const hasShownDocs = shownDocUrls.size > 0;
   // Nothing can be missing from a meeting that was called off, or that is still ahead of our newest records.
   const calledOff = !wasHeld(h);
   const ahead = !calledOff && h.date > view.records.asOf;
@@ -83,16 +87,16 @@ ${rows(
 ${tallies.length > 0 && html`<section><h2>How the committee voted</h2><p class="lead">In the committee’s own words. Each links to the official vote sheet.</p>${folded(tallies, 6, `Show all ${tallies.length} votes`, (items) => html`<ul class="reclist two-col">${items.map((d) => html`<li>${out(d.url, d.title, 't')}</li>`)}</ul>`)}</section>`}
 ${h.witnesses.length > 0 && html`<section><h2>Witnesses</h2>${!bare && html`<p class="lead">Links open what each person handed in to the committee.</p>`}${bare ? html`<p class="s">We have no titles or documents for these people.</p><ul class="names after">${h.witnesses.map((w) => html`<li><b>${named(w)}</b></li>`)}</ul>` : html`<ol class="wit">${guestsFirst(h.witnesses).map((w) => html`<li><div><h3>${named(w)}</h3><p class="soft">${roleOf(w) || 'No title on record'}</p></div><div>${w.documents.length ? w.documents.map((d) => out(d.url, d.kind)) : html`<p class="s">No documents from this person are saved.</p>`}</div></li>`)}</ol>`}</section>`}
 ${next.length > 0 && html`<section><h2>What happened to the bills since</h2><ol class="tl">${next.slice(0, 12).map(({ bill, since, text }) => html`<li><span class="s">${shortDate(since)}</span><div><h3><a href="${site.base}${billPath(bill)}">${bill.title}</a></h3><p class="soft">${text}</p></div><span class="v">${billLabel(bill)}</span></li>`)}</ol></section>`}
-${(h.documents.length > 0 || !(calledOff || ahead)) && html`<section><h2>${h.documents.length ? (h.documents.length === 1 ? 'One document' : `All ${h.documents.length} documents`) : 'Documents'}</h2>${h.documents.length
-    ? html`<p class="lead">${h.witnesses.some((w) => w.documents.length) && 'What the witnesses handed in is here too. '}Links go to the originals.</p>${folded(h.documents, 8, `Show all ${h.documents.length} documents`, (items) => html`<table class="stk"><thead><tr><th>Document</th><th>Kind</th></tr></thead><tbody>${items.map((d) => html`<tr><td>${out(d.url, d.title, 't')}</td><td>${d.kind}</td></tr>`)}</tbody></table>`)}`
-    : html`<p class="lead">${h.witnesses.some((w) => w.documents.length) ? 'We have no other documents from this meeting.' : 'No documents are saved for this meeting.'} ${official && html`${out(official, 'The official page may list some', '')}.`}</p>`}</section>`}
+${(otherDocs.length > 0 || !(calledOff || ahead)) && html`<section><h2>${otherDocs.length ? (hasShownDocs ? (otherDocs.length === 1 ? 'One other document' : `${otherDocs.length} other documents`) : (otherDocs.length === 1 ? 'One document' : `All ${otherDocs.length} documents`)) : (hasShownDocs ? 'Other documents' : 'Documents')}</h2>${otherDocs.length
+    ? html`<p class="lead">Links go to the originals.</p>${folded(otherDocs, 8, `Show all ${otherDocs.length} documents`, (items) => html`<table class="stk"><thead><tr><th>Document</th><th>Kind</th></tr></thead><tbody>${items.map((d) => html`<tr><td>${out(d.url, d.title, 't')}</td><td>${d.kind}</td></tr>`)}</tbody></table>`)}`
+    : html`<p class="lead">${hasShownDocs ? 'We have no other documents from this meeting.' : 'No documents are saved for this meeting.'} ${official && html`${out(official, 'The official page may list some', '')}.`}</p>`}</section>`}
 </div><aside class="side">
 ${absent.length > 0 && html`<div class="box d"><h2>Not in our records</h2><ul>${absent.map((t) => html`<li>${t}</li>`)}</ul><p class="s">Check the official record for ${absent.length === 1 ? 'it' : 'these'}.</p></div>`}
 <div class="box"><h2>Go to the source</h2><p>${out(official, 'Meeting record, Congress.gov', 'lk official')}${watch.slice(0, 4).map((r, i) => html`<br>${out(r.url, `${r.name || 'Recording'}${watch.length > 1 ? ` ${i + 1}` : ''}`)}`)}</p></div>
 </aside></div></div>`;
 
   // A zero here would read as "none", when it only means that we have none.
-  const holds = [h.witnesses.length && plural(h.witnesses.length, 'witness', 'witnesses'), h.documents.length && plural(h.documents.length, 'document')].filter(Boolean).join(', ');
+  const holds = [h.witnesses.length && plural(h.witnesses.length, 'witness', 'witnesses'), uniqueDocs.length && plural(uniqueDocs.length, 'document')].filter(Boolean).join(', ');
   const told = [calledOff && `Listed as ${h.status.toLowerCase()}.`, `${committee}, ${longDate(h.date)}.`, holds && `${holds}.`].filter(Boolean).join(' ');
   return page(site, { title: `${calledOff ? `${h.status}: ` : ''}${h.title}, ${longDate(h.date)}`, description: told, path: hearingPath(h), nav: 'Hearings', body });
 }

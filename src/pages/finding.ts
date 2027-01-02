@@ -127,7 +127,7 @@ ${(bill || f.votes.some((v) => v.url)) && html`<div class="box"><h2>Go to the so
 export const findingRows = (site: Site, view: View, items: readonly Finding[], heading: 'h2' | 'h3' = 'h3'): Html => html`<ol class="fl">${items.map((f) => {
   const bill = f.billId ? view.bills.get(f.billId) : undefined;
   const link = html`<a href="${site.base}${f.path}">${f.title}</a>`;
-  return html`<li><div><p class="s">${KINDS[f.kind].name}, ${shortDate(f.date)}</p>${heading === 'h2' ? html`<h2>${link}</h2>` : html`<h3>${link}</h3>`}</div><div><p class="soft">${f.text}</p>${bill && f.title.includes(billLabel(bill)) && html`<p class="s">Its title: “${bill.title}”</p>`}${bill && html`<a class="lk" href="${site.base}${billPath(bill)}">Open ${billLabel(bill)}</a>`}</div><p class="fn">${f.figure}</p></li>`;
+  return html`<li><div><p class="s">${KINDS[f.kind].name}, ${shortDate(f.date)}</p>${heading === 'h2' ? html`<h2>${link}</h2>` : html`<h3>${link}</h3>`}</div><div><p class="soft">${f.text}</p>${bill && f.title.includes(billLabel(bill)) && html`<p class="s">Its title: “${bill.title}”</p>`}${bill && html`<a class="lk" href="${site.base}${billPath(bill)}">Open <span class="nw">${billLabel(bill)}</span></a>`}</div><p class="fn">${f.figure}</p></li>`;
 })}</ol>`;
 
 export function findingsPage(site: Site, view: View): string {

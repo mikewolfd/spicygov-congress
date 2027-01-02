@@ -196,3 +196,55 @@ test('a name or acronym remains searchable when every word would otherwise be dr
     assert.ok(found.flat().some(r => r.row[1] === expected), q);
   }
 });
+
+test('search renders an immediate loading state while fetching JSON and wraps bill numbers in .nw spans', async () => {
+  const pending: (() => void)[] = [];
+  const scope = { value: '119', options: [...congresses, 'all'].map(value => ({ value })), addEventListener() {} };
+  const input = { value: '', addEventListener() {} };
+  class Node {
+    tag: string;
+    className = '';
+    attrs: Record<string, string> = {};
+    children: (Node | string)[] = [];
+    constructor(tag: string) { this.tag = tag; }
+    append(...nodes: (Node | string)[]) { this.children.push(...nodes); }
+    replaceChildren(...nodes: (Node | string)[]) { this.children = nodes; }
+    setAttribute(k: string, v: string) { this.attrs[k] = v; }
+    get textContent(): string { return this.children.map(n => typeof n === 'string' ? n : n.textContent).join(''); }
+    set textContent(t: string) { this.children = [t]; }
+  }
+  const box = new Node('div');
+  const form = {
+    dataset: { search: 'all', congress: '119' },
+    parentElement: { querySelector: () => box },
+    querySelector: (s: string) => s === 'input' ? input : scope,
+    addEventListener() {},
+  };
+  const craRow: IndexRow = ['bills/119/sjres197/', 'Providing for congressional disapproval under chapter 8 of title 5', 'In committee. S.J.Res. 197', '2026-03-12', 'committee', 'sjres197'];
+  const data: Record<string, IndexRow[]> = { '119/bills': [craRow], '119/hearings': [], '119/votes': [], lawmakers: [] };
+  runInNewContext('(function(){\n' + code + '\n})()', {
+    URLSearchParams, location: { search: '?q=disapproval&in=119' },
+    document: {
+      querySelector: (s: string) => s === '.logo' ? { getAttribute: () => '/' } : null,
+      querySelectorAll: (s: string) => s === '[data-search]' ? [form] : [],
+      createElement: (tag: string) => new Node(tag),
+    },
+    fetch: (path: string) => new Promise(resolve => {
+      pending.push(() => resolve({ ok: true, json: async () => data[path.slice('/data/'.length, -5)] ?? [] }));
+    }),
+  });
+  // Before any fetch resolves, users immediately see the loading message instead of a blank screen.
+  assert.match(box.textContent, /Searching bills, hearings, and votes…/);
+  assert.equal(box.attrs['aria-busy'], 'true');
+  for (const done of pending) done();
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(box.attrs['aria-busy'], 'false');
+  assert.doesNotMatch(box.textContent, /Searching bills, hearings, and votes…/);
+  const collectNw = (node: Node | string): string[] => {
+    if (typeof node === 'string') return [];
+    const own = node.className === 'nw' ? [node.textContent] : [];
+    return [...own, ...node.children.flatMap(collectNw)];
+  };
+  assert.deepEqual(collectNw(box), ['S.J.Res. 197']);
+});

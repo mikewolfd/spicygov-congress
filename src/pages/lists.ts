@@ -2,7 +2,7 @@
 import { billLabel, billPath, hearingPath, ordinal, outcome, shortDate, wasHeld, yearsOf, type Standing } from '../facts.ts';
 import { html, type Html } from '../html.ts';
 import type { View } from '../view.ts';
-import { congressLinks, listPath, page, plural, type Site } from './layout.ts';
+import { congressLinks, listPath, nowrapBills, page, plural, type Site } from './layout.ts';
 import { VOTE_HEAD, voteRows, voteTitle } from './home.ts';
 
 /** One line of the search index: path, title, detail, date, group, extra words to match. */
@@ -41,7 +41,7 @@ export function voteIndex(site: Site, view: View): IndexRow[] {
 const FIRST = 50;
 export const named = (site: Site): string => (site.congress === site.current ? 'this Congress' : `the ${ordinal(site.congress)} Congress`);
 const recordRows = (site: Site, index: readonly IndexRow[]): Html =>
-  html`${index.slice(0, FIRST).map(([path, title, detail, date]) => html`<li><span class="s">${date && shortDate(date)}</span><a href="${site.base}${path}">${title}</a><span class="s">${detail}</span></li>`)}`;
+  html`${index.slice(0, FIRST).map(([path, title, detail, date]) => html`<li><span class="s">${date && shortDate(date)}</span><a href="${site.base}${path}">${title}</a><span class="s">${nowrapBills(detail)}</span></li>`)}`;
 
 function listPage(site: Site, info: { kind: 'bills' | 'hearings'; nav: 'Bills' | 'Hearings'; title: string; lead: string; note?: string; label: string; groupLabel: string; groups: [string, string][]; index: IndexRow[] }): string {
   const body = html`<div class="k band"><h1>${info.title}</h1><p class="lead">${info.lead}</p>${congressLinks(site, info.kind)}

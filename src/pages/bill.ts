@@ -77,6 +77,18 @@ const partyLine = (view: View, v: Vote): Html | false => {
   return split !== undefined && html`<p class="s">${split.map((p) => `${p.party === 'Not on record' ? 'Party not on record' : `${p.party}s`}: ${p.yes} yes, ${p.no} no.`).join(' ')}</p>`;
 };
 
+/** Link to look up the target federal rule on GovData Atlas Rules for CRA disapproval resolutions. */
+export function craRulesUrl(bill: Pick<Bill, 'type' | 'number' | 'title' | 'officialTitle'>): string | undefined {
+  if (bill.type !== 'sjres' && bill.type !== 'hjres') return undefined;
+  const text = [bill.title, bill.officialTitle].find((t) => t && /congressional disapproval under chapter 8 of title 5/i.test(t));
+  if (!text) return undefined;
+  const quoted = /[“"]([^“”"]{4,200})[”"]/.exec(text)?.[1];
+  const relating = !quoted ? /\brelating to (?:the )?(.+?)\.?\s*$/i.exec(text)?.[1] : undefined;
+  const agency = !quoted && !relating ? /\brule submitted by (?:the )?(.+?)(?:\s+(?:on|regarding|concerning)\b|\.?$)/i.exec(text)?.[1] : undefined;
+  const query = (quoted ?? relating ?? agency ?? billLabel(bill)).replace(/^[“"\s]+|[”".\s]+$/g, '').slice(0, 160).trim() || billLabel(bill);
+  return `https://rules.govdataatlas.com/?q=${encodeURIComponent(query)}`;
+}
+
 export function billPage(site: Site, view: View, bill: Bill): string {
   const label = billLabel(bill);
   const standing = view.standings.get(bill.id)!;
@@ -89,6 +101,7 @@ export function billPage(site: Site, view: View, bill: Bill): string {
   const [explained, final] = [false, true].map((last) => reports.filter((r) => r.final === last)) as [CommitteeReport[], CommitteeReport[]];
   const firstExplained = explained.find((r) => r.url);
   const source = congressGovUrl(bill);
+  const craUrl = craRulesUrl(bill);
   const stepRow = steps(standing, view.votes);
   const topic = topicNamed(bill.policyArea);
   const related = view.relatedOf.get(bill.id) ?? [];
@@ -120,17 +133,21 @@ export function billPage(site: Site, view: View, bill: Bill): string {
 ${rows(bill.earlierName && ['Earlier name', `“${bill.earlierName.name}”, ${bill.earlierName.when}.${bill.replaced ? ' The text has changed since, and may be about something else.' : ''}`],
     newer !== undefined && [`Name in the ${second}’s version`, `“${newer}”. The ${second} passed different text under this number, and Congress.gov still lists the bill by its first name.`], [summaryLabel(bill), does], carrier && [carrier.tie === 'other' ? 'Same title, further along' : carrier.tie === 'same' || sameTitle(carrier.bill.title, bill.title) ? 'Matching bill' : 'Inside another law', html`${carriedText(site, view, bill, carrier)}${carrier.tie !== 'other' && html` <span class="s">The final wording can be quite different.</span>`}`], view.records.ended
     ? ['How it ended', html`${withLaw(standing.sentence, bill)}${canBeLaw(bill.id) && standing.group !== 'law' && html` <span class="s">A bill that isn’t finished ends with its Congress.${!carrier && ' Parts of it can still have passed inside another bill.'}</span>`}`]
-    : ['Where it stands', html`${withLaw(standing.sentence, bill)}${expires && html` <span class="s">${expires}</span>`}`], bill.officialTitle ? ['Official title', bill.officialTitle] : false, ['Who introduced it', introducedText(site, view, bill)], bill.policyArea ? ['Topic', topic ? html`<a href="${site.base}${topicPath(site, topic.slug)}">${topic.name}</a>` : bill.policyArea] : false)}
+    : ['Where it stands', html`${withLaw(standing.sentence, bill)}${expires && html` <span class="s">${expires}</span>`}`], craUrl ? ['Federal rule', html`This resolution challenges a federal agency rule. ${out(craUrl, 'Look up the rule on GovData Atlas Rules', '')}.`] : false, bill.officialTitle ? ['Official title', bill.officialTitle] : false, ['Who introduced it', introducedText(site, view, bill)], bill.policyArea ? ['Topic', topic ? html`<a href="${site.base}${topicPath(site, topic.slug)}">${topic.name}</a>` : bill.policyArea] : false)}
 ${stepRow}${stepRow.text.includes('<u ') && BAR_KEY}
 <p class="acts">${askButton(site, 'bill')}</p></div>
-<div class="rule"><div class="k pg"><div>
+<div class="rule"><div class="k pg bill-pg"><div>
 ${(hearings.length > 0 || calledOff.length > 0) && html`<section><h2>Committee meetings that list it</h2>${hearings.length > 0 && html`<p class="lead">${plural(hearings.length, 'committee meeting lists', 'committee meetings list')} this bill. A meeting can list a bill that nobody spoke about.</p>
 ${folded(hearings, 5, `Show all ${hearings.length} meetings`, (items) => html`<ul class="hr">${items.map((h) => {
   const detail = [h.committees.join(' and '), h.witnesses.length ? plural(h.witnesses.length, 'witness', 'witnesses') : /hearing/i.test(h.type) && 'No witnesses on record'].filter(Boolean).join('. ');
   return html`<li><span class="s">${shortDate(h.date)}</span><div><b><a href="${site.base}${hearingPath(h)}">${h.title}</a></b>${detail && html`<span class="s">${detail}.</span>`}</div></li>`;
 })}</ul>`)}`}${calledOff.length > 0 && html`<p class="s after">${calledOff.length === 1 ? 'A meeting that listed it was' : 'Meetings that listed it were'} called off: ${calledOff.slice(0, 5).map((h, i) => html`${i > 0 && '; '}<a href="${site.base}${hearingPath(h)}">${h.title}</a>, ${shortDate(h.date)}`)}.</p>`}</section>`}
 ${bill.lobbying.groups > 0 && html`<section><h2>Who lobbied on it</h2><p class="lead">${plural(bill.lobbying.groups, 'group')} reported lobbying on this bill.${bill.lobbying.groups > bill.lobbying.list.length ? ` Here are the ${bill.lobbying.list.length} with the most filings.` : ''}${renamed && ` We match filings by the bill’s number, which has covered both “${newer ?? bill.earlierName!.name}” and “${bill.title}”.`}</p>
-${folded(bill.lobbying.list, 6, `Show ${bill.lobbying.list.length - 6} more groups`, (items) => html`<table class="stk"><thead><tr><th>Group</th><th>Filings</th><th>What its latest filing says</th></tr></thead><tbody>${items.map((l) => html`<tr><td><span class="t">${l.client}</span></td><td class="nw">${plural(l.filings, 'filing')}</td><td>“<span class="no-words">${opening(l.text, 260)}</span>” ${out(l.url, 'Read the filing', 's')}</td></tr>`)}</tbody></table>`)}
+${folded(bill.lobbying.list, 6, `Show ${bill.lobbying.list.length - 6} more groups`, (items) => html`<table class="stk"><thead><tr><th>Group</th><th>Filings</th><th>What its latest filing says</th></tr></thead><tbody>${items.map((l) => {
+  const filing = out(l.url, 'Read the filing', 's');
+  const profile = l.client ? out(`https://govdataatlas.com/#/search?q=${encodeURIComponent(l.client)}`, 'Profile on Atlas', 's') : undefined;
+  return html`<tr><td><span class="t">${l.client}</span></td><td class="nw">${plural(l.filings, 'filing')}</td><td>“<span class="no-words">${opening(l.text, 260)}</span>” ${filing}${profile && html`${filing ? ' · ' : ''}${profile}`}</td></tr>`;
+})}</tbody></table>`)}
 <p class="s after">A filing shows that a group lobbied, and rarely says which side it took.${bill.lobbying.groups > 1 ? ' A group that files under two names counts twice.' : ''} ${renamed ? 'Check a filing’s own words before you cite it.' : 'We match filings by the bill numbers in them. Of 300 we checked, 4 had the wrong number, so open a filing before you cite it.'}</p></section>`}
 ${votes.length > 0 && html`<section><h2>Recorded votes</h2><p class="lead">Some steps pass without a recorded vote, so they aren’t in this list. <a href="${site.base}lawmakers/">Find your own lawmakers</a> to see how they voted.</p><ol class="tl">${votes.map((v) => html`<li id="vote-${v.id}"><span class="s">${shortDate(v.date)}</span><div><h3>${voteQuestion(v)}</h3>${nameThen(bill, v) !== bill.title && html`<p class="s">Then called “${nameThen(bill, v)}”.</p>`}${bar(v)}${partyLine(view, v)}<p class="soft">${v.chamber}. ${outcome(v)}. <span class="s">Official wording: “${v.question}. ${v.result}”</span></p>${out(v.url, 'Official vote record')}${findingOf(view, v) && html`<a class="lk" href="${site.base}${findingOf(view, v)!.path}">Why this vote stood out</a>`}</div><span class="v">${v.yes} to ${v.no}</span></li>`)}</ol></section>`}
 <section><h2>How it got here</h2>${tally && html`<p class="lead">The committee approved it ${tally.yes} to ${tally.no} on ${longDate(tally.date)}.</p>`}
@@ -139,7 +156,7 @@ ${actions.length ? folded(actions, 6, `Show all ${actions.length} steps`, (items
 ${none.length > 0 && html`<section><h2>No record of</h2><ul class="plain">${none.map(([what, note]) => html`<li>${what}${note && html` <span class="s">${note}</span>`}</li>`)}</ul></section>`}
 </div><aside class="side">
 ${bill.cosponsors.length > 0 && html`<div class="box"><h2>Who signed on</h2>${folded(bill.cosponsors, 12, `Show all ${bill.cosponsors.length}`, (items) => html`<ul class="names">${items.map((m) => html`<li>${memberText(site, view, m)}</li>`)}</ul>`)}</div>`}
-${related.length > 0 && html`<div class="box"><h2>Related bills</h2>${folded(related, 5, `Show all ${related.length}`, (items) => html`<ul>${items.map((r) => html`<li>${billLink(site, r.bill)} ${r.bill.title}<br><span class="s">${TIE[r.tie]}${view.standings.get(r.bill.id)!.label}.</span></li>`)}</ul>`)}<p class="s">From Congress’s own record.${related.some((r) => r.tie === 'same') && ' Bills listed as identical can change later.'}</p></div>`}
+${related.length > 0 && html`<div class="box"><h2>Related bills</h2>${folded(related, 5, `Show all ${related.length}`, (items) => html`<ul>${items.map((r) => html`<li><span class="nw">${billLink(site, r.bill)}</span> ${r.bill.title}<br><span class="s">${TIE[r.tie]}${view.standings.get(r.bill.id)!.label}.</span></li>`)}</ul>`)}<p class="s">From Congress’s own record.${related.some((r) => r.tie === 'same') && ' Bills listed as identical can change later.'}</p></div>`}
 ${bill.costEstimates.length > 0 && html`<div class="box"><h2>Cost estimates</h2>${folded(bill.costEstimates, 4, `Show all ${bill.costEstimates.length}`, (items) => html`<ul>${items.map((c) => html`<li>${safeUrl(c.url) ? out(c.url, c.title, '') : c.title}${c.date && `, ${shortDate(c.date)}`}</li>`)}</ul>`)}</div>`}
 ${bill.research && html`<div class="box"><h2>Research reports that discuss it</h2>${folded(bill.research, 4, `Show all ${bill.research.length}`, (items) => html`<ul>${items.map((r) => html`<li>${out(r.url, r.title, '')}, ${shortDate(r.date)}</li>`)}</ul>`)}<p class="s">By Congress’s research service, which takes no side. A report can have been updated since the date shown.</p></div>`}
 <div class="box"><h2>Go to the source</h2><p>${bill.law?.url && html`${out(bill.law.url, bill.law.published ? `Text of Public Law ${bill.law.number}` : 'Final text, as sent to the president')}<br>${!bill.law.published && html`<span class="s">Public Law ${bill.law.number} isn’t published yet.</span><br>`}`}${out(source, 'Bill record, Congress.gov', 'lk official')}<br>${out(`${source}/text`, 'Every version of the text')}</p>
