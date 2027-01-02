@@ -6,7 +6,7 @@ import {
 import { brokeAway } from '../findings.ts';
 import { html, type Html } from '../html.ts';
 import { BALLOT, isSplit, seatIn } from '../lawmakers.ts';
-import type { Ballot, Member, Vote } from '../model.ts';
+import type { Ballot, Chamber, Member, Vote } from '../model.ts';
 import { findingOf, nameOf, type View } from '../view.ts';
 import { memberText, PARTY_PLURAL } from './bill.ts';
 import { BAR_KEY, bar, crumb, folded, listPath, nowrapBills, out, page, plural, rows, type Site } from './layout.ts';
@@ -36,11 +36,27 @@ const SHORT_PARTY: Record<string, string> = {
 const shortParty = (raw: string): string => SHORT_PARTY[raw] ?? raw;
 const partyPlural = (code: string): string => PARTY_PLURAL[code] ?? (code ? `${code}s` : 'Party not on record');
 
-/** Reconstructs every member's individual vote for a roll call from `records.voting` and `records.ballots`. */
-export function voteBallots(view: View, vote: Vote): DetailedBallot[] {
+export type RollRow = [id: string, name: string, party: string, state: string, ballots: string];
+
+/** Compact per-chamber roll-call table written once per Congress (`data/<congress>/<chamber>-roll.json`). */
+export function rollCallIndex(view: View, chamber: Chamber): RollRow[] {
+  const rows: RollRow[] = [];
+  for (const lm of view.records.lawmakers) {
+    const rec = view.records.voting.get(lm.id);
+    const letters = rec?.ballots[chamber]?.trimEnd();
+    if (!letters) continue;
+    const term = seatIn(lm, view.records.congress) ?? lm.terms[0];
+    const partyRaw = term?.party || rec?.parties.at(-1) || '';
+    rows.push([lm.id, lm.name, shortParty(partyRaw), term?.state ?? '', letters]);
+  }
+  return rows.sort((a, b) => a[1].localeCompare(b[1]) || a[3].localeCompare(b[3]));
+}
+
+function voteBallotsDetailed(view: View, vote: Vote): { ballots: DetailedBallot[]; fromVoting: number } {
   const result: DetailedBallot[] = [];
   const seen = new Set<string>();
   const idx = view.voteIndexById.get(vote.id);
+  let fromVoting = 0;
 
   if (idx !== undefined) {
     for (const lm of view.records.lawmakers) {
@@ -60,6 +76,7 @@ export function voteBallots(view: View, vote: Vote): DetailedBallot[] {
               ? 'missed'
               : 'other';
       seen.add(lm.id);
+      fromVoting += 1;
       result.push({
         member: { id: lm.id, name: lm.name, party: shortParty(partyRaw), state: term?.state ?? '' },
         cast,
@@ -85,7 +102,13 @@ export function voteBallots(view: View, vote: Vote): DetailedBallot[] {
     }
   }
 
-  return result.sort((a, b) => a.member.name.localeCompare(b.member.name) || a.member.state.localeCompare(b.member.state));
+  result.sort((a, b) => a.member.name.localeCompare(b.member.name) || a.member.state.localeCompare(b.member.state));
+  return { ballots: result, fromVoting };
+}
+
+/** Reconstructs every member's individual vote for a roll call from `records.voting` and `records.ballots`. */
+export function voteBallots(view: View, vote: Vote): DetailedBallot[] {
+  return voteBallotsDetailed(view, vote).ballots;
 }
 
 /** Summarizes Yes / No / Absent counts by party, largest caucus first. */
@@ -134,7 +157,9 @@ function memberList(site: Site, view: View, items: readonly DetailedBallot[], sh
 export function votePage(site: Site, view: View, vote: Vote): string {
   const bill = vote.billId ? view.bills.get(vote.billId) : undefined;
   const finding = findingOf(view, vote);
-  const ballots = voteBallots(view, vote);
+  const { ballots, fromVoting } = voteBallotsDetailed(view, vote);
+  const idx = view.voteIndexById.get(vote.id);
+  const useRollJson = idx !== undefined && fromVoting > 0 && fromVoting === ballots.length;
   const parties = partyBreakdown(ballots, view.records.splits?.get(vote.id));
   const defectors = ballots.filter((b) => b.split).sort((a, b) => a.member.party.localeCompare(b.member.party) || a.member.name.localeCompare(b.member.name));
   const passed = didPass(vote);
@@ -147,47 +172,38 @@ export function votePage(site: Site, view: View, vote: Vote): string {
   const tieNote = tieBroken(vote) ? ' The vice president broke the tie.' : '';
   const renamed = bill && nameThen(bill, vote) !== bill.title ? nameThen(bill, vote) : undefined;
 
-  const yesGroup = ballots.filter((b) => b.cast === 'yes');
-  const noGroup = ballots.filter((b) => b.cast === 'no');
-  const presentGroup = ballots.filter((b) => b.cast === 'present');
-  const missedGroup = ballots.filter((b) => b.cast === 'missed');
-  const otherGroup = ballots.filter((b) => b.cast === 'other');
-  const yesLabel = yesGroup.some((b) => b.label === 'Guilty') ? 'Guilty' : 'Yes';
-  const noLabel = noGroup.some((b) => b.label === 'Not guilty') ? 'Not guilty' : 'No';
-
-  const groups: [string, DetailedBallot[]][] = ([
-    [yesLabel, yesGroup],
-    [noLabel, noGroup],
-    ['Present', presentGroup],
-    ['Did not vote', missedGroup],
-    ['Other', otherGroup],
-  ] as [string, DetailedBallot[]][]).filter(([, items]) => items.length > 0);
+  const fallbackGroups = (): [string, DetailedBallot[]][] => {
+    const yesGroup = ballots.filter((b) => b.cast === 'yes');
+    const noGroup = ballots.filter((b) => b.cast === 'no');
+    const presentGroup = ballots.filter((b) => b.cast === 'present');
+    const missedGroup = ballots.filter((b) => b.cast === 'missed');
+    const otherGroup = ballots.filter((b) => b.cast === 'other');
+    const yesLabel = yesGroup.some((b) => b.label === 'Guilty') ? 'Guilty' : 'Yes';
+    const noLabel = noGroup.some((b) => b.label === 'Not guilty') ? 'Not guilty' : 'No';
+    return ([
+      [yesLabel, yesGroup],
+      [noLabel, noGroup],
+      ['Present', presentGroup],
+      ['Did not vote', missedGroup],
+      ['Other', otherGroup],
+    ] as [string, DetailedBallot[]][]).filter(([, items]) => items.length > 0);
+  };
 
   const voteBar = bar(vote);
+  const rollCallSection = ballots.length > 0
+    ? useRollJson
+      ? html`<details class="more" id="full-roll-call" data-roll="${site.congress}/${vote.chamber.toLowerCase()}/${idx}"><summary>Full roll call (${plural(ballots.length, 'member')})</summary><div data-roll-body><p class="s">Open to load every member’s vote${vote.url ? html`, or see the ${out(vote.url, 'official roll call record', '')}` : ''}.</p></div></details>`
+      : html`<details class="more" id="full-roll-call"><summary>Full roll call (${plural(ballots.length, 'member')})</summary>${fallbackGroups().map(([label, items]) => html`<h3 class="cong">${label} (${items.length.toLocaleString('en-US')})</h3>${memberList(site, view, items)}`)}</details>`
+    : html`<p class="lead">Individual member votes aren’t on record in our tables for this roll call.${vote.url && ' Check the official roll call record to see how each member voted.'}</p>`;
 
-  const body = html`<div class="k ph w">${crumb(site, 'Votes', listPath(site, 'votes'), `${vote.chamber} vote ${vote.number}`)}
-<p class="num">${vote.chamber} Roll Call Vote ${vote.number}, ${ordinal(site.congress)} Congress</p><h1>${nowrapBills(heading)}</h1>
-${rows(
+  const body = html`<div class="k ph w">${crumb(site, 'Votes', listPath(site, 'votes'), `${vote.chamber} vote ${vote.number}`)}<p class="num">${vote.chamber} Roll Call Vote ${vote.number}, ${ordinal(site.congress)} Congress</p><h1>${nowrapBills(heading)}</h1>${rows(
     ['Date', `${longDate(vote.date)} (${ordinal(site.congress)} Congress, ${yearsOf(site.congress)})`],
     ['Question', plainQuestion !== vote.question ? html`${plainQuestion}. <span class="s">Official wording: “${vote.question}”</span>` : vote.question],
     detail ? ['Subject', nowrapBills(detail)] : false,
     ['Result', html`<span class="nw"><i class="sq${passed ? ' y' : ''}"></i><b>${outcome(vote)}</b>, ${vote.yes} to ${vote.no}</span>.${tieNote}${shortNote}${vote.result && vote.result.toLowerCase() !== outcome(vote).toLowerCase() ? html` <span class="s">Official result: “${vote.result}”</span>` : ''}`],
     bill && ['Bill', html`<a href="${site.base}${billPath(bill)}">${bill.title} (<span class="nw">${billLabel(bill)}</span>)</a>${renamed && html` <span class="s">At this vote it was called “${renamed}”.</span>`}`],
     parties.length > 0 && ['Party breakdown', partySummaryLine(parties)],
-  )}
-${voteBar}${voteBar.text.includes('<u ') && BAR_KEY}
-<p class="acts">${bill && html`<a class="btn" href="${site.base}${billPath(bill)}">Open ${billLabel(bill)}</a>`}${finding && html`<a class="lk" href="${site.base}${finding.path}">Why this vote stood out</a>`}${out(vote.url, 'Official roll call record')}</p></div>
-<div class="rule"><div class="k pg"><div>
-${parties.length > 0 && html`<section id="party-breakdown"><h2>Party breakdown</h2>
-<table class="stk"><thead><tr><th>Party</th><th>Yes</th><th>No</th><th>Absent / Present</th></tr></thead><tbody>${parties.map((p) => html`<tr><td><span class="t">${p.label}</span></td><td>${p.yes}<span class="only"> yes</span></td><td>${p.no}<span class="only"> no</span></td><td>${p.absent}<span class="only"> absent or present</span></td></tr>`)}</tbody></table></section>`}
-${defectors.length > 0 && html`<section id="defectors"><div class="box defectors"><h2>Voted against their party</h2><p class="s">${plural(defectors.length, 'member')} voted against the majority of their own party on this roll call.</p><div class="after">${folded(defectors, 24, `Show all ${defectors.length} members`, (items) => memberList(site, view, items, true))}</div></div></section>`}
-<section id="roll-call"><h2>Full roll call</h2>${groups.length > 0
-    ? html`<p class="lead">${plural(ballots.length, 'member')} on record for this vote. Select any lawmaker to see their full voting record.</p>${groups.map(([label, items]) => html`<h3 class="cong">${label} (${items.length.toLocaleString('en-US')})</h3>${folded(items, 30, `Show all ${items.length.toLocaleString('en-US')} ${label} votes`, (slice) => memberList(site, view, slice))}`)}`
-    : html`<p class="lead">Individual member votes aren’t on record in our tables for this roll call.${vote.url && ' Check the official roll call record to see how each member voted.'}</p>`}</section>
-</div><aside class="side">
-<div class="box"><h2>About this vote</h2><p>${vote.chamber} roll call #${vote.number} on ${longDate(vote.date)}.${need ? ` Under the chamber’s rule (${vote.required}), it needed ${need} yes votes to pass.` : ''}</p><p class="after"><a class="lk" href="${site.base}${listPath(site, 'votes')}">All ${ordinal(site.congress)} Congress votes</a></p></div>
-<div class="box"><h2>Go to the source</h2><p>${out(vote.url, 'Official roll call record', 'lk official')}${bill && html`<br><a class="lk" href="${site.base}${billPath(bill)}">Bill page for ${billLabel(bill)}</a>`}</p></div>
-</aside></div></div>`;
+  )}${voteBar}${voteBar.text.includes('<u ') && BAR_KEY}<p class="acts">${bill && html`<a class="btn" href="${site.base}${billPath(bill)}">Open ${billLabel(bill)}</a>`}${finding && html`<a class="lk" href="${site.base}${finding.path}">Why this vote stood out</a>`}${out(vote.url, 'Official roll call record')}</p></div><div class="rule"><div class="k pg"><div>${parties.length > 0 && html`<section id="party-breakdown"><h2>Party breakdown</h2><table class="stk"><thead><tr><th>Party</th><th>Yes</th><th>No</th><th>Absent / Present</th></tr></thead><tbody>${parties.map((p) => html`<tr><td><span class="t">${p.label}</span></td><td>${p.yes}<span class="only"> yes</span></td><td>${p.no}<span class="only"> no</span></td><td>${p.absent}<span class="only"> absent or present</span></td></tr>`)}</tbody></table></section>`}${defectors.length > 0 && html`<section id="defectors"><div class="box defectors"><h2>Voted against their party</h2><p class="s">${plural(defectors.length, 'member')} voted against the majority of their own party on this roll call.</p><div class="after">${folded(defectors, 24, `Show all ${defectors.length} members`, (items) => memberList(site, view, items, true))}</div></div></section>`}<section id="roll-call"><h2>Full roll call</h2>${rollCallSection}</section></div><aside class="side"><div class="box"><h2>About this vote</h2><p>${vote.chamber} roll call #${vote.number} on ${longDate(vote.date)}.${need ? ` Under the chamber’s rule (${vote.required}), it needed ${need} yes votes to pass.` : ''}</p><p class="after"><a class="lk" href="${site.base}${listPath(site, 'votes')}">All ${ordinal(site.congress)} Congress votes</a></p></div><div class="box"><h2>Go to the source</h2><p>${out(vote.url, 'Official roll call record', 'lk official')}${bill && html`<br><a class="lk" href="${site.base}${billPath(bill)}">Bill page for ${billLabel(bill)}</a>`}</p></div></aside></div></div>`;
 
   const description = `${vote.chamber} roll call vote ${vote.number} on ${longDate(vote.date)} (${ordinal(site.congress)} Congress): ${heading}. ${outcome(vote)}, ${vote.yes} to ${vote.no}.`;
   return page(site, {

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { mergeCommittees, type CommitteeEntry } from './committees.ts';
 import { billPath, committeePath, hearingPath, seatedOn, votePath } from './facts.ts';
 import type { ByteBreakdown } from './budget.ts';
-import { chaptersOf, lawmakerPath, votesIn } from './lawmakers.ts';
+import { chaptersOf, lawmakerPath, MAX_COSPONSORED, MAX_COSPONSORED_PRIOR, votesIn } from './lawmakers.ts';
 import type { Lawmaker, Records } from './model.ts';
 import { llmsText, tables } from './pages/ai.ts';
 import { billPage } from './pages/bill.ts';
@@ -20,7 +20,7 @@ import { ballotIndex, castRows, lawmakerIndex, lawmakerPage, lawmakersPage, type
 import { listPath, sortedReleases, topicPath, type Site } from './pages/layout.ts';
 import { billIndex, billsPage, hearingIndex, hearingsPage, notFoundPage, searchPage, voteIndex, votesPage } from './pages/lists.ts';
 import { indexOfTopic, topicPage, topicsPage } from './pages/topics.ts';
-import { votePage } from './pages/vote.ts';
+import { rollCallIndex, votePage } from './pages/vote.ts';
 import { allTopics } from './topics.ts';
 import { viewOf, type View } from './view.ts';
 import { PATTERN, WORDS } from './words.ts';
@@ -132,12 +132,16 @@ export class SiteWriter {
   #keepLawmakers(site: Site, view: View): void {
     const { records } = view;
     const votes = { House: votesIn(records.votes, 'House'), Senate: votesIn(records.votes, 'Senate') };
-    for (const [id, chapter] of chaptersOf(view, votes)) {
+    const maxCosponsored = records.congress === site.current ? MAX_COSPONSORED : MAX_COSPONSORED_PRIOR;
+    for (const [id, chapter] of chaptersOf(view, votes, maxCosponsored)) {
       const chapters = this.#lawmakers.get(id)?.chapters ?? [];
       chapters.push({ ...chapter, castRows: castRows(site, view, chapter.latest) });
       this.#lawmakers.set(id, { person: view.lawmakers.get(id)!, chapters });
     }
-    for (const chamber of ['House', 'Senate'] as const) this.#put(`data/${records.congress}/${chamber.toLowerCase()}-votes.json`, JSON.stringify(ballotIndex(view, votes[chamber])), records.congress);
+    for (const chamber of ['House', 'Senate'] as const) {
+      this.#put(`data/${records.congress}/${chamber.toLowerCase()}-votes.json`, JSON.stringify(ballotIndex(view, votes[chamber])), records.congress);
+      this.#put(`data/${records.congress}/${chamber.toLowerCase()}-roll.json`, JSON.stringify(rollCallIndex(view, chamber)), records.congress);
+    }
   }
 
   /** Add the newest Congress last: the home page counts the ones before it. */

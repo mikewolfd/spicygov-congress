@@ -26,6 +26,7 @@ button{cursor:pointer}
 .mast .k{display:flex;align-items:center;gap:20px;min-height:68px}
 .mast a{color:var(--onm);text-decoration:none;min-height:44px;display:inline-flex;align-items:center;font-size:15px;border-block:2px solid transparent}
 .mast .logo{color:var(--on);gap:6px}
+.mk{display:inline-block;width:17px;height:17px;flex:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='6 5 20 22'%3E%3Cpath d='M16 7v18M8.2 11.5l15.6 9M8.2 20.5l15.6-9' stroke='%23F3C75F' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}
 .mast nav{display:flex;gap:18px;flex:1}
 .mast nav.sites{flex:0 0 auto;flex-wrap:wrap;gap:14px;padding-left:14px;border-left:1px solid var(--nl)}
 .mast nav.sites a{font-size:13px;font-weight:600;white-space:nowrap}

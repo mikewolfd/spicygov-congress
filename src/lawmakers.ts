@@ -44,7 +44,8 @@ export interface Cast { vote: Vote; ballot: string; }
 export const isSplit = (ballot: string): boolean => /[a-z]/.test(ballot);
 export interface SponsoredBill { path: string; title: string; label: string; standing: string; since: string; group: Standing['group']; passed: Chamber[]; /** The furthest step it reached. */ reach: number; }
 export interface LawmakerCommittee { slug: string; name: string; role?: string; source: 'assignment' | 'hearing'; subcommittees: string[]; }
-export const MAX_COSPONSORED = 40;
+export const MAX_COSPONSORED = 15;
+export const MAX_COSPONSORED_PRIOR = 6;
 /** What one Congress holds about one lawmaker. */
 export interface Chapter {
   congress: number;
@@ -85,7 +86,7 @@ const leftOut = (letters = ''): boolean => {
 };
 
 /** Every lawmaker's part in one Congress. */
-export function chaptersOf(view: View, votes: Record<Chamber, Vote[]>): Map<string, Chapter> {
+export function chaptersOf(view: View, votes: Record<Chamber, Vote[]>, maxCosponsored = MAX_COSPONSORED): Map<string, Chapter> {
   const { records } = view;
   const chapters = new Map<string, Chapter>();
   for (const m of records.lawmakers) {
@@ -117,7 +118,7 @@ export function chaptersOf(view: View, votes: Record<Chamber, Vote[]>): Map<stri
   for (const chapter of chapters.values()) {
     chapter.bills.sort(billSort);
     chapter.cosponsored.sort(billSort);
-    if (chapter.cosponsored.length > MAX_COSPONSORED) chapter.cosponsored.length = MAX_COSPONSORED;
+    if (chapter.cosponsored.length > maxCosponsored) chapter.cosponsored.length = maxCosponsored;
   }
 
   // Attach formal committee assignments when loaded, grouping subcommittees under their parent committee.

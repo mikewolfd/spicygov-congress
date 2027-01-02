@@ -120,6 +120,10 @@ try {
     await page.locator('.hits a[href*="votes/119/"]').first().click();
     await page.waitForURL(/votes\/119\/(?:house|senate)\//);
     assert.equal(await page.locator('#roll-call').count(), 1);
+    if (await page.locator('#full-roll-call').count() > 0) {
+      await page.click('#full-roll-call summary');
+      await page.waitForSelector('#full-roll-call ul.names a[href*="lawmakers/"]');
+    }
     const began = Date.now();
     await page.goto(`${base}search/?q=lending&in=all`);
     await page.waitForSelector('.hits a[href*="bills/116/"]');
