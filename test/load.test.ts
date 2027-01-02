@@ -45,11 +45,20 @@ test('documents join by position, replaced witness rows are dropped, and times a
       { witness_key: 'old', event_id: 119522n, name: 'Heath Talbert', superseded_by: 'w0' },
     ],
     committees: [{ system_code: 'hsba00', name: 'Financial Services Committee', chamber: 'house' }], recordings: [{ video_key: 'youtube:kX', event_ids: [119522n] }],
-    documents: [{ filename: 'other.pdf', congress: 118 }, { filename: 'x.pdf', title: 'Professor Darrick Hamilton', congress: 119, document_kind: ['witness-statement'], meeting_keys: ['119522'], witness_keys: ['w1'] }],
-    sources: [{ list_row: 1, url: 'https://www.congress.gov/x.pdf', is_saved: true }, { list_row: 1, url: 'https://docs.house.gov/x.pdf', is_saved: false }],
+    documents: [
+      { filename: 'other.pdf', congress: 118 },
+      { filename: 'x.pdf', title: 'Professor Darrick Hamilton', congress: 119, document_kind: ['witness-statement'], meeting_keys: ['119522', '119522'], witness_keys: ['w1'] },
+      { filename: 'x-dup.pdf', title: 'Professor Darrick Hamilton', congress: 119, document_kind: ['witness-statement'], meeting_keys: ['119522'], witness_keys: ['w1'] },
+    ],
+    sources: [
+      { list_row: 1, url: 'https://www.congress.gov/x.pdf', is_saved: true },
+      { list_row: 1, url: 'https://docs.house.gov/x.pdf', is_saved: false },
+      { list_row: 2, url: 'https://docs.house.gov/x.pdf', is_saved: true },
+    ],
   }, 119, TODAY);
   assert.deepEqual(hearing!.witnesses.map((w) => w.name), ['Heath Tarbert', 'Darrick Hamilton']);
   assert.deepEqual(hearing!.witnesses[1]!.documents, [{ kind: 'Written statement', url: 'https://docs.house.gov/x.pdf' }]);
+  assert.equal(hearing!.documents.length, 1);
   assert.equal(hearing!.documents[0]!.title, 'Darrick Hamilton');
   assert.deepEqual([hearing!.start, hearing!.committees, hearing!.billIds], ['10:00 a.m.', ['House Financial Services Committee'], ['119-hr-7866']]);
   assert.equal(bestSource([]), undefined);

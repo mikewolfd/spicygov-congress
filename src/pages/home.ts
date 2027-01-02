@@ -6,7 +6,7 @@ import { lawmakerDoor, zipForm } from './lawmaker.ts';
 import { fromCongress, guestsFirst, nameOf, roleOf, type View } from '../view.ts';
 import { topicPicks } from './topics.ts';
 import { findingRows } from './finding.ts';
-import { BAR_KEY, listPath, out, page, plural, rows, steps, summaryLabel, summaryOf, withLaw, type Site } from './layout.ts';
+import { BAR_KEY, listPath, nowrapBills, out, page, plural, rows, steps, summaryLabel, summaryOf, withLaw, type Site } from './layout.ts';
 
 const daysBefore = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
 
@@ -59,7 +59,7 @@ export function voteRows(site: Site, view: View, votes: readonly Vote[], linked 
   return html`${votes.map((v) => {
     const bill = v.billId ? view.bills.get(v.billId) : undefined;
     const passed = didPass(v);
-    return html`<tr${linked ? html` id="vote-${v.id}"` : ''} data-kind="${v.chamber}${passed ? '' : ' Failed'}"><td class="nw">${shortDate(v.date)}</td><td>${v.chamber}</td><td>${bill ? html`<a class="t" href="${site.base}${billPath(bill)}">${nameOf(view, v)}</a>` : html`<span class="t">${v.subject && v.subject !== v.question ? v.subject : voteQuestion(v)}</span>`}${(bill || (v.subject && v.subject !== v.question)) && html`<span class="s ask">${voteQuestion(v)}</span>`}</td><td class="nw">${v.yes} to ${v.no}</td><td><span class="nw"><i class="sq${passed ? ' y' : ''}"></i>${outcome(v)}${short(v)}</span>${tieBroken(v) && ', on a tie the vice president broke'} ${out(v.url, 'Vote record', 's')}</td></tr>`;
+    return html`<tr${linked ? html` id="vote-${v.id}"` : ''} data-kind="${v.chamber}${passed ? '' : ' Failed'}"><td class="nw">${shortDate(v.date)}</td><td>${v.chamber}</td><td>${bill ? html`<a class="t" href="${site.base}${billPath(bill)}">${nowrapBills(nameOf(view, v)!)}</a>` : html`<span class="t">${nowrapBills(v.subject && v.subject !== v.question ? v.subject : voteQuestion(v))}</span>`}${(bill || (v.subject && v.subject !== v.question)) && html`<span class="s ask">${voteQuestion(v)}</span>`}</td><td class="nw">${v.yes} to ${v.no}</td><td><span class="nw"><i class="sq${passed ? ' y' : ''}"></i>${outcome(v)}${short(v)}</span>${tieBroken(v) && ', on a tie the vice president broke'} ${out(v.url, 'Vote record', 's')}</td></tr>`;
   })}`;
 }
 
@@ -128,6 +128,7 @@ ${!stood.length && latest.length > 0 && html`<section class="sunk" id="votes"><d
 <table class="stk votes">${VOTE_HEAD}<tbody>${voteRows(site, view, latest)}</tbody></table></div></section>`}
 <section class="sunk" id="start"><div class="k band"><h2>Look through everything here</h2><div class="doors after"><div><h3>Bills</h3><p class="soft">See where each one stands, how it was voted on and who lobbied on it.</p><dl>${figure('passed the House', passed('House'))}${figure('passed the Senate', passed('Senate'))}${figure('became law', laws)}</dl><a class="lk" href="${site.base}bills/">All ${count(records.bills.length)} bills</a></div>
 <div><h3>Hearings</h3><p class="soft">See who was listed as a witness, for whom, and what they handed in.</p><dl>${figure('committee meetings', held.length)}${figure('with a witness list', held.filter((h) => h.witnesses.length).length)}${figure('names on witness lists', held.reduce((n, h) => n + h.witnesses.length, 0))}</dl><a class="lk" href="${site.base}hearings/">All hearings and meetings</a></div>
+<div><h3>Votes</h3><p class="soft">House and Senate roll-call votes, with the counts and links to official records.</p><dl>${figure('recorded votes', records.votes.length)}${figure('in the House', records.votes.filter((v) => v.chamber === 'House').length)}${figure('in the Senate', records.votes.filter((v) => v.chamber === 'Senate').length)}</dl><a class="lk" href="${site.base}votes/">${records.votes.length === 1 ? 'The one recorded vote' : `All ${count(records.votes.length)} recorded votes`}</a></div>
 ${lawmakerDoor(site, records.lawmakers)}</div>
 <p class="s after">Totals for the ${ordinal(records.congress)} Congress, from ${longDate(congressYears(records.congress).start)} to ${longDate(records.asOf)}. Passage counts are bills and joint resolutions.${earlier.length > 0 && html` <a href="#earlier">Earlier Congresses</a> are here too, back to ${yearsOf(earlier.at(-1)!.congress).slice(0, 4)}.`}</p></div></section>
 ${earlier.length > 0 && html`<section class="k band" id="earlier"><h2>Earlier Congresses</h2><p class="lead">A Congress lasts two years. Bills that aren’t finished end with it, and bill numbers start again.</p>

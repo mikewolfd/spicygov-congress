@@ -1,12 +1,10 @@
 const $=(s,p=document)=>p.querySelector(s), all=(s,p=document)=>[...p.querySelectorAll(s)]
 const id=s=>document.getElementById(s), base=$('.logo').getAttribute('href')
-function el(tag,props,...kids){
- const e=Object.assign(document.createElement(tag),props)
- e.append(...kids)
- return e
-}
-const link=(href,label,className='')=>el('a',{href,className},label)
-const span=(text,className='s')=>el('span',{className},text)
+const el=(t,p,...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e}
+const link=(h,l,c='')=>el('a',{href:h,className:c},...(Array.isArray(l)?l:[l]))
+const span=(t,c='s')=>el('span',{className:c},...(Array.isArray(t)?t:[t]))
+const BILL=/((?<![A-Za-z.])(?:H\.R\.|S\.|[HS]\.(?:J\.|Con\.)?Res\.) \d+\b)/
+const nw=t=>t.split(BILL).map((p,i)=>i%2?span(p,'nw'):p)
 const count=n=>n.toLocaleString('en-US')
 const date=new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeZone:'UTC'})
 const day=d=>d&&date.format(new Date(d))
@@ -16,12 +14,7 @@ const rankOf=r=>/^Agreed to in the /.test(r[2])||/^(A bill )?to (designate|name|
  stages.indexOf(/^Vetoed/.test(r[2])?'president':r[4])
 
 /** Wait for a pause in typing. */
-function soon(run){
- let timer
- function later(){later.cancel();timer=setTimeout(run,200)}
- later.cancel=()=>clearTimeout(timer)
- return later
-}
+function soon(run){let t;function l(){l.cancel();t=setTimeout(run,200)};l.cancel=()=>clearTimeout(t);return l}
 const on=(e,...args)=>e?.addEventListener(...args)
 const click=(e,fn)=>on(e,'click',fn)
 const submit=(e,fn)=>on(e,'submit',ev=>{ev.preventDefault();fn?.()})
@@ -42,8 +35,8 @@ const route=$('link[rel=canonical]')?.href?.endsWith('/404.html')?
  {route_template:'/404',surface:'not_found'}:track&&track.classifyRoute(location.pathname,base)
 const {route_template,surface}=route,engine_path='static-index'
 const send=(event,data)=>track&&track.send({event,surface,route_template,status:'ok',...data})
-function failed(surface,action_name,e,t,item_id,engine_path='static-index'){
- send('client_error',{surface,action_name,item_id,engine_path,status:'fetch_error',http_status:e.status||0,latency_ms:now()-t})
+function failed(s,a,e,t,i,p='static-index'){
+ send('client_error',{surface:s,action_name:a,item_id:i,engine_path:p,status:'fetch_error',http_status:e.status||0,latency_ms:now()-t})
 }
 if(track){
  send('view_open',{item_id:route.item_id,referrer_kind:track.classifyReferrer(document.referrer,location.hostname)})
@@ -214,34 +207,34 @@ function pager(box,button,size,line,start){
 for(const form of [...all('[data-search]'),...all('[data-list]')]){
  const {list,congress,earlier}=form.dataset,full=form.dataset.search==='all'
  const input=$('input',form),scope=$('select',form),box=list?$('[data-rows]'):$('[data-hits]',form.parentElement)
- const surface=list?list.startsWith('topics/')?'topic_list':list+'_list':full?'search':'home_search'
- const log=session(box,surface),key=list?'group':'in'
- const path=full||list?'':base+'search/'
+ const sf=list?list.startsWith('topics/')?'topic_list':list+'_list':full?'search':'home_search'
+ const log=session(box,sf),key=list?'group':'in',path=full||list?'':base+'search/'
  let turn=0,words
- const show=list&&pager(box,$('[data-next]'),50,r=>el('li',{},span(day(r.row[3])),link(base+r.row[0],r.row[1]),span(detail(r,words))))
- const choices=scope&&options(scope)
+ const show=list&&pager(box,$('[data-next]'),50,r=>el('li',{},span(day(r.row[3])),link(base+r.row[0],r.row[1]),span(nw(detail(r,words)))))
+ const ch=scope&&options(scope)
  function sources(q,keys){
   const named=q.ids.find(b=>b.congress)?.congress||billNumber(q.text)?.congress
-  const c=list?congress:choices?.includes(named)?named:scope?.value||congress
-  const cs=c==='all'?choices.filter(x=>x!=='all'):[c]
+  const c=list?congress:ch?.includes(named)?named:scope?.value||congress
+  const cs=c==='all'?ch.filter(x=>x!=='all'):[c]
   return {c,cs,data:Promise.all((list?[list]:kinds).map(k=>load(k,cs,keys)))}
  }
- async function run(immediate=false){
+ async function run(imm=false){
   const t=now(),mine=++turn,q=input.value.trim(),v=scope?.value
-  if(!list&&q.length<2){log?.clear();box.replaceChildren();return}
+  if(!list&&q.length<2){log?.clear();box.setAttribute('aria-busy','false');box.replaceChildren();return}
+  if(!list){box.setAttribute('aria-busy','true');box.replaceChildren(el('p',{className:'s after'},'Searching bills, hearings, and votes…'))}
   const parsed=parse(q),keys=[],p={q,[key]:v}
   try{
    const {c,cs,data}=sources(parsed,keys),groups=await data
    if(mine!==turn)return
-   report(keys,surface,list?keys[0]:c,list)
+   report(keys,sf,list?keys[0]:c,list)
    if(list&&v)groups[0]=await once('filter '+v,async()=>index(groups[0].filter(r=>r.row[4]===v)))
-   const result=lookup(groups,q,parsed),{found,extra,maybe}=result
-   words=result.words
+   const res=lookup(groups,q,parsed),{found,extra,maybe}=res
+   words=res.words
    const total=found.reduce((n,g)=>n+g.length,0)
-   log?.record({surface,route_template,query:q,result_count:total,latency_ms:now()-t,immediate,
+   log?.record({surface:sf,route_template,query:q,result_count:total,latency_ms:now()-t,immediate:imm,
     filters:'congress='+c+(list&&v?'&group='+v:'')})
-   const msg=[correction(result)]
-   if(extra)msg.push(el('strong',{},'Partial matches include at least '+result.need+' of '+words.length+' search words. '))
+   const msg=[correction(res)]
+   if(extra)msg.push(el('strong',{},'Partial matches include at least '+res.need+' of '+words.length+' search words. '))
    if(maybe)msg.push('Did you mean ',link(path+url({...p,q:maybe}),'“'+maybe+'”'),'? ')
    const none='Nothing matches. Try fewer words.'
    if(list){
@@ -253,25 +246,22 @@ for(const form of [...all('[data-search]'),...all('[data-list]')]){
    const note=el('p',{className:'s after'},...msg,total?'Found '+counts.filter(Boolean).join(', ')+'.':zip?'':none)
    if(zip)note.append(' ',link(base+'lawmakers/?q='+zip,'See who represents ZIP code '+zip))
    if(earlier!==undefined||scope&&!total&&!zip&&v!=='all')note.append(' ',link(path+url({q,in:'all'}),'Search every Congress'))
-   function item(r){
-    const [href,title,,date,type]=r.row
-    return el('li',{},el('a',{href:base+href},title,span([r.kind==='hearings'&&type,day(date),detail(r,words)].filter(Boolean).join('. '),'')))
-   }
+   const item=r=>{const [h,ti,,d,ty]=r.row;return el('li',{},el('a',{href:base+h},ti,span(nw([r.kind==='hearings'&&ty,day(d),detail(r,words)].filter(Boolean).join('. ')),'')))}
    const hits=rows=>el('ul',{className:'hits',ariaLabel:'Results'},...rows.map(item))
    if(full){
     box.replaceChildren(note)
     found.forEach((g,i)=>{
      if(!g.length)return
-     const section=el('section',{},el('h2',{},labels[i]),hits(g.slice(0,12)))
+     const sec=el('section',{},el('h2',{},labels[i]),hits(g.slice(0,12)))
      if(g.length>12){
       const rest=el('p',{className:'s after'},'See the rest:')
       for(const c of i?cs:['']){
        const n=c?g.filter(r=>r.congress===c).length:g.length
        if(n)rest.append(' ',link(base+kinds[i]+'/'+(c?c+'/':'')+url({q}),(c?ordinal(+c)+' Congress':'Lawmakers')+', '+count(n)))
       }
-      section.append(rest)
+      sec.append(rest)
      }
-     box.append(section)
+     box.append(sec)
     })
    }else{
     const rows=found.flat(),top=new Set(found.flatMap((g,i)=>g.slice(0,[1,2,2,1][i])))
@@ -279,11 +269,13 @@ for(const form of [...all('[data-search]'),...all('[data-list]')]){
     if(total>6)note.append(' ',link(path+url({q}),'See all results'))
     box.replaceChildren(...(total?[hits(rows.filter(r=>top.has(r)))]:[]),note)
    }
+   box.setAttribute('aria-busy','false')
    box.setAttribute('role','status')
   }catch(e){
    if(mine!==turn)return
+   if(!list)box.setAttribute('aria-busy','false')
    ;(list?$('[data-count]'):box).textContent=list?'The full list could not load. The newest records are shown.':'Search could not load. Check your connection and try again.'
-   failed(surface,list?'list_index_load':'search_index_load',e,t,list&&keys[0])
+   failed(sf,list?'list_index_load':'search_index_load',e,t,list&&keys[0])
   }
  }
  const later=soon(run)
@@ -320,67 +312,54 @@ for(const box of all('[data-picker]')){
  })
 }
 for(const box of all('[data-filter]')){
- const table=id(box.dataset.filter),more=$('[data-more="'+table.id+'"]'),size=+table.dataset.page
- const rows=[...table.tBodies[0].rows],input=$('[data-find="'+table.id+'"]')
+ const tbl=id(box.dataset.filter),more=$('[data-more="'+tbl.id+'"]'),sz=+tbl.dataset.page
+ const rows=[...tbl.tBodies[0].rows],input=$('[data-find="'+tbl.id+'"]')
  const texts=input&&rows.map(r=>entry(r.cells[2].textContent,r.textContent,{r}))
- let wanted=rows,kind='All',limit=size
- const press=buttons(box,'show',v=>{kind=v;limit=size;draw()})
+ let wanted=rows,kind='All',lim=sz
+ const press=buttons(box,'show',v=>{kind=v;lim=sz;draw()})
  const counts=all('button',box).map(b=>[b.dataset.show,b.appendChild(document.createTextNode(''))])
  const match=k=>wanted.filter(r=>k==='All'||r.dataset.kind.split(' ').includes(k))
  function draw(){
-  const found=match(kind),visible=new Set(found.slice(0,limit))
-  for(const r of rows)r.hidden=!visible.has(r)
-  press(kind)
-  more.hidden=found.length<=limit
+  const f=match(kind),vis=new Set(f.slice(0,lim))
+  for(const r of rows)r.hidden=!vis.has(r)
+  press(kind);more.hidden=f.length<=lim
  }
  function seek(){
   const q=input.value.trim(),r=search([texts],q)
-  wanted=r.found[0].map(x=>x.r)
-  limit=size
+  wanted=r.found[0].map(x=>x.r);lim=sz
   $('[data-found]').textContent=q?correction(r)+(wanted.length?count(wanted.length)+' found.':'Nothing matches. Try fewer words.'):''
   history.replaceState(null,'',q?url({q}):location.pathname+location.hash)
-  tally()
-  draw()
+  tally();draw()
  }
- function tally(){for(const [k,t] of counts)t.data=' '+count(match(k).length)}
+ const tally=()=>{for(const [k,t] of counts)t.data=' '+count(match(k).length)}
  if(input){
-  submit(input.form)
-  on(input,'input',soon(seek))
-  input.value=params.get('q')||''
+  submit(input.form);on(input,'input',soon(seek));input.value=params.get('q')||''
   if(input.value)seek()
-  const target=location.hash&&id(location.hash.slice(1))
-  if(target){
-   limit=Math.max(limit,rows.indexOf(target)+1)
-   requestAnimationFrame(()=>target.scrollIntoView({block:'center'}))
-  }
+  const tg=location.hash&&id(location.hash.slice(1))
+  if(tg){lim=Math.max(lim,rows.indexOf(tg)+1);requestAnimationFrame(()=>tg.scrollIntoView({block:'center'}))}
  }
- click(more,()=>{limit+=size;draw()})
- tally()
- draw()
+ click(more,()=>{lim+=sz;draw()});tally();draw()
 }
 
 const form=$('[data-lawmakers]')
 if(form){
  const q=id('find'),st=id('state'),ch=id('chamber')
  const note=$('[data-count]'),intro=note.textContent,more=$('[data-everyone]'),split=$('[data-split]'),gone=$('.gone')
- const people=all('[data-people] li'),active=people.filter(p=>!gone?.contains(p)),list=active[0]?.parentElement
- const names=people.map(p=>entry($('a',p).textContent,p.textContent+' '+(p.dataset.also||''),{p}))
- const places=Object.fromEntries([...st.options].map(o=>[o.value,o.textContent.replace(/^(?=District|Northern|U\.S\.)/,'the ')]))
- const seat=([s,d])=>places[s]+(d?'’s '+ordinal(d)+' District':'')
+ const ppl=all('[data-people] li'),act=ppl.filter(p=>!gone?.contains(p)),list=act[0]?.parentElement
+ const names=ppl.map(p=>entry($('a',p).textContent,p.textContent+' '+(p.dataset.also||''),{p}))
+ const plc=Object.fromEntries([...st.options].map(o=>[o.value,o.textContent.replace(/^(?=District|Northern|U\.S\.)/,'the ')]))
+ const seat=([s,d])=>plc[s]+(d?'’s '+ordinal(d)+' District':'')
  let open=false,moved=false,turn=0,last=''
- function emit(item_id,result_count,t){
+ function emit(item_id,n,t){
   const filters=ch.value&&'chamber='+ch.value.toLowerCase()
   if(last===item_id+filters)return
   last=item_id+filters
-  send('action',{surface:'lawmakers',action_name:'lawmaker_lookup',item_id,result_count,filters,
-   status:result_count?'ok':'zero',engine_path:item_id.startsWith('zip:')?'zip-lookup':engine_path,latency_ms:now()-t})
+  send('action',{surface:'lawmakers',action_name:'lawmaker_lookup',item_id,result_count:n,filters,
+   status:n?'ok':'zero',engine_path:item_id.startsWith('zip:')?'zip-lookup':engine_path,latency_ms:now()-t})
  }
  function show(rows){
   const set=new Set(rows)
-  return people.filter(p=>{
-   const {place,chamber:c}=p.dataset
-   return !(p.hidden=!set.has(p)||!!st.value&&place!==st.value||!!ch.value&&c!==ch.value)
-  })
+  return ppl.filter(p=>{const {place,chamber:c}=p.dataset;return !(p.hidden=!set.has(p)||!!st.value&&place!==st.value||!!ch.value&&c!==ch.value)})
  }
  async function byZip(zip,t,mine){
   st.value=''
@@ -395,15 +374,13 @@ if(form){
    return
   }
   if(turn!==mine)return
-  split.hidden=!!data
-  more.hidden=true
-  if(gone)gone.hidden=true
-  const parts=data?.now.filter(([s])=>places[s])||[],label='ZIP code '+zip
-  const rows=active.filter(({dataset:r})=>r.chamber==='Senate'&&parts.some(([s])=>s===r.place)),vacant=[]
+  split.hidden=!!data;more.hidden=true;if(gone)gone.hidden=true
+  const parts=data?.now.filter(([s])=>plc[s])||[],label='ZIP code '+zip
+  const rows=act.filter(({dataset:r})=>r.chamber==='Senate'&&parts.some(([s])=>s===r.place)),vac=[]
   for(const part of parts){
    const [s,d]=part
-   const reps=active.filter(({dataset:r})=>r.chamber==='House'&&r.place===s&&(d===0||r.district===String(d)))
-   if(!reps.length&&d!==null)vacant.push(seat(part))
+   const reps=act.filter(({dataset:r})=>r.chamber==='House'&&r.place===s&&(d===0||r.district===String(d)))
+   if(!reps.length&&d!==null)vac.push(seat(part))
    rows.push(...reps)
   }
   emit(item,show(rows).length,t)
@@ -417,36 +394,27 @@ if(form){
    ' is split. '+parts.map(p=>(p[2]?'About '+Math.min(p[2],99)+'%':'Less than 1%')+' is in '+seat(p)+'.').join(' '))
   if(p[1]===null)note.append(' We can’t tell the district for some post office boxes.')
   if(rest.length||p[1]===null)note.append(' ',link(form.dataset.house,'Find your district by street address'),'.')
-  if(vacant.length)note.append(' No one is listed for '+vacant.join(', ')+'.')
+  if(vac.length)note.append(' No one is listed for '+vac.join(', ')+'.')
   if(next)note.append(' In January '+form.dataset.next+', '+(next.length>1?'the largest part':'this ZIP')+' will be in '+seat(next[0])+'.')
  }
  function draw(){
   const t=now(),mine=++turn,text=q.value.trim(),zip=zipIn(text)
   if(zip)return byZip(zip,t,mine)
-  split.hidden=false
-  if(moved)list?.append(...active)
-  moved=false
-  const half=/^\d{1,4}$/.test(text),result=search([names],half?'':text)
-  const rows=show(result.found[0].map(x=>x.p)),n=rows.length,f=rows.filter(p=>gone?.contains(p)).length
-  const filtered=result.words.length||st.value||ch.value
-  more.hidden=!!filtered||open
+  split.hidden=false;if(moved)list?.append(...act);moved=false
+  const half=/^\d{1,4}$/.test(text),res=search([names],half?'':text)
+  const rows=show(res.found[0].map(x=>x.p)),n=rows.length,f=rows.filter(p=>gone?.contains(p)).length
+  const flt=res.words.length||st.value||ch.value
+  more.hidden=!!flt||open
   if(!more.hidden)for(const p of rows.slice(50))p.hidden=true
   if(gone)gone.hidden=!f||!more.hidden
-  note.textContent=half?'Type all five digits of the ZIP code.':correction(result)+(!filtered?intro:n?
+  note.textContent=half?'Type all five digits of the ZIP code.':correction(res)+(!flt?intro:n?
    count(n-f)+' in office'+(f?', and '+count(f)+' no longer in Congress':'')+'.':'Nobody matches. Try a last name or another place.')
-  if(st.value)emit(st.value,n,t)
-  else last=''
+  if(st.value)emit(st.value,n,t);else last=''
  }
- choose(st,params.get('state'))
- q.value=params.get('q')||''
+ choose(st,params.get('state'));q.value=params.get('q')||''
  click(more,()=>{open=true;draw()})
- form.hidden=false
- submit(form,draw)
- on(form,'input',e=>{
-  if(e.target===st&&zipIn(q.value))q.value=''
-  draw()
-  keep({q:q.value.trim(),state:st.value})
- })
+ form.hidden=false;submit(form,draw)
+ on(form,'input',e=>{if(e.target===st&&zipIn(q.value))q.value='';draw();keep({q:q.value.trim(),state:st.value})})
  draw()
 }
 
@@ -456,32 +424,28 @@ if(box){
  const cast=JSON.parse(id('ballots').textContent)
  const input=$('input',box),scope=$('select',box),note=$('[data-found]'),older=$('[data-older]')
  const word={Y:'Yes',N:'No',G:'Guilty',Q:'Not guilty',P:'Present',M:'Did not vote',O:'Other'}
- const split=l=>l!==l.toUpperCase()
- const ask=s=>s?span(s,'s ask'):''
- const td=(...kids)=>el('td',{},...kids)
+ const split=l=>l!==l.toUpperCase(),ask=s=>s?span(s,'s ask'):'',td=(...k)=>el('td',{},...k)
  const show=pager($('[data-cast]'),older,25,({vote,letter})=>{
-  const [date,title,path,q,result,yes,no,u]=vote,l=letter.toUpperCase()
-  const icon=el('i',{className:'sq'+('YG'.includes(l)?' y':'NQ'.includes(l)?'':' a')})
-  return el('tr',{},el('td',{className:'nw'},day(date)),td(path?link(base+path,title,'t'):span(title,'t'),ask(q)),
-   td(el('span',{className:'nw'},icon,word[l]),ask(split(letter)&&'Against most of the party')),
-   td(span(result+', '+count(yes)+' to '+count(no),'nw'),' ',typeof u==='string'&&/^https?:\/\/[^\s\u0000-\u001f\u007f]+$/i.test(u)?link(u,'Vote record','s'):''))
+  const [d,ti,p,q,rs,y,no,u]=vote,l=letter.toUpperCase()
+  const ic=el('i',{className:'sq'+('YG'.includes(l)?' y':'NQ'.includes(l)?'':' a')})
+  return el('tr',{},el('td',{className:'nw'},day(d)),td(p?link(base+p,nw(ti),'t'):span(nw(ti),'t'),ask(q)),
+   td(span([ic,word[l]],'nw'),ask(split(letter)&&'Against most of the party')),
+   td(span(rs+', '+count(y)+' to '+count(no),'nw'),' ',typeof u==='string'&&/^https?:\/\/[^\s\u0000-\u001f\u007f]+$/i.test(u)?link(u,'Vote record','s'):''))
  },draw)
  let kind=box.dataset.ballots,turn=0
- const latest=(a,b)=>b.vote[0].localeCompare(a.vote[0])
+ const lat=(a,b)=>b.vote[0].localeCompare(a.vote[0])
  async function draw(){
   const t=now(),mine=++turn,c=scope?.value||Object.keys(cast)[0]
-  press(kind)
-  note.textContent='Loading the votes.'
+  press(kind);note.textContent='Loading the votes.'
   try{
-   const rows=await once(c,()=>Promise.all(Object.entries(cast[c]).map(async([ch,letters])=>{
-    const votes=await json(c+'/'+ch.toLowerCase()+'-votes')
-    return votes.flatMap((vote,i)=>letters[i]?.trim()?[entry(vote[1],vote[3]+' '+(vote[9]||''),
-     {vote,letter:letters[i],congress:c,number:vote[2].split('/')[2]})]:[])
-   })).then(a=>a.flat().sort(latest)))
+   const rows=await once(c,()=>Promise.all(Object.entries(cast[c]).map(async([ch,ls])=>{
+    const vs=await json(c+'/'+ch.toLowerCase()+'-votes')
+    return vs.flatMap((v,i)=>ls[i]?.trim()?[entry(v[1],v[3]+' '+(v[9]||''),{vote:v,letter:ls[i],congress:c,number:v[2].split('/')[2]})]:[])
+   })).then(a=>a.flat().sort(lat)))
    if(turn!==mine)return
-   const q=input.value.trim(),result=search([rows],q)
-   show(result.found[0].filter(({letter:l,vote:v})=>kind==='all'||(kind==='split'?split(l):kind==='missed'?l==='M':v[8])).sort(latest),
-    (n,s)=>note.textContent=correction(result)+(n?count(n)+(n===1?' vote.':' votes.')+s:
+   const q=input.value.trim(),res=search([rows],q)
+   show(res.found[0].filter(({letter:l,vote:v})=>kind==='all'||(kind==='split'?split(l):kind==='missed'?l==='M':v[8])).sort(lat),
+    (n,s)=>note.textContent=correction(res)+(n?count(n)+(n===1?' vote.':' votes.')+s:
      !q?'No votes like that on record.':kind==='all'?'No recorded vote matches that. Try a bill’s name or number.':'Nothing under this filter matches. Try “Every vote”.'))
   }catch(e){
    if(turn!==mine)return
@@ -489,8 +453,7 @@ if(box){
    failed('lawmaker','ballots_load',e,t,route.item_id)
   }
  }
- const later=soon(draw)
- const press=buttons(box,'show',v=>{later.cancel();kind=v;draw()})
+ const later=soon(draw),press=buttons(box,'show',v=>{later.cancel();kind=v;draw()})
  on(scope,'change',()=>{later.cancel();draw()})
  on(input,'input',()=>{if(input.value.trim()&&kind==='bills')kind='all';later()})
  box.hidden=older.hidden=false

@@ -4,7 +4,7 @@ import { html, jsonScript, safeUrl, type Html } from '../html.ts';
 import { BALLOT, isDelegate, isSplit, lawmakerPath, onBill, ownParty, PLACES, seatOf, service, tenure, type Cast, type Chapter, type SponsoredBill } from '../lawmakers.ts';
 import type { Lawmaker, Term, Vote } from '../model.ts';
 import type { View } from '../view.ts';
-import { crumb, folded, listPath, out, page, plural, rows, type Site } from './layout.ts';
+import { crumb, folded, listPath, nowrapBills, out, page, plural, rows, type Site } from './layout.ts';
 import type { IndexRow } from './lists.ts';
 
 const thisOr = (site: Site, congress: number): string => (congress === site.current ? 'this Congress' : `the ${ordinal(congress)} Congress`);
@@ -55,11 +55,11 @@ export const ballotIndex = (view: View, votes: readonly Vote[]): VoteRow[] => vo
 export const castRows = (site: Pick<Site, 'base'>, view: View, casts: readonly Cast[]): Html => html`${casts.map(({ vote, ballot }) => {
   const said = ballot.toUpperCase();
   const { title, path, question } = titleOf(view, vote);
-  return html`<tr><td class="nw">${shortDate(vote.date)}</td><td>${path ? html`<a class="t" href="${site.base}${path}">${title}</a>` : html`<span class="t">${title}</span>`}${question && html`<span class="s ask">${question}</span>`}</td><td><span class="nw"><i class="sq${'YG'.includes(said) ? ' y' : 'NQ'.includes(said) ? '' : ' a'}"></i>${BALLOT[said]}</span>${isSplit(ballot) && html`<span class="s ask">Against most of the party</span>`}</td><td><span class="nw">${outcome(vote)}, ${vote.yes} to ${vote.no}</span> ${out(vote.url, 'Vote record', 's')}</td></tr>`;
+  return html`<tr><td class="nw">${shortDate(vote.date)}</td><td>${path ? html`<a class="t" href="${site.base}${path}">${nowrapBills(title)}</a>` : html`<span class="t">${nowrapBills(title)}</span>`}${question && html`<span class="s ask">${question}</span>`}</td><td><span class="nw"><i class="sq${'YG'.includes(said) ? ' y' : 'NQ'.includes(said) ? '' : ' a'}"></i>${BALLOT[said]}</span>${isSplit(ballot) && html`<span class="s ask">Against most of the party</span>`}</td><td><span class="nw">${outcome(vote)}, ${vote.yes} to ${vote.no}</span> ${out(vote.url, 'Vote record', 's')}</td></tr>`;
 })}`;
 
 const billRows = (site: Site, bills: readonly SponsoredBill[]): Html => folded(bills, 8, `Show all ${count(bills.length)}`, (items) =>
-  html`<ul class="reclist">${items.map((b) => html`<li><span class="s">${shortDate(b.since)}</span><a href="${site.base}${b.path}">${b.title}</a><span class="s">${b.standing}. ${b.label}</span></li>`)}</ul>`);
+  html`<ul class="reclist">${items.map((b) => html`<li><span class="s">${shortDate(b.since)}</span><a href="${site.base}${b.path}">${b.title}</a><span class="s">${b.standing}. <span class="nw">${b.label}</span></span></li>`)}</ul>`);
 
 export interface Written extends Chapter { castRows: Html; }
 

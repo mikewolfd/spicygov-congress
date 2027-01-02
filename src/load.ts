@@ -305,7 +305,10 @@ export function hearingsFrom(t: HearingTables, congress: number, today: string):
     const stated = [text(row.title), ...known.map((s) => listed.get(s.url)), ...known.map((s) => s.label)].find((t) => t && !isFileName(t));
     // The list shows the kind beside each title, so the name alone is enough.
     const title = person && own ? person : stated ?? `${kind}${person ? `, ${person}` : ` (${text(row.filename)})`}`;
-    for (const event of strings(row.meeting_keys)) push(byMeeting, event, { title, kind, url });
+    for (const event of new Set(strings(row.meeting_keys))) {
+      const docs = byMeeting.get(event);
+      if (!docs?.some((d) => d.url === url)) push(byMeeting, event, { title, kind, url });
+    }
   });
   const coverage = new Map<string, Record<string, string>>();
   for (const row of t.coverage) {

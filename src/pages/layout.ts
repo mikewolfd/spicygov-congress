@@ -38,7 +38,27 @@ export interface PageInfo { title: string; description: string; path: string; na
 
 const MARK = raw('<svg width="17" height="17" viewBox="6 5 20 22" aria-hidden="true"><path d="M16 7v18M8.2 11.5l15.6 9M8.2 20.5l15.6-9" stroke="#F3C75F" stroke-width="2.6" stroke-linecap="round"/></svg>');
 const NAV: [NavName, string][] = [['Home', ''], ['Topics', 'topics/'], ['Bills', 'bills/'], ['Hearings', 'hearings/'], ['Votes', 'votes/'], ['Lawmakers', 'lawmakers/']];
-const SISTER_APPS: [string, string][] = [['Atlas', 'https://govdataatlas.com/'], ['Open Data', 'https://catalog.govdataatlas.com/']];
+const SISTER_APPS: [string, string][] = [
+  ['Atlas', 'https://govdataatlas.com/'],
+  ['Rules', 'https://rules.govdataatlas.com/'],
+  ['Data Catalog', 'https://catalog.govdataatlas.com/'],
+];
+
+const BILL_ID = /(?<![A-Za-z.])(?:H\.R\.|S\.|[HS]\.(?:J\.|Con\.)?Res\.) \d+\b/g;
+
+/** Wraps bill identifiers (e.g. H.R. 8800, S.J.Res. 197) in .nw so they never split mid-token. */
+export function nowrapBills(text: string): Html {
+  const parts: (string | Html)[] = [];
+  let at = 0;
+  for (const m of text.matchAll(BILL_ID)) {
+    if (m.index > at) parts.push(text.slice(at, m.index));
+    parts.push(html`<span class="nw">${m[0]}</span>`);
+    at = m.index + m[0].length;
+  }
+  if (!parts.length) return html`${text}`;
+  if (at < text.length) parts.push(text.slice(at));
+  return html`${parts}`;
+}
 
 export function page(site: Site, info: PageInfo): string {
   const url = `${site.origin}${site.base}${info.path}`;
@@ -60,7 +80,7 @@ export function page(site: Site, info: PageInfo): string {
 <a class="skip" href="#main">Skip to the page</a>
 <header class="mast"><div class="k"><a class="logo" href="${site.base}" aria-label="GovData Atlas Congress, home"><span class="wordmark">GovData Atlas</span> ${MARK}<span class="section">Congress</span></a><nav aria-label="Main">${NAV.map(([name, path]) => html`<a href="${site.base}${path}"${name === info.nav ? raw(' aria-current="page"') : ''}>${name}</a>`)}</nav><nav class="sites" aria-label="GovData Atlas sites">${SISTER_APPS.map(([label, href]) => html`<a href="${href}">${label}</a>`)}</nav></div></header>
 <main id="main">${info.body}</main>
-<footer class="foot"><div class="k"><p>${site.ended ? `The ${ordinal(site.congress)} Congress ended on ${longDate(congressYears(site.congress).end)}.` : html`Records as of <span id="as-of">${longDate(site.asOf)}</span>.`} Made by GovData Atlas (TealWolf Consulting LLC). Not run by Congress or the U.S. government. <a href="https://govdataatlas.com/">GovData Atlas</a> <a href="${site.base}how-we-know/">How we know</a> <a href="${site.base}how-we-know/#words">Words Congress uses</a></p></div></footer>
+<footer class="foot"><div class="k"><p>${site.ended ? `The ${ordinal(site.congress)} Congress ended on ${longDate(congressYears(site.congress).end)}.` : html`Records as of <span id="as-of">${longDate(site.asOf)}</span>.`} Made by GovData Atlas (TealWolf Consulting LLC). Not run by Congress or the U.S. government. <a href="https://govdataatlas.com/">GovData Atlas</a> <a href="https://rules.govdataatlas.com/">Rules</a> <a href="https://catalog.govdataatlas.com/">Data Catalog</a> <a href="${site.base}how-we-know/">How we know</a> <a href="${site.base}how-we-know/#words">Words Congress uses</a> <a href="https://govdataatlas.com/#/about">COI &amp; Privacy</a> <a href="https://govdataatlas.com/#/report">Report a mistake</a></p></div></footer>
 ${info.scripts ?? ''}
 <script type="module" src="${site.base}${site.assets.js}"></script>
 </body>
