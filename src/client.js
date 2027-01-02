@@ -62,38 +62,25 @@ function session(box,surface){
  return s
 }
 
-// Capture record before ask.js redefines it in the preview.
-const entry=record
-const cache=new Map()
-function once(key,get){
- if(!cache.has(key))cache.set(key,get().catch(e=>{cache.delete(key);throw e}))
- return cache.get(key)
+// Capture record before ask.js redefines it.
+const entry=record,cache=new Map()
+function once(k,get){
+ if(!cache.has(k))cache.set(k,get().catch(e=>{cache.delete(k);throw e}))
+ return cache.get(k)
 }
-async function json(key,stat){
- const t=now(),r=await fetch(base+'data/'+key+'.json')
- if(!r.ok){
-  if(r.status===404&&key.startsWith('zips/'))return {}
-  throw r
- }
+async function json(k,stat){
+ const t=now(),r=await fetch(base+'data/'+k+'.json')
+ if(!r.ok){if(r.status===404&&k.startsWith('zips/'))return {};throw r}
  const rows=await r.json()
  if(stat)Object.assign(stat,{ms:now()-t,bytes:+r.headers?.get('content-length')||0})
  return rows
 }
-const kinds=['lawmakers','bills','hearings','votes']
-const labels=['Lawmakers','Bills','Hearings and meetings','Recorded votes']
-const stats={}
+const kinds='lawmakers committees bills hearings votes'.split(' '),labels=['Lawmakers','Committees','Bills','Hearings and meetings','Recorded votes'],stats={}
 let cold=true
 function load(kind,cs,keys){
- const files=kind==='lawmakers'?[kind]:cs.map(c=>c+'/'+kind)
+ const files=kind==='lawmakers'||kind==='committees'?[kind]:cs.map(c=>c+'/'+kind)
  keys.push(...files)
- return once('group '+files,async()=>{
-  const lists=await Promise.all(files.map((key,i)=>once(key,async()=>{
-   const rows=await json(key,stats[key]={})
-   return rows.map(row=>entry(row[1],row[2]+' '+row[5],{row,kind,congress:key===kind?null:cs[i],
-    ...(/^(bills|topics)/.test(kind)?{number:row[5].split(' ')[0],rank:rankOf(row)}:{})}))
-  })))
-  return index(lists.flat())
- })
+ return once('g '+files,async()=>index((await Promise.all(files.map((k,i)=>once(k,async()=>(await json(k,stats[k]={})).map(row=>entry(row[1],row[2]+' '+row[5],{row,kind,congress:k===kind?null:cs[i],...(/^(bills|topics)/.test(kind)?{number:row[5].split(' ')[0],rank:rankOf(row)}:{})})))))) .flat()))
 }
 function report(keys,surface,item_id,list){
  let ms=0,bytes=0
@@ -255,16 +242,16 @@ for(const form of [...all('[data-search]'),...all('[data-list]')]){
      const sec=el('section',{},el('h2',{},labels[i]),hits(g.slice(0,12)))
      if(g.length>12){
       const rest=el('p',{className:'s after'},'See the rest:')
-      for(const c of i?cs:['']){
+      for(const c of i>1?cs:['']){
        const n=c?g.filter(r=>r.congress===c).length:g.length
-       if(n)rest.append(' ',link(base+kinds[i]+'/'+(c?c+'/':'')+url({q}),(c?ordinal(+c)+' Congress':'Lawmakers')+', '+count(n)))
+       if(n)rest.append(' ',link(base+kinds[i]+'/'+(c?c+'/':'')+url({q}),(c?ordinal(+c)+' Congress':labels[i])+', '+count(n)))
       }
       sec.append(rest)
      }
      box.append(sec)
     })
    }else{
-    const rows=found.flat(),top=new Set(found.flatMap((g,i)=>g.slice(0,[1,2,2,1][i])))
+    const rows=found.flat(),top=new Set(found.flatMap((g,i)=>g.slice(0,[1,1,2,1,1][i])))
     for(const r of rows){if(top.size===6)break;top.add(r)}
     if(total>6)note.append(' ',link(path+url({q}),'See all results'))
     box.replaceChildren(...(total?[hits(rows.filter(r=>top.has(r)))]:[]),note)
@@ -426,11 +413,12 @@ if(box){
  const word={Y:'Yes',N:'No',G:'Guilty',Q:'Not guilty',P:'Present',M:'Did not vote',O:'Other'}
  const split=l=>l!==l.toUpperCase(),ask=s=>s?span(s,'s ask'):'',td=(...k)=>el('td',{},...k)
  const show=pager($('[data-cast]'),older,25,({vote,letter})=>{
-  const [d,ti,p,q,rs,y,no,u]=vote,l=letter.toUpperCase()
+  const [d,ti,p,q,rs,y,no,u,,,vp]=vote,l=letter.toUpperCase()
   const ic=el('i',{className:'sq'+('YG'.includes(l)?' y':'NQ'.includes(l)?'':' a')})
+  const vl=vp?link(base+vp,'Vote details','s'):typeof u==='string'&&/^https?:\/\/[^\s\u0000-\u001f\u007f]+$/i.test(u)?link(u,'Vote record','s'):''
   return el('tr',{},el('td',{className:'nw'},day(d)),td(p?link(base+p,nw(ti),'t'):span(nw(ti),'t'),ask(q)),
    td(span([ic,word[l]],'nw'),ask(split(letter)&&'Against most of the party')),
-   td(span(rs+', '+count(y)+' to '+count(no),'nw'),' ',typeof u==='string'&&/^https?:\/\/[^\s\u0000-\u001f\u007f]+$/i.test(u)?link(u,'Vote record','s'):''))
+   td(span(rs+', '+count(y)+' to '+count(no),'nw'),' ',vl))
  },draw)
  let kind=box.dataset.ballots,turn=0
  const lat=(a,b)=>b.vote[0].localeCompare(a.vote[0])

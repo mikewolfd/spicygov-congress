@@ -116,6 +116,27 @@ test('House Clerk vote_type sets 2/3, 3/5 and quorum directly and falls back oth
   assert.equal(senate.length, 1);
   assert.equal(senate[0]!.required, '1/2');
 });
+test('votesFrom preserves specific motion titles and amendment purposes on procedural votes', () => {
+  const rows = [
+    {
+      vote_id: '119-senate-2-249', chamber: 'senate', roll_number: '249', vote_day: '2026-09-10',
+      question: 'On the Amendment', result: 'Amendment Rejected', yea: 45, nay: 53, majority_requirement: '1/2',
+      bill_id: '119-s-4668', vote_desc: null, vote_title: 'Booker Amdt. No. 6835',
+      documents: [{ title: null }],
+      amendments: [{ number: 'S.Amdt. 6835', purpose: 'To establish certain standards with respect to coaches of varsity sports teams.' }],
+    },
+    {
+      vote_id: '119-senate-1-510', chamber: 'senate', roll_number: '510', vote_day: '2025-09-09',
+      question: 'On the Motion to Table', result: 'Motion to Table Agreed to', yea: 52, nay: 46, majority_requirement: '1/2',
+      bill_id: '119-sres-377', vote_desc: null, vote_title: 'Motion to Table Schumer Point of Order Re: S. Res. 377',
+      documents: [{ title: 'An executive resolution authorizing en bloc consideration.' }],
+      amendments: [{ number: null, purpose: 'No Statement of Purpose on File.' }],
+    },
+  ];
+  const parsed = votesFrom(rows, 119, TODAY);
+  assert.equal(parsed[0]!.subject, 'Booker Amdt. No. 6835 — To establish certain standards with respect to coaches of varsity sports teams.');
+  assert.equal(parsed[1]!.subject, 'Motion to Table Schumer Point of Order Re: S. Res. 377');
+});
 test('a filing names a bill only when its words say so', () => {
   assert.deepEqual(billsNamed('Consumer finance; H.R. 7866 - the American Lending Fairness Act. S.3889 and S. J. Res. 12', 119), ['119-hr-7866', '119-s-3889', '119-sjres-12']);
   assert.deepEqual(billsNamed('U.S. 2026 budget; H.R. 1234 (118th Congress); FY2027; $5 million for S. 5 million', 119), []);

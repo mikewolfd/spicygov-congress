@@ -32,12 +32,12 @@ export const listPath = (site: Site, kind: 'bills' | 'hearings' | 'votes' | 'fin
 /** `topics/housing-and-community-development/`, with the number of an earlier Congress after it. */
 export const topicPath = (site: Site, slug: string, congress = site.congress): string => `topics/${slug}/${congress === site.current ? '' : `${congress}/`}`;
 
-export type NavName = 'Home' | 'Topics' | 'Bills' | 'Hearings' | 'Votes' | 'Lawmakers';
+export type NavName = 'Home' | 'Topics' | 'Bills' | 'Hearings' | 'Committees' | 'Votes' | 'Lawmakers';
 
 export interface PageInfo { title: string; description: string; path: string; nav?: NavName; body: Html; scripts?: Html; }
 
 const MARK = raw('<svg width="17" height="17" viewBox="6 5 20 22" aria-hidden="true"><path d="M16 7v18M8.2 11.5l15.6 9M8.2 20.5l15.6-9" stroke="#F3C75F" stroke-width="2.6" stroke-linecap="round"/></svg>');
-const NAV: [NavName, string][] = [['Home', ''], ['Topics', 'topics/'], ['Bills', 'bills/'], ['Hearings', 'hearings/'], ['Votes', 'votes/'], ['Lawmakers', 'lawmakers/']];
+const NAV: [NavName, string][] = [['Home', ''], ['Topics', 'topics/'], ['Bills', 'bills/'], ['Hearings', 'hearings/'], ['Committees', 'committees/'], ['Votes', 'votes/'], ['Lawmakers', 'lawmakers/']];
 const SISTER_APPS: [string, string][] = [
   ['Atlas', 'https://govdataatlas.com/'],
   ['Rules', 'https://rules.govdataatlas.com/'],

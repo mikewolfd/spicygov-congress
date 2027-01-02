@@ -1,5 +1,29 @@
 /** The records the pages are written from, in one shape whichever catalog they came from. */
 export type Chamber = 'House' | 'Senate';
+export type CommitteeChamber = 'Senate' | 'House' | 'Joint';
+
+export interface Committee {
+  systemCode: string;
+  name: string;
+  chamber: CommitteeChamber;
+  parentSystemCode?: string;
+  type?: string;
+  website?: string;
+  isCurrent?: boolean;
+}
+
+export interface CommitteeAssignment {
+  systemCode: string;
+  parentSystemCode?: string;
+  committeeName: string;
+  chamber: CommitteeChamber;
+  bioguideId: string;
+  party?: string;
+  state?: string;
+  position?: string;
+  rank?: number;
+  isSubcommittee?: boolean;
+}
 
 export interface Member { id: string; name: string; party: string; state: string; }
 
@@ -52,6 +76,8 @@ export interface Bill {
   law?: { number: string; published: boolean; url?: string };
   /** Committee and conference reports found in the bill's official steps, oldest first. */
   reports?: CommitteeReport[];
+  /** Committee system codes or names linked to this bill. */
+  committees?: string[];
   cosponsors: Member[];
   versions: TextVersion[];
   /** Reports by Congress's research service that discuss the bill, the newest first. */
@@ -143,4 +169,8 @@ export interface Records {
   ballots: ReadonlyMap<string, Ballot[]>;
   /** Party totals for votes on passing a bill, by vote id. */
   splits?: ReadonlyMap<string, PartyVotes>;
+  /** Committee directory rows when loaded from the archive/catalog. */
+  committees?: Committee[];
+  /** Member committee assignments for this Congress when loaded. */
+  committeeAssignments?: CommitteeAssignment[];
 }

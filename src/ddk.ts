@@ -65,6 +65,10 @@ export class Catalog {
     return new Catalog(name, pointer.release_id, new Map(manifest.logical_tables.map((t) => [t.table_name, t.members])), cache);
   }
 
+  has(table: string): boolean {
+    return Boolean(this.#tables.get(table)?.length);
+  }
+
   #members(table: string): Member[] {
     const members = this.#tables.get(table);
     if (!members?.length) throw new Error(`${this.name} has no table named ${table}`);

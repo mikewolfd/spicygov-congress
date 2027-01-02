@@ -1,4 +1,4 @@
-import { billLabel, billPath, hearingPath, longDate, nameThen, ordinal, shortDate, wasHeld } from '../facts.ts';
+import { billLabel, billPath, committeePath, hearingPath, longDate, nameThen, ordinal, shortDate, wasHeld } from '../facts.ts';
 import { html, safeUrl, type Html } from '../html.ts';
 import type { Bill, Hearing, Witness } from '../model.ts';
 import { carriedBy, guestsFirst, roleOf, type View } from '../view.ts';
@@ -40,6 +40,12 @@ function billRow(site: Site, view: View, h: Hearing): Html {
 export function hearingPage(site: Site, view: View, h: Hearing): string {
   const official = h.chamber ? `https://www.congress.gov/event/${ordinal(view.records.congress)}-congress/${h.chamber.toLowerCase()}-event/${h.id}` : undefined;
   const committee = h.committees.join(' and ') || 'Committee not on record';
+  const committeeLinks = h.committees.length
+    ? html`${h.committees.map((name, i) => {
+        const entry = view.committees.byName.get(name);
+        return html`${i > 0 && ' and '}${entry ? html`<a href="${site.base}${committeePath(entry.slug)}">${name}</a>` : name}`;
+      })}`
+    : html`Committee not on record`;
   const known = h.billIds.filter((id) => view.bills.has(id));
   const watch = h.recordings.map((r) => ({ ...r, url: safeUrl(r.url) })).filter((r) => r.url);
   const bare = h.witnesses.every((w) => !roleOf(w) && !w.documents.length);
@@ -72,7 +78,7 @@ export function hearingPage(site: Site, view: View, h: Hearing): string {
   };
 
   const body = html`<div class="k ph w">${crumb(site, 'Hearings', listPath(site, 'hearings'), shortDate(h.date))}
-<p class="num">${committee}</p><h1>${h.title}</h1>
+<p class="num">${committeeLinks}</p><h1>${h.title}</h1>
 ${rows(
     calledOff && ['Status', `Listed as ${h.status.toLowerCase()}.`],
     ahead && ['Status', `Set for a day after our newest records, which are from ${longDate(view.records.asOf)}.`],

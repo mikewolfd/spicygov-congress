@@ -75,7 +75,7 @@ test('SiteWriter byte breakdown sums exactly to total bytes across page types an
   const sum = (counts: Readonly<Record<string, number>>): number => Object.values(counts).reduce((a, b) => a + b, 0);
   assert.equal(sum(byType), writer.bytes);
   assert.equal(sum(byCongress), writer.bytes);
-  for (const key of ['bills/', 'hearings/', 'lawmakers/', 'topics/', 'votes/', 'findings/', 'data/', 'assets/', 'sitemaps', 'other']) {
+  for (const key of ['bills/', 'hearings/', 'committees/', 'lawmakers/', 'topics/', 'votes/', 'findings/', 'data/', 'assets/', 'sitemaps', 'other']) {
     assert.ok((byType[key] ?? 0) > 0, `expected bytes in bucket ${key}`);
   }
   for (const key of ['118', '119', 'shared']) {

@@ -4,12 +4,14 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { billPath, hearingPath, seatedOn } from './facts.ts';
+import { mergeCommittees, type CommitteeEntry } from './committees.ts';
+import { billPath, committeePath, hearingPath, seatedOn, votePath } from './facts.ts';
 import type { ByteBreakdown } from './budget.ts';
 import { chaptersOf, lawmakerPath, votesIn } from './lawmakers.ts';
 import type { Lawmaker, Records } from './model.ts';
 import { llmsText, tables } from './pages/ai.ts';
 import { billPage } from './pages/bill.ts';
+import { committeeIndex, committeePage, committeesPage } from './pages/committee.ts';
 import { findingPage, findingsPage } from './pages/finding.ts';
 import { hearingPage } from './pages/hearing.ts';
 import { coverageOf, howPage, type Coverage } from './pages/how.ts';
@@ -18,6 +20,7 @@ import { ballotIndex, castRows, lawmakerIndex, lawmakerPage, lawmakersPage, type
 import { listPath, sortedReleases, topicPath, type Site } from './pages/layout.ts';
 import { billIndex, billsPage, hearingIndex, hearingsPage, notFoundPage, searchPage, voteIndex, votesPage } from './pages/lists.ts';
 import { indexOfTopic, topicPage, topicsPage } from './pages/topics.ts';
+import { votePage } from './pages/vote.ts';
 import { allTopics } from './topics.ts';
 import { viewOf, type View } from './view.ts';
 import { PATTERN, WORDS } from './words.ts';
@@ -56,7 +59,7 @@ export interface WriteOptions {
   congresses: readonly number[];
 }
 
-const NAMED_BUCKETS = new Set(['bills/', 'hearings/', 'lawmakers/', 'topics/', 'votes/', 'findings/', 'data/', 'assets/']);
+const NAMED_BUCKETS = new Set(['bills/', 'hearings/', 'committees/', 'lawmakers/', 'topics/', 'votes/', 'findings/', 'data/', 'assets/']);
 function bucketOf(path: string): string {
   const slash = path.indexOf('/');
   if (slash > 0) {
@@ -79,6 +82,8 @@ export class SiteWriter {
   readonly #byCongress = new Map<string, number>();
   /** A lawmaker's page covers every Congress, so it is written with the last one. */
   readonly #lawmakers = new Map<string, { person: Lawmaker; chapters: Written[] }>();
+  /** Committees span Congresses, so their pages are written with the newest Congress. */
+  readonly #committees = new Map<string, CommitteeEntry>();
 
   constructor({ out, base = '/', origin = 'https://congress.govdataatlas.com', congresses }: WriteOptions) {
     this.#out = out;
@@ -154,8 +159,13 @@ export class SiteWriter {
     for (const [name, text] of Object.entries(tables(site, view))) this.#put(`data/${congress}/${name}`, text, congress);
     for (const bill of records.bills) this.#put(`${billPath(bill)}index.html`, billPage(site, view, bill), congress);
     for (const hearing of records.hearings) this.#put(`${hearingPath(hearing)}index.html`, hearingPage(site, view, hearing), congress);
+    for (const vote of records.votes) this.#put(`${votePath(congress, vote)}index.html`, votePage(site, view, vote), congress);
+    mergeCommittees(this.#committees, view.committees);
     this.#keepLawmakers(site, view);
     const people = congress === current ? [...this.#lawmakers.values()] : [];
+    const committees = congress === current
+      ? [...this.#committees.values()].sort((a, b) => (a.chamber === b.chamber ? a.fullName.localeCompare(b.fullName) : ({ Senate: 0, House: 1, Joint: 2 }[a.chamber] - { Senate: 0, House: 1, Joint: 2 }[b.chamber])))
+      : [];
     const topics = allTopics(view);
     for (const facts of topics) {
       const { slug } = facts.topic;
@@ -167,19 +177,32 @@ export class SiteWriter {
     }
     if (congress === current) this.#put('topics/index.html', topicsPage(site, view, topics));
     for (const finding of view.findings) this.#put(`${finding.path}index.html`, findingPage(site, view, finding), congress);
-    const paths = [...(congress === current ? ['', 'how-we-know/', 'lawmakers/', ...people.map(({ person }) => lawmakerPath(person.id))] : []), ...(['bills', 'hearings', 'votes', 'findings'] as const).map((kind) => listPath(site, kind)), ...(congress === current ? ['topics/'] : []), ...topics.map((t) => topicPath(site, t.topic.slug)), ...bills.map((b) => b[0]), ...hearings.map((h) => h[0]), ...view.findings.map((f) => f.path)];
+    const paths = [
+      ...(congress === current ? ['', 'how-we-know/', 'committees/', ...committees.map((c) => committeePath(c.slug)), 'lawmakers/', ...people.map(({ person }) => lawmakerPath(person.id))] : []),
+      ...(['bills', 'hearings', 'votes', 'findings'] as const).map((kind) => listPath(site, kind)),
+      ...(congress === current ? ['topics/'] : []),
+      ...topics.map((t) => topicPath(site, t.topic.slug)),
+      ...bills.map((b) => b[0]),
+      ...hearings.map((h) => h[0]),
+      ...records.votes.map((v) => votePath(congress, v)),
+      ...view.findings.map((f) => f.path),
+    ];
     this.#put(`sitemap-${congress}.txt`, paths.map((p) => `${origin}${base}${p}`).join('\n') + '\n', congress);
     this.#coverage.push(coverageOf(view));
     if (congress === current) {
       this.#put('how-we-know/index.html', howPage(site, [...this.#coverage].sort((a, b) => b.congress - a.congress)));
       const everyone = people.map(({ person }) => person);
+      const everyoneMap = new Map(everyone.map((p) => [p.id, p]));
       const zips = zipGroups(readZips(), current);
       for (const [prefix, group] of zips) this.#put(`data/zips/${prefix}.json`, JSON.stringify(group));
+      this.#put('committees/index.html', committeesPage(site, committees));
+      this.#put('data/committees.json', JSON.stringify(committeeIndex(committees)));
+      for (const committee of committees) this.#put(`${committeePath(committee.slug)}index.html`, committeePage(site, committee, everyoneMap));
       this.#put('lawmakers/index.html', lawmakersPage(site, everyone));
       this.#put('data/lawmakers.json', JSON.stringify(lawmakerIndex(everyone, seatedOn(current, asOf))));
       this.#put('data/meta.json', JSON.stringify({ asOf, current, congresses: [...site.congresses], releases: sortedReleases(releases) }));
       for (const { person, chapters } of people) this.#put(`${lawmakerPath(person.id)}index.html`, lawmakerPage(site, person, chapters.sort((a, b) => b.congress - a.congress)));
-      this.#put('index.html', homePage(site, view, [...this.#totals].sort((a, b) => b.congress - a.congress)));
+      this.#put('index.html', homePage(site, view, [...this.#totals].sort((a, b) => b.congress - a.congress), committees));
       this.#put('search/index.html', searchPage(site));
       this.#put('llms.txt', llmsText(site));
       this.#put('404.html', notFoundPage(site));

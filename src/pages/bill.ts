@@ -1,9 +1,9 @@
-import { billLabel, billPath, canBeLaw, committeeTally, congressGovUrl, congressYears, decode, hearingPath, listedByFirstName, longDate, nameThen, opening, ordinal, shortDate, outcome, STATES, voteQuestion, type Standing } from '../facts.ts';
+import { billLabel, billPath, canBeLaw, committeePath, committeeTally, congressGovUrl, congressYears, decode, hearingPath, listedByFirstName, longDate, nameThen, opening, ordinal, shortDate, outcome, STATES, voteActionLabel, votePath, type Standing } from '../facts.ts';
 import { html, safeUrl, type Html } from '../html.ts';
 import type { Action, Bill, CommitteeReport, Member, Tie, Vote } from '../model.ts';
 import { topicNamed } from '../topics.ts';
 import { findingOf, carriedBy, sameTitle, type Related, type View } from '../view.ts';
-import { askButton, BAR_KEY, bar, crumb, folded, lawmakerName, listPath, out, page, plural, rows, staleSummary, steps, summaryLabel, summaryText, topicPath, withLaw, type Site } from './layout.ts';
+import { askButton, BAR_KEY, bar, crumb, folded, lawmakerName, listPath, nowrapBills, out, page, plural, rows, staleSummary, steps, summaryLabel, summaryText, topicPath, withLaw, type Site } from './layout.ts';
 
 const PARTY: Record<string, string> = { R: 'Republican', D: 'Democrat', I: 'Independent', L: 'Libertarian', ID: 'Independent' };
 export const PARTY_PLURAL: Record<string, string> = { R: 'Republicans', D: 'Democrats', I: 'Independents', L: 'Libertarians', ID: 'Independents' };
@@ -104,6 +104,7 @@ export function billPage(site: Site, view: View, bill: Bill): string {
   const craUrl = craRulesUrl(bill);
   const stepRow = steps(standing, view.votes);
   const topic = topicNamed(bill.policyArea);
+  const billCommittees = view.committees.billCommittees.get(bill.id) ?? [];
   const related = view.relatedOf.get(bill.id) ?? [];
   const carrier = carriedBy(view, bill);
   const second = bill.type.startsWith('h') ? 'Senate' : 'House';
@@ -133,7 +134,7 @@ export function billPage(site: Site, view: View, bill: Bill): string {
 ${rows(bill.earlierName && ['Earlier name', `“${bill.earlierName.name}”, ${bill.earlierName.when}.${bill.replaced ? ' The text has changed since, and may be about something else.' : ''}`],
     newer !== undefined && [`Name in the ${second}’s version`, `“${newer}”. The ${second} passed different text under this number, and Congress.gov still lists the bill by its first name.`], [summaryLabel(bill), does], carrier && [carrier.tie === 'other' ? 'Same title, further along' : carrier.tie === 'same' || sameTitle(carrier.bill.title, bill.title) ? 'Matching bill' : 'Inside another law', html`${carriedText(site, view, bill, carrier)}${carrier.tie !== 'other' && html` <span class="s">The final wording can be quite different.</span>`}`], view.records.ended
     ? ['How it ended', html`${withLaw(standing.sentence, bill)}${canBeLaw(bill.id) && standing.group !== 'law' && html` <span class="s">A bill that isn’t finished ends with its Congress.${!carrier && ' Parts of it can still have passed inside another bill.'}</span>`}`]
-    : ['Where it stands', html`${withLaw(standing.sentence, bill)}${expires && html` <span class="s">${expires}</span>`}`], craUrl ? ['Federal rule', html`This resolution challenges a federal agency rule. ${out(craUrl, 'Look up the rule on GovData Atlas Rules', '')}.`] : false, bill.officialTitle ? ['Official title', bill.officialTitle] : false, ['Who introduced it', introducedText(site, view, bill)], bill.policyArea ? ['Topic', topic ? html`<a href="${site.base}${topicPath(site, topic.slug)}">${topic.name}</a>` : bill.policyArea] : false)}
+    : ['Where it stands', html`${withLaw(standing.sentence, bill)}${expires && html` <span class="s">${expires}</span>`}`], craUrl ? ['Federal rule', html`This resolution challenges a federal agency rule. ${out(craUrl, 'Look up the rule on GovData Atlas Rules', '')}.`] : false, bill.officialTitle ? ['Official title', bill.officialTitle] : false, ['Who introduced it', introducedText(site, view, bill)], bill.policyArea ? ['Topic', topic ? html`<a href="${site.base}${topicPath(site, topic.slug)}">${topic.name}</a>` : bill.policyArea] : false, billCommittees.length > 0 ? [billCommittees.length === 1 ? 'Committee' : 'Committees', html`${billCommittees.map((c, i) => html`${i > 0 && ', '}<a href="${site.base}${committeePath(c.slug)}">${c.fullName}</a>`)}`] : false)}
 ${stepRow}${stepRow.text.includes('<u ') && BAR_KEY}
 <p class="acts">${askButton(site, 'bill')}</p></div>
 <div class="rule"><div class="k pg bill-pg"><div>
@@ -149,7 +150,10 @@ ${folded(bill.lobbying.list, 6, `Show ${bill.lobbying.list.length - 6} more grou
   return html`<tr><td><span class="t">${l.client}</span></td><td class="nw">${plural(l.filings, 'filing')}</td><td>“<span class="no-words">${opening(l.text, 260)}</span>” ${filing}${profile && html`${filing ? ' · ' : ''}${profile}`}</td></tr>`;
 })}</tbody></table>`)}
 <p class="s after">A filing shows that a group lobbied, and rarely says which side it took.${bill.lobbying.groups > 1 ? ' A group that files under two names counts twice.' : ''} ${renamed ? 'Check a filing’s own words before you cite it.' : 'We match filings by the bill numbers in them. Of 300 we checked, 4 had the wrong number, so open a filing before you cite it.'}</p></section>`}
-${votes.length > 0 && html`<section><h2>Recorded votes</h2><p class="lead">Some steps pass without a recorded vote, so they aren’t in this list. <a href="${site.base}lawmakers/">Find your own lawmakers</a> to see how they voted.</p><ol class="tl">${votes.map((v) => html`<li id="vote-${v.id}"><span class="s">${shortDate(v.date)}</span><div><h3>${voteQuestion(v)}</h3>${nameThen(bill, v) !== bill.title && html`<p class="s">Then called “${nameThen(bill, v)}”.</p>`}${bar(v)}${partyLine(view, v)}<p class="soft">${v.chamber}. ${outcome(v)}. <span class="s">Official wording: “${v.question}. ${v.result}”</span></p>${out(v.url, 'Official vote record')}${findingOf(view, v) && html`<a class="lk" href="${site.base}${findingOf(view, v)!.path}">Why this vote stood out</a>`}</div><span class="v">${v.yes} to ${v.no}</span></li>`)}</ol></section>`}
+${votes.length > 0 && html`<section><h2>Recorded votes</h2><p class="lead">Some steps pass without a recorded vote, so they aren’t in this list. <a href="${site.base}lawmakers/">Find your own lawmakers</a> to see how they voted.</p><ol class="tl">${votes.map((v) => {
+  const detailHref = `${site.base}${votePath(bill.congress, v)}`;
+  return html`<li id="vote-${v.id}"><span class="s">${shortDate(v.date)}</span><div><h3><a href="${detailHref}">${nowrapBills(voteActionLabel(v, bill))}</a></h3>${nameThen(bill, v) !== bill.title && html`<p class="s">Then called “${nameThen(bill, v)}”.</p>`}${bar(v)}${partyLine(view, v)}<p class="soft">${v.chamber}. ${outcome(v)}. <span class="s">Official wording: “${v.question}. ${v.result}”</span></p><a class="lk" href="${detailHref}">Full roll call</a>${findingOf(view, v) && html`<a class="lk" href="${site.base}${findingOf(view, v)!.path}">Why this vote stood out</a>`}${out(v.url, 'Official roll call record')}</div><span class="v">${v.yes} to ${v.no}</span></li>`;
+})}</ol></section>`}
 <section><h2>How it got here</h2>${tally && html`<p class="lead">The committee approved it ${tally.yes} to ${tally.no} on ${longDate(tally.date)}.</p>`}
 ${explained.length > 0 && html`<p class="lead">${explained.length > 1 ? 'Committees explain the bill in their written reports' : 'A committee explains the bill in its written report'}: ${reportLinks(explained)}.</p>`}${final.length > 0 && html`<p class="lead">Members from both chambers explain the version they agreed on: ${reportLinks(final)}.</p>`}
 ${actions.length ? folded(actions, 6, `Show all ${actions.length} steps`, (items) => html`<ol class="tl">${items.map((a) => html`<li><span class="s">${shortDate(a.date)}</span><p class="soft">${withLaw(a.text, bill)}</p></li>`)}</ol>`) : html`<p class="lead">No official steps are on record.</p>`}</section>

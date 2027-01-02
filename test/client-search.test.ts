@@ -148,7 +148,7 @@ test('30 DC policy searches rank the intended record first at least 22 times, gi
   for (const q of ['zzqxfy rhexglit qrmvxp', 'xqzfqz', 'zzxq wwpq']) assert.deepEqual(find(q).paths.flat(), []);
 });
 
-test('congress=all and in=all select the same four indexes and show the same partial-match notice', async () => {
+test('congress=all and in=all select the same five indexes and show the same partial-match notice', async () => {
   const data = Object.fromEntries(congresses.map(c => [c + '/bills', [bill('hr51', 'Washington, D.C. Admission Act', '', c)]]));
   async function visit(params: string, q = 'DC admission statehood') {
     const { requests, box, links, scope } = browser(data, '?q=' + encodeURIComponent(q) + '&' + params);
@@ -158,7 +158,7 @@ test('congress=all and in=all select the same four indexes and show the same par
   const canonical = await visit('in=all');
   assert.deepEqual(await visit('congress=all'), canonical);
   assert.equal(canonical.selected, 'all');
-  assert.equal(new Set(canonical.requests).size, 13);
+  assert.equal(new Set(canonical.requests).size, 14);
   assert.deepEqual(canonical.links, congresses.map(c => '/bills/' + c + '/hr51/'));
   assert.match(canonical.text, /partial matches.*2 of 3/i);
   assert.deepEqual((await visit('in=117&congress=all')).links, ['/bills/117/hr51/']);
@@ -247,4 +247,16 @@ test('search renders an immediate loading state while fetching JSON and wraps bi
     return [...own, ...node.children.flatMap(collectNw)];
   };
   assert.deepEqual(collectNw(box), ['S.J.Res. 197']);
+});
+
+test('search includes committees and links directly to committee detail pages', async () => {
+  const data: Record<string, IndexRow[]> = {
+    committees: [['committees/house-financial-services/', 'House Financial Services Committee', 'House committee. 2 hearings.', '2026-09-02', 'House', 'Financial Services Committee hsba00 House']],
+    '119/bills': [], '119/hearings': [], '119/votes': [], lawmakers: [],
+  };
+  const { links, box } = browser(data, '?q=financial+services&in=119');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(links.includes('/committees/house-financial-services/'), JSON.stringify(links));
+  assert.match(box.textContent, /Committees/);
+  assert.match(box.textContent, /House Financial Services Committee/);
 });

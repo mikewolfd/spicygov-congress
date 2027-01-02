@@ -53,7 +53,9 @@ The newest date in the records is ${longDate(site.asOf)}. The site covers the ${
 ## Find a record
 
 - A bill: ${at}bills/${site.current}/hr1/ is H.R. 1 of the ${ordinal(site.current)} Congress. Bill numbers start again with each Congress, so always check which one is meant. The types are hr, s, hjres, sjres, hconres, sconres, hres and sres.
-- A lawmaker: ${at}lawmakers/ lists everyone who served since ${yearsOf(oldest).slice(0, 4)}. Each has a page with their votes and the bills they introduced, at the ID that Congress gives them, such as ${at}lawmakers/S000033/.
+- A lawmaker: ${at}lawmakers/ lists everyone who served since ${yearsOf(oldest).slice(0, 4)}. Each has a page with their votes, committees, and the bills they introduced or cosponsored, at the ID that Congress gives them, such as ${at}lawmakers/S000033/.
+- A committee: ${at}committees/ lists active Senate, House, and Joint committees, each with subcommittees, members, hearings, and reported bills.
+- A roll-call vote: ${at}votes/ lists recorded votes, each with an on-site roll call and party breakdown page at ${at}votes/${site.current}/house/<session>-<roll>/ or ${at}votes/${site.current}/senate/<session>-<roll>/.
 - The lawmakers for a ZIP code: ${at}data/zips/481.json holds every ZIP code that starts with 481. Each part of "now" is a state, its House district (0 for a state with one seat, null when it can't be told) and the percent of the ZIP code there. "next" is set when its largest part changes district with the next Congress. If a ZIP code has several parts, say so instead of picking one.
 - A topic: ${at}topics/ lists all of them. A topic's page shows what moved, which meetings list its bills, how members voted and what was lobbied on.
 - Votes that stood out, picked by fixed rules: ${at}findings/
