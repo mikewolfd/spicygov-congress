@@ -43,6 +43,8 @@ export interface Cast { vote: Vote; ballot: string; }
 /** Whether a yes or no went against most of the party. */
 export const isSplit = (ballot: string): boolean => /[a-z]/.test(ballot);
 export interface SponsoredBill { path: string; title: string; label: string; standing: string; since: string; group: Standing['group']; passed: Chamber[]; /** The furthest step it reached. */ reach: number; }
+export interface LawmakerCommittee { slug: string; name: string; role?: string; source: 'assignment' | 'hearing'; subcommittees: string[]; }
+export const MAX_COSPONSORED = 40;
 /** What one Congress holds about one lawmaker. */
 export interface Chapter {
   congress: number;
@@ -52,7 +54,11 @@ export interface Chapter {
   /** More than one when they changed party, the earliest first. */
   parties: string[];
   bills: SponsoredBill[];
+  /** Furthest-along bills they cosponsored in this Congress, capped at MAX_COSPONSORED. */
+  cosponsored: SponsoredBill[];
   signedOn: number;
+  /** Committees they served on (from committee_assignments) or appeared before in hearings. */
+  committees: LawmakerCommittee[];
   ballots: Ballots;
   /** Votes they could take part in, those they missed, and those where they went against most of their party. */
   could: number; missed: number; split: number;
@@ -87,24 +93,74 @@ export function chaptersOf(view: View, votes: Record<Chamber, Vote[]>): Map<stri
     const term = seatIn(m, records.congress)!;
     const cast = (['House', 'Senate'] as const).flatMap((chamber) => votes[chamber].map((vote, i): Cast => ({ vote, ballot: ballots[chamber]?.[i] ?? ' ' }))).filter((c) => c.ballot !== ' ');
     chapters.set(m.id, {
-      congress: records.congress, ended: records.ended, term, parties: parties.length ? parties : [term.party], bills: [], signedOn: 0, ballots,
+      congress: records.congress, ended: records.ended, term, parties: parties.length ? parties : [term.party], bills: [], cosponsored: [], signedOn: 0, committees: [], ballots,
       could: cast.length, missed: cast.filter((c) => c.ballot === 'M').length, split: cast.filter((c) => isSplit(c.ballot)).length,
       ...(leftOut(ballots.House) ? { held: votes.House.filter((v) => m.terms.some((t) => t.chamber === 'House' && t.start <= v.date && v.date <= t.end)).length } : {}),
       latest: (cast.some((c) => onBill(c.vote)) ? cast.filter((c) => onBill(c.vote)) : cast).sort((a, b) => b.vote.date.localeCompare(a.vote.date)).slice(0, LATEST),
     });
   }
+  const billSort = (a: SponsoredBill, b: SponsoredBill): number => b.reach - a.reach || b.since.localeCompare(a.since) || a.path.localeCompare(b.path);
   for (const bill of records.bills) {
     const standing = view.standings.get(bill.id)!;
-    chapters.get(bill.sponsor?.id ?? '')?.bills.push({
+    const item: SponsoredBill = {
       path: billPath(bill), title: bill.title, label: billLabel(bill), standing: standing.label, since: standing.since, group: standing.group, reach: reach(standing),
       passed: standing.steps.flatMap((s) => (s.state === 'done' && (s.name === 'House' || s.name === 'Senate') ? [s.name] : [])),
-    });
+    };
+    chapters.get(bill.sponsor?.id ?? '')?.bills.push(item);
     for (const c of bill.cosponsors) {
       const chapter = chapters.get(c.id);
-      if (chapter) chapter.signedOn += 1;
+      if (!chapter) continue;
+      chapter.signedOn += 1;
+      chapter.cosponsored.push(item);
     }
   }
-  for (const { bills } of chapters.values()) bills.sort((a, b) => b.reach - a.reach || b.since.localeCompare(a.since) || a.path.localeCompare(b.path));
+  for (const chapter of chapters.values()) {
+    chapter.bills.sort(billSort);
+    chapter.cosponsored.sort(billSort);
+    if (chapter.cosponsored.length > MAX_COSPONSORED) chapter.cosponsored.length = MAX_COSPONSORED;
+  }
+
+  // Attach formal committee assignments when loaded, grouping subcommittees under their parent committee.
+  const assignedByMember = new Map<string, Map<string, LawmakerCommittee>>();
+  const subParentCode = new Map((records.committees ?? []).filter((c) => c.parentSystemCode).map((c) => [c.systemCode.toLowerCase(), c.parentSystemCode!.toLowerCase()]));
+  for (const a of records.committeeAssignments ?? []) {
+    if (!chapters.has(a.bioguideId)) continue;
+    const code = a.systemCode.toLowerCase();
+    const parentCode = a.parentSystemCode?.toLowerCase() ?? subParentCode.get(code);
+    const parent = (parentCode ? view.committees.byCode.get(parentCode) : view.committees.byCode.get(code)) ?? view.committees.byName.get(a.committeeName);
+    if (!parent) continue;
+    const own = assignedByMember.get(a.bioguideId) ?? new Map<string, LawmakerCommittee>();
+    const existing = own.get(parent.slug) ?? { slug: parent.slug, name: parent.fullName, source: 'assignment' as const, subcommittees: [] };
+    if (a.isSubcommittee || parentCode) {
+      if (a.committeeName && !existing.subcommittees.includes(a.committeeName)) existing.subcommittees.push(a.committeeName);
+    } else if (a.position && !existing.role) {
+      existing.role = a.position;
+    }
+    own.set(parent.slug, existing);
+    assignedByMember.set(a.bioguideId, own);
+  }
+  for (const [id, own] of assignedByMember) {
+    const list = [...own.values()].sort((a, b) => a.name.localeCompare(b.name));
+    for (const c of list) c.subcommittees.sort((a, b) => a.localeCompare(b));
+    chapters.get(id)!.committees = list;
+  }
+
+  // Fallback for members without formal assignment rows: committees of hearings where they appeared.
+  for (const h of records.hearings) {
+    const resolved = h.committees.map((name) => view.committees.byName.get(name)).filter((c): c is NonNullable<typeof c> => Boolean(c));
+    if (!resolved.length) continue;
+    for (const w of h.witnesses) {
+      if (!w.lawmaker || assignedByMember.has(w.lawmaker)) continue;
+      const chapter = chapters.get(w.lawmaker);
+      if (!chapter) continue;
+      for (const c of resolved) {
+        if (!chapter.committees.some((x) => x.slug === c.slug)) {
+          chapter.committees.push({ slug: c.slug, name: c.fullName, source: 'hearing', subcommittees: [] });
+        }
+      }
+    }
+  }
+  for (const chapter of chapters.values()) chapter.committees.sort((a, b) => a.name.localeCompare(b.name));
   return chapters;
 }
 

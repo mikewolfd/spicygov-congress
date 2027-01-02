@@ -135,6 +135,9 @@ test('classifyRoute, classifyReferrer, classifyOutbound, and classifyResultLink 
   assert.deepEqual(classifyRoute('/topics/health/118/'), { route_template: '/topics/:slug/:congress', surface: 'topic', item_id: 'health/118' });
   assert.deepEqual(classifyRoute('/findings/119/veto-hr185/'), { route_template: '/findings/:congress/:slug', surface: 'finding', item_id: '119/veto-hr185' });
   assert.deepEqual(classifyRoute('/votes/'), { route_template: '/votes/', surface: 'votes', item_id: '' });
+  assert.deepEqual(classifyRoute('/votes/119/house/2-379/'), { route_template: '/votes/:congress/:chamber/:roll', surface: 'vote', item_id: '119/house/2-379' });
+  assert.deepEqual(classifyRoute('/committees/'), { route_template: '/committees/', surface: 'committees', item_id: '' });
+  assert.deepEqual(classifyRoute('/committees/house-financial-services/'), { route_template: '/committees/:slug', surface: 'committee', item_id: 'house-financial-services' });
   assert.deepEqual(classifyRoute('/search/'), { route_template: '/search/', surface: 'search', item_id: '' });
   assert.deepEqual(classifyRoute('/how-we-know/'), { route_template: '/how-we-know/', surface: 'how', item_id: '' });
   assert.deepEqual(classifyRoute('/unknown/private/slug'), { route_template: '/other', surface: 'other', item_id: '' });
@@ -148,6 +151,8 @@ test('classifyRoute, classifyReferrer, classifyOutbound, and classifyResultLink 
   assert.deepEqual(classifyRoute('/topics/123-45-6789/'), { route_template: '/topics/:slug', surface: 'topic', item_id: '' });
   assert.deepEqual(classifyRoute('/findings/119/123-45-6789/'), { route_template: '/findings/:congress/:slug', surface: 'finding', item_id: '' });
   assert.deepEqual(classifyRoute('/votes/alice@example.com/'), { route_template: '/votes/:congress', surface: 'votes', item_id: '' });
+  assert.deepEqual(classifyRoute('/votes/119/house/alice@example.com/'), { route_template: '/votes/:congress/:chamber/:roll', surface: 'vote', item_id: '' });
+  assert.deepEqual(classifyRoute('/committees/alice@example.com/'), { route_template: '/committees/:slug', surface: 'committee', item_id: '' });
 
   assert.equal(classifyReferrer(''), 'direct');
   assert.equal(classifyReferrer('https://congress.govdataatlas.com/bills/'), 'internal');
@@ -172,6 +177,8 @@ test('classifyRoute, classifyReferrer, classifyOutbound, and classifyResultLink 
   assert.deepEqual(classifyResultLink('/bills/119/hr7866/'), { result_kind: 'bill', item_id: '/bills/119/hr7866/' });
   assert.deepEqual(classifyResultLink('/bills/119/hr7866/#vote-house-2-366'), { result_kind: 'vote', item_id: '/bills/119/hr7866/#vote-house-2-366' });
   assert.deepEqual(classifyResultLink('/votes/#vote-senate-2-334'), { result_kind: 'vote', item_id: '/votes/#vote-senate-2-334' });
+  assert.deepEqual(classifyResultLink('/votes/119/senate/2-334/'), { result_kind: 'vote', item_id: '/votes/119/senate/2-334/' });
+  assert.deepEqual(classifyResultLink('/committees/house-financial-services/'), { result_kind: 'committee', item_id: '/committees/house-financial-services/' });
   assert.deepEqual(classifyResultLink('/hearings/119522/'), { result_kind: 'hearing', item_id: '/hearings/119522/' });
   assert.deepEqual(classifyResultLink('/lawmakers/D000626/'), { result_kind: 'lawmaker', item_id: '/lawmakers/D000626/' });
 });
@@ -404,6 +411,7 @@ test('concatenated client bundle parses cleanly as ESM with zero identifier coll
       const hearingsJson = JSON.parse(readFileSync(join(out, 'data/119/hearings.json'), 'utf8')) as unknown[];
       const votesJson = JSON.parse(readFileSync(join(out, 'data/119/votes.json'), 'utf8')) as unknown[];
       const lawmakersJson = JSON.parse(readFileSync(join(out, 'data/lawmakers.json'), 'utf8')) as unknown[];
+      const committeesJson = JSON.parse(readFileSync(join(out, 'data/committees.json'), 'utf8')) as unknown[];
 
       let nowClock = 500;
       const timers = new Map<number, () => void>();
@@ -452,6 +460,7 @@ test('concatenated client bundle parses cleanly as ESM with zero identifier coll
         fetch: async (url: string) => {
           nowClock += 40;
           const payload = url.endsWith('lawmakers.json') ? lawmakersJson
+            : url.endsWith('committees.json') ? committeesJson
             : url.endsWith('bills.json') ? billsJson
             : url.endsWith('hearings.json') ? hearingsJson
             : votesJson;

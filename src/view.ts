@@ -1,7 +1,9 @@
 /** The records with the lookups and standings that more than one page needs. */
+import { buildCommitteeDirectory, type CommitteeDirectory } from './committees.ts';
 import { billLabel, canBeLaw, nameThenAndNow, standingOf, wasHeld, type Standing } from './facts.ts';
 import { findingsIn, type Finding } from './findings.ts';
-import type { Bill, Hearing, Lawmaker, Records, Tie, Vote, Witness } from './model.ts';
+import { votesIn } from './lawmakers.ts';
+import type { Bill, Chamber, Hearing, Lawmaker, Records, Tie, Vote, Witness } from './model.ts';
 
 export interface Related { bill: Bill; tie: Tie; }
 
@@ -21,6 +23,12 @@ export interface View {
   relatedOf: ReadonlyMap<string, readonly Related[]>;
   /** The newest first. */
   findings: readonly Finding[];
+  /** Committee directory, lookup maps, and bill-to-committee links for this Congress. */
+  committees: CommitteeDirectory;
+  /** Each chamber's votes in the exact index order used by `records.voting`. */
+  chamberVotes: Record<Chamber, Vote[]>;
+  /** Index of each vote within its chamber's `chamberVotes` list. */
+  voteIndexById: ReadonlyMap<string, number>;
 }
 
 function groupBy<T>(items: readonly T[], keys: (item: T) => readonly string[]): Map<string, T[]> {
@@ -117,19 +125,29 @@ export function carriedBy(view: View, bill: Bill): Related | undefined {
 export function viewOf(records: Records): View {
   const votesOf = groupBy(records.votes, (v) => (v.billId ? [v.billId] : []));
   const bills = new Map(records.bills.map((b) => [b.id, b]));
+  const lawmakers = new Map(records.lawmakers.map((m) => [m.id, m]));
   const standings = new Map(records.bills.map((b) => [b.id, standingOf(b, votesOf.get(b.id), records.ended)]));
+  const chamberVotes: Record<Chamber, Vote[]> = {
+    House: votesIn(records.votes, 'House'),
+    Senate: votesIn(records.votes, 'Senate'),
+  };
+  const voteIndexById = new Map<string, number>();
+  for (const list of Object.values(chamberVotes)) list.forEach((v, i) => voteIndexById.set(v.id, i));
   return {
     records,
     bills,
     hearings: new Map(records.hearings.map((h) => [h.id, h])),
     votes: new Map(records.votes.map((v) => [v.id, v])),
-    lawmakers: new Map(records.lawmakers.map((m) => [m.id, m])),
+    lawmakers,
     votesOf,
     hearingsOf: groupBy(records.hearings.filter(wasHeld), (h) => h.billIds),
     calledOffOf: groupBy(records.hearings.filter((h) => !wasHeld(h)), (h) => h.billIds),
     standings,
     relatedOf: relatedIn(bills, standings),
     findings: findingsIn(records.congress, records.votes, bills),
+    committees: buildCommitteeDirectory(records, standings, lawmakers),
+    chamberVotes,
+    voteIndexById,
   };
 }
 

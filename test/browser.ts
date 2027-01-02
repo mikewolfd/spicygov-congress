@@ -18,7 +18,7 @@ const problems: string[] = [];
 const current = Number(/data-congress="(\d+)"/.exec(readFileSync(join(root, 'index.html'), 'utf8'))![1]);
 const bills = JSON.parse(readFileSync(join(root, `data/${current}/bills.json`), 'utf8')) as string[][];
 const young = isNew(current, process.env.TODAY ?? new Date().toISOString().slice(0, 10));
-const PAGES = ['', 'bills/', 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/', 'hearings/119522/', 'votes/', 'search/?q=kraninger', 'how-we-know/', 'bills/118/', 'bills/118/hr1/', 'hearings/118/', 'votes/118/', 'topics/', 'topics/housing-and-community-development/', 'topics/health/', 'topics/health/118/', 'topics/social-sciences-and-history/', 'lawmakers/', 'lawmakers/D000626/', 'lawmakers/S000033/', 'lawmakers/N000147/', 'findings/', 'findings/119/veto-hr185/', 'findings/118/'];
+const PAGES = ['', 'bills/', 'bills/119/hr7866/', 'bills/119/hr185/', 'bills/119/hr1/', 'hearings/', 'hearings/119522/', 'committees/', 'votes/', 'search/?q=kraninger', 'how-we-know/', 'bills/118/', 'bills/118/hr1/', 'hearings/118/', 'votes/118/', 'topics/', 'topics/housing-and-community-development/', 'topics/health/', 'topics/health/118/', 'topics/social-sciences-and-history/', 'lawmakers/', 'lawmakers/D000626/', 'lawmakers/S000033/', 'lawmakers/N000147/', 'findings/', 'findings/119/veto-hr185/', 'findings/118/'];
 try {
   for (const width of [1440, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
@@ -117,9 +117,9 @@ try {
     await page.goto(`${base}lawmakers/?q=davidsn`);
     await page.locator('[data-people] a:visible', { hasText: 'Davidson' }).first().waitFor();
     await page.goto(`${base}search/?q=mufarrige&in=119`);
-    await page.locator('.hits a[href*="#vote-"]').first().click();
-    await page.waitForURL(/votes\/(?:119\/)?#vote-/);
-    assert.equal(await page.locator('tr:target:visible').count(), 1);
+    await page.locator('.hits a[href*="votes/119/"]').first().click();
+    await page.waitForURL(/votes\/119\/(?:house|senate)\//);
+    assert.equal(await page.locator('#roll-call').count(), 1);
     const began = Date.now();
     await page.goto(`${base}search/?q=lending&in=all`);
     await page.waitForSelector('.hits a[href*="bills/116/"]');

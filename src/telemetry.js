@@ -74,6 +74,7 @@ export const __civicTrack = (() => {
   const HEARING_ID_RE = /^\d+$/;
   const LAWMAKER_ID_RE = /^[A-Z]\d{6}$/;
   const SLUG_RE = /^[a-z][a-z0-9-]*$/;
+  const VOTE_SEG_RE = /^[a-z0-9][a-z0-9-]*$/;
 
   /** Maps a static site pathname into a low-cardinality route_template, surface, and validated public item_id. */
   function classifyRoute(pathname, base = '/') {
@@ -104,9 +105,19 @@ export const __civicTrack = (() => {
       if (segs.length === 2) return { route_template: '/findings/:congress', surface: 'findings', item_id: CONGRESS_RE.test(b) ? b : '' };
       return { route_template: '/findings/:congress/:slug', surface: 'finding', item_id: CONGRESS_RE.test(b) && SLUG_RE.test(c) ? `${b}/${c}` : '' };
     }
+    if (a === 'committees') {
+      if (segs.length === 1) return { route_template: '/committees/', surface: 'committees', item_id: '' };
+      return { route_template: '/committees/:slug', surface: 'committee', item_id: SLUG_RE.test(b) ? b : '' };
+    }
     if (a === 'votes') {
       if (segs.length === 1) return { route_template: '/votes/', surface: 'votes', item_id: '' };
-      return { route_template: '/votes/:congress', surface: 'votes', item_id: CONGRESS_RE.test(b) ? b : '' };
+      if (segs.length === 2) return { route_template: '/votes/:congress', surface: 'votes', item_id: CONGRESS_RE.test(b) ? b : '' };
+      const d = segs[3] || '';
+      return {
+        route_template: '/votes/:congress/:chamber/:roll',
+        surface: 'vote',
+        item_id: CONGRESS_RE.test(b) && (c === 'house' || c === 'senate') && VOTE_SEG_RE.test(d) ? `${b}/${c}/${d}` : '',
+      };
     }
     if (a === 'search') return { route_template: '/search/', surface: 'search', item_id: '' };
     if (a === 'how-we-know') return { route_template: '/how-we-know/', surface: 'how', item_id: '' };
@@ -150,7 +161,7 @@ export const __civicTrack = (() => {
       hash = parsed.hash || '';
     } catch { pathname = stripBase(href, base); }
     const first = pathname.split('/').filter(Boolean)[0] ?? '';
-    const kinds = { bills: 'bill', hearings: 'hearing', lawmakers: 'lawmaker', findings: 'finding', topics: 'topic' };
+    const kinds = { bills: 'bill', hearings: 'hearing', committees: 'committee', lawmakers: 'lawmaker', findings: 'finding', topics: 'topic' };
     const result_kind = hash.startsWith('#vote-') || first === 'votes' ? 'vote' : (kinds[first] ?? 'other');
     return { result_kind, item_id: `${pathname}${hash.startsWith('#vote-') ? hash : ''}`.slice(0, 96) };
   }

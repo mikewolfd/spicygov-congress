@@ -18,6 +18,16 @@ export const canBeLaw = (billId?: string): boolean => CAN_BE_LAW.has(billId?.spl
 export const billLabel = (b: { type: string; number: number }): string => `${TYPE_LABEL[b.type] ?? b.type.toUpperCase()} ${b.number}`;
 export const billPath = (b: { congress: number; type: string; number: number }): string => `bills/${b.congress}/${b.type}${b.number}/`;
 export const hearingPath = (h: { id: string }): string => `hearings/${h.id}/`;
+export const committeePath = (slug: string): string => `committees/${slug}/`;
+
+/** Stable roll slug within a Congress and chamber, keeping Session 1 and Session 2 distinct. */
+export function voteSlug(v: Pick<Vote, 'id' | 'number'>): string {
+  const match = /^(?:\d+-)?(?:house|senate)-(.+)$/i.exec(v.id.trim());
+  const raw = match ? match[1]! : v.id.trim() || String(v.number);
+  return raw.replace(/[^a-z0-9-]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() || String(v.number);
+}
+export const votePath = (congress: number, v: Pick<Vote, 'id' | 'chamber' | 'number'>): string =>
+  `votes/${congress}/${v.chamber.toLowerCase()}/${voteSlug(v)}/`;
 
 export function ordinal(n: number): string {
   const tens = n % 100;
@@ -571,3 +581,34 @@ const PLAIN: [RegExp, string][] = [
 export const outcome = (v: Pick<Vote, 'question' | 'result'>): string =>
   /nomination/i.test(v.question) && !/cloture/i.test(v.question) ? (didPass(v) ? 'Confirmed' : 'Rejected') : didPass(v) ? 'Passed' : 'Failed';
 export const voteQuestion = (v: Pick<Vote, 'question'>): string => PLAIN.find(([pattern]) => pattern.test(v.question))?.[1] ?? v.question;
+
+const normVoteText = (t: string): string => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** Distinguishing subject/amendment detail for a vote when it adds more than the bill title or bare question. */
+export function voteContext(
+  v: Pick<Vote, 'question' | 'subject'>,
+  bill?: Pick<Bill, 'title' | 'officialTitle' | 'otherTitles'>,
+): string | undefined {
+  const subject = v.subject.trim();
+  if (!subject) return undefined;
+  const ns = normVoteText(subject);
+  if (!ns || ns === normVoteText(v.question) || ns === normVoteText(voteQuestion(v))) return undefined;
+  if (bill) {
+    const billTitles = [bill.title, bill.officialTitle, ...bill.otherTitles].filter((t): t is string => Boolean(t));
+    if (billTitles.some((t) => normVoteText(t) === ns)) return undefined;
+  }
+  return subject;
+}
+
+/** Plain-English vote question enriched with amendment or motion detail so procedural rows stay distinct. */
+export function voteActionLabel(
+  v: Pick<Vote, 'question' | 'subject'>,
+  bill?: Pick<Bill, 'title' | 'officialTitle' | 'otherTitles'>,
+): string {
+  const asked = voteQuestion(v);
+  const detail = voteContext(v, bill);
+  if (!detail || isPassage(v)) return asked;
+  if (/^on the motion$/i.test(asked) && /^motion\b/i.test(detail)) return detail;
+  if (normVoteText(detail).startsWith(normVoteText(asked))) return detail;
+  return `${asked}: ${detail}`;
+}

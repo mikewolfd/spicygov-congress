@@ -1,5 +1,5 @@
 /** The pages that list every bill, meeting and vote. The first rows are in the page, and the script loads the rest. */
-import { billLabel, billPath, hearingPath, ordinal, outcome, shortDate, wasHeld, yearsOf, type Standing } from '../facts.ts';
+import { billLabel, billPath, hearingPath, ordinal, outcome, shortDate, votePath, wasHeld, yearsOf, type Standing } from '../facts.ts';
 import { html, type Html } from '../html.ts';
 import type { View } from '../view.ts';
 import { congressLinks, listPath, nowrapBills, page, plural, type Site } from './layout.ts';
@@ -28,14 +28,18 @@ export function hearingIndex(view: View): IndexRow[] {
     .sort((a, b) => b[3].localeCompare(a[3]) || a[0].localeCompare(b[0]));
 }
 
-/** A vote on a bill opens the bill's page. Any other vote opens its row in the list. */
+/** Every roll call vote opens its own on-site detail page. */
 export function voteIndex(site: Site, view: View): IndexRow[] {
   return [...view.records.votes]
     .sort((a, b) => b.date.localeCompare(a.date) || a.chamber.localeCompare(b.chamber) || b.number - a.number)
-    .map((v): IndexRow => {
-      const bill = v.billId ? view.bills.get(v.billId) : undefined;
-      return [`${bill ? billPath(bill) : listPath(site, 'votes')}#vote-${v.id}`, voteTitle(view, v), `${v.chamber} vote, ${v.yes} to ${v.no}. ${outcome(v)}`, v.date, v.chamber, `${v.question} ${v.chamber} vote ${v.number}`];
-    });
+    .map((v): IndexRow => [
+      votePath(site.congress, v),
+      voteTitle(view, v),
+      `${v.chamber} vote, ${v.yes} to ${v.no}. ${outcome(v)}`,
+      v.date,
+      v.chamber,
+      `${v.question} ${v.subject} ${v.chamber} vote ${v.number}`.trim(),
+    ]);
 }
 
 const FIRST = 50;

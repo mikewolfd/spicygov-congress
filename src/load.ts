@@ -1,5 +1,6 @@
 /** Reads the live tables into the one shape the pages use. */
 import { Catalog, type Row } from './ddk.ts';
+import { parseChamber } from './committees.ts';
 import { congressYears, dayWithin, decode, isPassage, SIGNING_DAYS } from './facts.ts';
 import { standsOut } from './findings.ts';
 import { findLaws } from './laws.ts';
@@ -8,7 +9,7 @@ import { lobbyingByBill, plainTitle } from './lobbying.ts';
 import { researchByBill } from './research.ts';
 import { ballotOf, hasSides, onBill, PARTY_NAME, seatIn, votesIn } from './lawmakers.ts';
 import { sameSubject, sameTitle } from './view.ts';
-import type { Action, Ballot, Ballots, Bill, Chamber, Hearing, HearingDocument, Lawmaker, Member, PartyVotes, Records, Term, TextVersion, Tie, Vote, VotingRecord, Witness } from './model.ts';
+import type { Action, Ballot, Ballots, Bill, Chamber, Committee, CommitteeAssignment, Hearing, HearingDocument, Lawmaker, Member, PartyVotes, Records, Term, TextVersion, Tie, Vote, VotingRecord, Witness } from './model.ts';
 
 type Struct = Record<string, unknown>;
 const text = (v: unknown): string => decode(String(v ?? '')).replace(/\s+/g, ' ').replace(/,(?:\s*,)+/g, ',').trim();
@@ -195,10 +196,18 @@ export function votesFrom(rows: Row[], congress: number, today: string): Vote[] 
     // The Senate files "accept the House's changes" as a plain motion, and names it in the title.
     const question = chamber === 'Senate' && /^on the motion$/i.test(asked) && /^motion to concur\b/i.test(about) ? about : asked;
     const document = list(row.documents)[0];
+    const amendment = list(row.amendments).find((a) => some(a.number) || (some(a.purpose) && !/^no statement of purpose/i.test(text(a.purpose))));
+    const amdtNumber = amendment ? text(amendment.number) : '';
+    const amdtPurpose = amendment && some(amendment.purpose) && !/^no statement of purpose/i.test(text(amendment.purpose)) ? text(amendment.purpose) : '';
+    const isSpecificTitle = (t: string): boolean => Boolean(t) && !/^(?:H\.?R\.?|S\.?|[HS]\.?(?:J\.?|Con\.?)?Res\.?)\s*\d+(?:\s+as amended)?$/i.test(t);
+    const baseSubject = text(row.vote_desc) || (isSpecificTitle(about) ? about : '') || text(document?.title) || about || amdtNumber;
+    const subject = amdtPurpose && !baseSubject.toLowerCase().includes(amdtPurpose.toLowerCase().slice(0, 40))
+      ? (baseSubject ? `${baseSubject} — ${amdtPurpose}` : amdtPurpose)
+      : baseSubject;
     const required = text(row.majority_requirement) || (chamber === 'House' ? houseNeeds(question, text(row.vote_desc), voteType) : '');
     return [{
       id: text(row.vote_id), chamber, number: Number(row.roll_number), date, question, required,
-      subject: text(row.vote_desc) || text(document?.title) || text(row.vote_title), result: text(row.result), yes: Number(row.yea), no: Number(row.nay),
+      subject, result: text(row.result), yes: Number(row.yea), no: Number(row.nay),
       ...(some(row.bill_id) ? { billId: text(row.bill_id) } : {}),
       ...(some(row.source_url) ? { url: text(row.source_url).replace(/(senate\.gov\/.*)\.xml$/, '$1.htm') } : {}),
     }];
@@ -265,6 +274,57 @@ export interface HearingTables {
 }
 
 export const withoutMarks = (name: string): string => name.replace(/^[\s:•!\u200B-\u200F\uFEFF]+/, '');
+
+/** Normalizes raw committee table rows into canonical Committee records. */
+export function committeesFrom(rows: readonly Row[]): Committee[] {
+  const out: Committee[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const systemCode = text(row.system_code).toLowerCase();
+    const name = text(row.name);
+    if (!systemCode || !name || seen.has(systemCode)) continue;
+    seen.add(systemCode);
+    const parentSystemCode = some(row.parent_system_code)?.toLowerCase();
+    const type = some(row.committee_type);
+    const website = some(row.website) ?? some(row.website_url);
+    out.push({
+      systemCode,
+      name,
+      chamber: parseChamber(text(row.chamber)),
+      ...(parentSystemCode ? { parentSystemCode } : {}),
+      ...(type ? { type: titleCase(type.toLowerCase()) } : {}),
+      ...(website ? { website } : {}),
+      ...(typeof row.is_current === 'boolean' ? { isCurrent: row.is_current } : {}),
+    });
+  }
+  return out;
+}
+
+/** Normalizes optional committee_assignments rows for one Congress. */
+export function committeeAssignmentsFrom(rows: readonly Row[]): CommitteeAssignment[] {
+  const out: CommitteeAssignment[] = [];
+  for (const row of rows) {
+    const systemCode = text(row.system_code).toLowerCase();
+    const bioguideId = text(row.bioguide_id);
+    if (!systemCode || !bioguideId) continue;
+    const parentSystemCode = some(row.parent_system_code)?.toLowerCase();
+    const position = some(row.position);
+    const rankNum = row.rank !== null && row.rank !== undefined && text(row.rank) !== '' ? Number(row.rank) : undefined;
+    out.push({
+      systemCode,
+      ...(parentSystemCode ? { parentSystemCode } : {}),
+      committeeName: text(row.committee_name),
+      chamber: parseChamber(text(row.chamber)),
+      bioguideId,
+      ...(some(row.party) ? { party: text(row.party) } : {}),
+      ...(some(row.state) ? { state: text(row.state) } : {}),
+      ...(position ? { position } : {}),
+      ...(rankNum !== undefined && Number.isFinite(rankNum) ? { rank: rankNum } : {}),
+      ...(typeof row.is_subcommittee === 'boolean' ? { isSubcommittee: row.is_subcommittee } : {}),
+    });
+  }
+  return out;
+}
 
 export function hearingsFrom(t: HearingTables, congress: number, today: string): Hearing[] {
   const committees = new Map(t.committees.map((c) => [text(c.system_code), c]));
@@ -590,7 +650,7 @@ export async function loadRecords({ gov, archive, congress, newest, today, cache
   }
   log(`${[...research.values()].flat().length} research reports on ${research.size} bills`);
 
-  const votes = votesFrom(await gov.rows('roll_call_votes', ['vote_id', 'congress', 'chamber', 'roll_number', 'vote_day', 'question', 'result', 'yea', 'nay', 'bill_id', 'vote_desc', 'vote_title', 'majority_requirement', 'documents', 'source_url'], ofCongress, ['vote_type']), congress, today);
+  const votes = votesFrom(await gov.rows('roll_call_votes', ['vote_id', 'congress', 'chamber', 'roll_number', 'vote_day', 'question', 'result', 'yea', 'nay', 'bill_id', 'vote_desc', 'vote_title', 'majority_requirement', 'documents', 'source_url'], ofCongress, ['vote_type', 'amendments']), congress, today);
   const notable = new Set(votes.filter(standsOut).map((v) => v.id));
   const [box, notableRows]: [BallotBox, Row[]] = [new BallotBox(votes), []];
   for await (const batch of gov.batches('member_votes', ['vote_id', 'chamber', 'member_key', 'bioguide_id', 'member_name', 'party', 'state', 'position', 'position_normalized'], { vote_id: { $gte: `${congress}-`, $lt: `${congress}.` } })) {
@@ -617,11 +677,49 @@ export async function loadRecords({ gov, archive, congress, newest, today, cache
   const ids = new Set(meetings.map((m) => text(m.event_id)));
   const documents = await archive.rows('list', ['filename', 'title', 'document_kind', 'congress', 'hidden', 'meeting_keys', 'witness_keys']);
   const wanted = new Set(documents.flatMap((d, i) => (Number(d.congress) === congress ? [i] : [])));
+  const committeeRows = await archive.rows('committees', ['system_code', 'name', 'chamber', 'parent_system_code'], undefined, ['committee_type', 'website', 'is_current']);
+  const committees = committeesFrom(committeeRows);
+  let committeeAssignments: CommitteeAssignment[] = [];
+  if (gov.has('committee_assignments')) {
+    try {
+      const assignmentRows = await gov.rows(
+        'committee_assignments',
+        ['system_code', 'committee_name', 'chamber', 'bioguide_id'],
+        ofCongress,
+        ['parent_system_code', 'party', 'state', 'position', 'rank', 'is_subcommittee'],
+      );
+      committeeAssignments = committeeAssignmentsFrom(assignmentRows);
+      log(`${committeeAssignments.length} committee assignments`);
+    } catch (error) {
+      log(`Skipped optional committee_assignments: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  if (gov.has('bill_committees')) {
+    try {
+      const billCommitteeRows = await gov.rows('bill_committees', ['bill_id', 'system_code'], byBill);
+      const byBillId = new Map<string, Set<string>>();
+      for (const row of billCommitteeRows) {
+        const bid = text(row.bill_id);
+        const code = text(row.system_code).toLowerCase();
+        if (!bid || !code) continue;
+        const set = byBillId.get(bid) ?? new Set<string>();
+        set.add(code);
+        byBillId.set(bid, set);
+      }
+      for (const bill of bills) {
+        const codes = byBillId.get(bill.id);
+        if (codes?.size) bill.committees = [...codes];
+      }
+      log(`${byBillId.size} bills with committee referrals`);
+    } catch (error) {
+      log(`Skipped optional bill_committees: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
   const hearings = hearingsFrom({
     meetings, documents,
     coverage: (await archive.rows('meeting_coverage', ['event_id', 'aspect', 'state'])).filter((r) => ids.has(text(r.event_id))),
     witnesses: (await archive.rows('witnesses', ['witness_key', 'event_id', 'name', 'display_name', 'position', 'organization', 'panel_order', 'display_order', 'witness_type', 'superseded_by', 'matched_bioguide_id'])).filter((r) => ids.has(text(r.event_id))),
-    committees: await archive.rows('committees', ['system_code', 'name', 'chamber', 'parent_system_code']),
+    committees: committeeRows,
     recordings: await archive.rows('recordings', ['video_key', 'event_ids']),
     sources: (await archive.rows('sources', ['list_row', 'url', 'member_path', 'is_saved', 'link_text'])).filter((r) => wanted.has(Number(r.list_row))),
   }, congress, today);
@@ -643,5 +741,10 @@ export async function loadRecords({ gov, archive, congress, newest, today, cache
   log(`${Object.keys(lobbying).length} bills with lobbying`);
 
   const asOf = [...votes.map((v) => v.date), ...bills.flatMap((b) => (b.actions[0] ? [b.actions[0].date] : []))].reduce((max, d) => (d > max ? d : max), '');
-  return { congress, ended, asOf, releases: [gov, archive].map((c) => ({ catalog: c.name, id: c.releaseId })), bills, votes, hearings, lawmakers, voting, ballots, splits };
+  return {
+    congress, ended, asOf, releases: [gov, archive].map((c) => ({ catalog: c.name, id: c.releaseId })),
+    bills, votes, hearings, lawmakers, voting, ballots, splits,
+    ...(committees.length ? { committees } : {}),
+    ...(committeeAssignments.length ? { committeeAssignments } : {}),
+  };
 }
